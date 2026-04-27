@@ -1,32 +1,49 @@
-import type { Metadata } from 'next'
-import { Geist, Geist_Mono } from 'next/font/google'
-import { Analytics } from '@vercel/analytics/next'
-import './globals.css'
+import type { Metadata, Viewport } from "next"
+import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google"
+import { Analytics } from "@vercel/analytics/next"
+import "./globals.css"
 
-const _geist = Geist({ subsets: ["latin"] });
-const _geistMono = Geist_Mono({ subsets: ["latin"] });
+const geist = Geist({
+  subsets: ["latin"],
+  variable: "--font-geist",
+})
+
+const geistMono = Geist_Mono({
+  subsets: ["latin"],
+  variable: "--font-geist-mono",
+})
+
+const instrumentSerif = Instrument_Serif({
+  subsets: ["latin"],
+  weight: "400",
+  style: ["normal", "italic"],
+  variable: "--font-instrument-serif",
+})
 
 export const metadata: Metadata = {
-  title: 'v0 App',
-  description: 'Created with v0',
-  generator: 'v0.app',
-  icons: {
-    icon: [
-      {
-        url: '/icon-light-32x32.png',
-        media: '(prefers-color-scheme: light)',
-      },
-      {
-        url: '/icon-dark-32x32.png',
-        media: '(prefers-color-scheme: dark)',
-      },
-      {
-        url: '/icon.svg',
-        type: 'image/svg+xml',
-      },
-    ],
-    apple: '/apple-icon.png',
+  title: "Better Call AI — Inteligência Jurídica Para Quem Joga Para Ganhar",
+  description:
+    "A plataforma jurídica de elite. Geração de peças, análise preditiva de magistrados, cálculos de precisão, transcrição forense e dossiês completos. Construída para advogados que jogam para ganhar.",
+  generator: "v0.app",
+  keywords: [
+    "Better Call AI",
+    "IA jurídica",
+    "advocacia",
+    "jurisprudência",
+    "análise preditiva",
+    "peças processuais",
+    "direito",
+  ],
+  openGraph: {
+    title: "Better Call AI",
+    description: "Inteligência Jurídica Para Quem Joga Para Ganhar.",
+    type: "website",
   },
+}
+
+export const viewport: Viewport = {
+  themeColor: "#000000",
+  colorScheme: "dark",
 }
 
 export default function RootLayout({
@@ -35,10 +52,13 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en">
-      <body className="font-sans antialiased">
+    <html
+      lang="pt-BR"
+      className={`${geist.variable} ${geistMono.variable} ${instrumentSerif.variable} bg-background dark`}
+    >
+      <body className="font-sans antialiased bg-background text-foreground selection:bg-gold/30">
         {children}
-        {process.env.NODE_ENV === 'production' && <Analytics />}
+        {process.env.NODE_ENV === "production" && <Analytics />}
       </body>
     </html>
   )

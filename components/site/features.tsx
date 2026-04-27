@@ -1,0 +1,203 @@
+import type { ReactNode } from "react"
+import {
+  ScrollText,
+  Brain,
+  Calculator,
+  Scan,
+  FileSearch,
+  LayoutTemplate,
+} from "lucide-react"
+
+type Feature = {
+  id: string
+  index: string
+  title: string
+  tagline: string
+  description: string
+  icon: ReactNode
+  bullets: string[]
+}
+
+const features: Feature[] = [
+  {
+    id: "the-closer",
+    index: "I",
+    title: "The Closer",
+    tagline: "Gerador de peças com mimetismo do julgador",
+    description:
+      "Varre a jurisprudência universal e calibra automaticamente o estilo, vícios de linguagem e histórico decisório do juiz ou desembargador do seu caso. A peça nasce escrita para quem vai julgar.",
+    icon: <ScrollText className="h-5 w-5" aria-hidden />,
+    bullets: [
+      "Adapta tom, citações e estrutura ao perfil do julgador",
+      "Recupera precedentes vinculantes ao caso concreto",
+      "Geração em segundos com revisão forense embutida",
+    ],
+  },
+  {
+    id: "mente-do-julgador",
+    index: "II",
+    title: "Mente do Julgador",
+    tagline: "Análise preditiva de magistrados",
+    description:
+      "Mapeia como cada magistrado decide casos semelhantes, suas preferências técnicas, tendências doutrinárias e padrões de fundamentação. Você entra na sala sabendo de antemão para onde a balança pende.",
+    icon: <Brain className="h-5 w-5" aria-hidden />,
+    bullets: [
+      "Score preditivo de procedência por matéria",
+      "Mapa de teses preferidas e teses rejeitadas",
+      "Histórico cruzado com tribunal e turma",
+    ],
+  },
+  {
+    id: "calculo-letal",
+    index: "III",
+    title: "Cálculo Letal",
+    tagline: "IA de precisão em cálculos jurídicos",
+    description:
+      "Executa todos os cálculos jurídicos imagináveis — trabalhista, cível, criminal, tributário — alinhados às últimas súmulas e índices oficiais. Sem planilha, sem erro, sem retrabalho.",
+    icon: <Calculator className="h-5 w-5" aria-hidden />,
+    bullets: [
+      "Atualizações automáticas de índices e súmulas",
+      "Memórias de cálculo prontas para juntada",
+      "Auditoria reversa de cálculos da contraparte",
+    ],
+  },
+  {
+    id: "scanner",
+    index: "IV",
+    title: "Scanner de Provas e Áudio",
+    tagline: "Transcrição forense em tempo real",
+    description:
+      "Transcreve audiências ao vivo, indexa cada minuto e identifica contradições entre depoimentos. A inteligência que ouve por você o que ninguém percebeu.",
+    icon: <Scan className="h-5 w-5" aria-hidden />,
+    bullets: [
+      "Transcrição com identificação de locutores",
+      "Detecção automática de contradições",
+      "Linha do tempo cruzada com peças do processo",
+    ],
+  },
+  {
+    id: "dossie-total",
+    index: "V",
+    title: "Dossiê Total",
+    tagline: "Inteligência completa sobre a contraparte",
+    description:
+      "Realiza todas as consultas legais e buscas patrimoniais possíveis sobre pessoas físicas e jurídicas. Vínculos societários, processos, ativos, comportamento processual — em um só relatório.",
+    icon: <FileSearch className="h-5 w-5" aria-hidden />,
+    bullets: [
+      "Mapeamento patrimonial e societário",
+      "Histórico processual em todas as instâncias",
+      "Alertas automáticos de movimentação relevante",
+    ],
+  },
+  {
+    id: "architect",
+    index: "VI",
+    title: "Architect",
+    tagline: "Sites de elite para escritórios",
+    description:
+      "Gera sites institucionais já otimizados para conversão de clientes, com design de banca top-tier, performance impecável e copy jurídico calibrado para autoridade.",
+    icon: <LayoutTemplate className="h-5 w-5" aria-hidden />,
+    bullets: [
+      "Templates premium prontos para sua banca",
+      "SEO jurídico e funis de captação integrados",
+      "Implantação em horas, não em meses",
+    ],
+  },
+]
+
+export function Features() {
+  return (
+    <section
+      id="funcionalidades"
+      aria-label="Funcionalidades da plataforma"
+      className="relative mx-auto w-full max-w-7xl px-6 py-24 lg:px-10 lg:py-32"
+    >
+      <div className="mb-16 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+        <div className="max-w-xl">
+          <span className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground">
+            02 — O Terminal
+          </span>
+          <h2 className="mt-4 font-serif text-4xl leading-tight tracking-tight text-foreground text-balance md:text-6xl">
+            Seis instrumentos.
+            <br />
+            <span className="italic text-muted-foreground">Um único veredito:</span>{" "}
+            <span className="gold-text italic">vitória.</span>
+          </h2>
+        </div>
+        <p className="max-w-md text-pretty text-sm leading-relaxed text-muted-foreground md:text-base">
+          Cada módulo foi forjado para uma fase decisiva da batalha jurídica.
+          Juntos, formam o terminal mais letal já construído para a
+          advocacia brasileira.
+        </p>
+      </div>
+
+      <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+        {features.map((feature) => (
+          <FeatureCard key={feature.id} feature={feature} />
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function FeatureCard({ feature }: { feature: Feature }) {
+  return (
+    <article
+      className="glass-card group relative flex h-full flex-col gap-5 overflow-hidden rounded-2xl p-7"
+      aria-labelledby={`feature-${feature.id}-title`}
+    >
+      {/* Index */}
+      <div className="flex items-center justify-between">
+        <span className="font-serif text-xs italic tracking-[0.3em] text-muted-foreground">
+          {feature.index}
+        </span>
+        <span
+          aria-hidden
+          className="flex h-9 w-9 items-center justify-center rounded-full border border-neon/30 bg-neon/5 text-foreground transition-colors group-hover:border-neon/60 group-hover:text-gold"
+        >
+          {feature.icon}
+        </span>
+      </div>
+
+      {/* Title */}
+      <div className="flex flex-col gap-2">
+        <h3
+          id={`feature-${feature.id}-title`}
+          className="font-serif text-2xl tracking-tight text-foreground"
+        >
+          {feature.title}
+        </h3>
+        <p className="text-[11px] uppercase tracking-[0.18em] text-gold/80">
+          {feature.tagline}
+        </p>
+      </div>
+
+      {/* Description */}
+      <p className="text-pretty text-sm leading-relaxed text-muted-foreground">
+        {feature.description}
+      </p>
+
+      {/* Bullets */}
+      <ul className="mt-auto flex flex-col gap-2.5 pt-4">
+        {feature.bullets.map((b) => (
+          <li
+            key={b}
+            className="flex items-start gap-2.5 text-xs leading-relaxed text-foreground/80"
+          >
+            <span
+              aria-hidden
+              className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-gold shadow-[0_0_6px_oklch(0.78_0.13_85_/_0.7)]"
+            />
+            <span>{b}</span>
+          </li>
+        ))}
+      </ul>
+
+      {/* corner glow */}
+      <span
+        aria-hidden
+        className="pointer-events-none absolute -right-20 -top-20 h-44 w-44 rounded-full bg-[radial-gradient(circle,oklch(0.62_0.25_295_/_0.18)_0%,transparent_70%)] opacity-0 transition-opacity duration-500 group-hover:opacity-100"
+      />
+    </article>
+  )
+}
