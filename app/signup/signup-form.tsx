@@ -1,88 +1,53 @@
 "use client"
 
-import { useState } from "react"
+import { useActionState, useState } from "react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
+import { useFormStatus } from "react-dom"
 import { Eye, EyeOff, Loader2, Sparkles } from "lucide-react"
-import { createClient } from "@/lib/supabase/client"
+import { signupAction, initialAuthState } from "@/lib/auth-actions"
+
+function SubmitButton() {
+  const { pending } = useFormStatus()
+  return (
+    <button
+      type="submit"
+      disabled={pending}
+      className="gold-button mt-2 inline-flex h-12 items-center justify-center gap-2 rounded-lg text-sm font-medium tracking-wide text-black disabled:opacity-70"
+    >
+      {pending ? (
+        <>
+          <Loader2 className="h-4 w-4 animate-spin" />
+          Criando conta…
+        </>
+      ) : (
+        <>
+          <Sparkles className="h-4 w-4" />
+          Reivindicar acesso
+        </>
+      )}
+    </button>
+  )
+}
 
 export function SignupForm() {
-  const router = useRouter()
-
-  const [name, setName] = useState("")
-  const [email, setEmail] = useState("")
-  const [oab, setOab] = useState("")
-  const [password, setPassword] = useState("")
-  const [confirmPassword, setConfirmPassword] = useState("")
+  const [state, formAction] = useActionState(signupAction, initialAuthState)
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirm, setShowConfirm] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [isLoading, setIsLoading] = useState(false)
+  const [password, setPassword] = useState("")
+  const [confirmPassword, setConfirmPassword] = useState("")
 
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    setError(null)
-
-    const trimmedEmail = email.trim().toLowerCase()
-    const trimmedName = name.trim()
-
-    if (!trimmedName || !trimmedEmail || !password || !confirmPassword) {
-      setError("Preencha nome, e-mail e as duas senhas.")
-      return
-    }
-    if (password.length < 6) {
-      setError("A senha deve ter no mínimo 6 caracteres.")
-      return
-    }
-    if (password !== confirmPassword) {
-      setError("As senhas não coincidem. Verifique e tente novamente.")
-      return
-    }
-
-    setIsLoading(true)
-    try {
-      const supabase = createClient()
-      const { error: authError } = await supabase.auth.signUp({
-        email: trimmedEmail,
-        password,
-        options: {
-          emailRedirectTo:
-            process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL ??
-            `${window.location.origin}/auth/callback?next=/dashboard`,
-          data: {
-            full_name: trimmedName,
-            oab: oab.trim() || null,
-          },
-        },
-      })
-
-      if (authError) {
-        const msg = authError.message.toLowerCase()
-        if (msg.includes("registered") || msg.includes("exists")) {
-          setError("Este e-mail já está cadastrado. Faça login.")
-        } else if (msg.includes("password")) {
-          setError("Senha inválida. Use ao menos 6 caracteres.")
-        } else if (msg.includes("invalid") && msg.includes("email")) {
-          setError("E-mail inválido. Verifique e tente novamente.")
-        } else if (msg.includes("rate")) {
-          setError("Muitas tentativas. Aguarde alguns segundos.")
-        } else {
-          setError(authError.message)
-        }
-        setIsLoading(false)
-        return
-      }
-
-      router.replace("/signup/success")
-    } catch (err) {
-      console.log("[v0] signup error:", err)
-      setError("Falha de conexão. Tente novamente.")
-      setIsLoading(false)
-    }
-  }
+  const passwordsMatch =
+    confirmPassword.length > 0 && password === confirmPassword
+  const passwordsMismatch =
+    confirmPassword.length > 0 && password !== confirmPassword
 
   return (
-    <form onSubmit={handleSubmit} className="relative z-10 flex flex-col gap-5">
+    <form
+      action={formAction}
+      method="post"
+      className="relative z-10 flex flex-col gap-5"
+      noValidate
+    >
       {/* Nome */}
       <div className="flex flex-col gap-2">
         <label
@@ -97,11 +62,9 @@ export function SignupForm() {
           type="text"
           autoComplete="name"
           placeholder="Saul Goodman"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
+          defaultValue={state?.values?.name ?? ""}
           className="h-12 rounded-lg border border-border/80 bg-background/60 px-4 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20"
           required
-          disabled={isLoading}
         />
       </div>
 
@@ -119,11 +82,9 @@ export function SignupForm() {
           type="email"
           autoComplete="email"
           placeholder="advogado@escritorio.adv.br"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          defaultValue={state?.values?.email ?? ""}
           className="h-12 rounded-lg border border-border/80 bg-background/60 px-4 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20"
           required
-          disabled={isLoading}
         />
       </div>
 
@@ -146,10 +107,8 @@ export function SignupForm() {
           type="text"
           autoComplete="off"
           placeholder="Ex.: SP-123456"
-          value={oab}
-          onChange={(e) => setOab(e.target.value)}
+          defaultValue={state?.values?.oab ?? ""}
           className="h-12 rounded-lg border border-border/80 bg-background/60 px-4 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20"
-          disabled={isLoading}
         />
       </div>
 
@@ -178,16 +137,20 @@ export function SignupForm() {
             className="h-12 w-full rounded-lg border border-border/80 bg-background/60 px-4 pr-12 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20"
             required
             minLength={6}
-            disabled={isLoading}
           />
           <button
             type="button"
             onClick={() => setShowPassword((v) => !v)}
-            className="absolute inset-y-0 right-0 flex items-center justify-center px-3 text-muted-foreground transition-colors hover:text-foreground focus:text-foreground focus:outline-none"
+            className="absolute inset-y-0 right-0 z-20 flex items-center justify-center px-3 text-muted-foreground transition-colors hover:text-foreground focus:text-foreground focus:outline-none"
             aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
             aria-pressed={showPassword}
+            tabIndex={0}
           >
-            {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            {showPassword ? (
+              <EyeOff className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Eye className="h-4 w-4" aria-hidden="true" />
+            )}
           </button>
         </div>
       </div>
@@ -205,12 +168,10 @@ export function SignupForm() {
             <span
               className={
                 "text-[10px] uppercase tracking-[0.22em] " +
-                (password === confirmPassword
-                  ? "text-emerald-400/80"
-                  : "text-destructive/80")
+                (passwordsMatch ? "text-emerald-400/80" : "text-destructive/80")
               }
             >
-              {password === confirmPassword ? "Coincide" : "Não coincide"}
+              {passwordsMatch ? "Coincide" : "Não coincide"}
             </span>
           )}
         </div>
@@ -223,49 +184,43 @@ export function SignupForm() {
             placeholder="Repita a senha"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
-            className="h-12 w-full rounded-lg border border-border/80 bg-background/60 px-4 pr-12 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20"
+            className={
+              "h-12 w-full rounded-lg border bg-background/60 px-4 pr-12 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-all focus:ring-2 " +
+              (passwordsMismatch
+                ? "border-destructive/60 focus:border-destructive focus:ring-destructive/20"
+                : "border-border/80 focus:border-gold/50 focus:ring-gold/20")
+            }
             required
             minLength={6}
-            disabled={isLoading}
           />
           <button
             type="button"
             onClick={() => setShowConfirm((v) => !v)}
-            className="absolute inset-y-0 right-0 flex items-center justify-center px-3 text-muted-foreground transition-colors hover:text-foreground focus:text-foreground focus:outline-none"
+            className="absolute inset-y-0 right-0 z-20 flex items-center justify-center px-3 text-muted-foreground transition-colors hover:text-foreground focus:text-foreground focus:outline-none"
             aria-label={showConfirm ? "Ocultar confirmação" : "Mostrar confirmação"}
             aria-pressed={showConfirm}
+            tabIndex={0}
           >
-            {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            {showConfirm ? (
+              <EyeOff className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Eye className="h-4 w-4" aria-hidden="true" />
+            )}
           </button>
         </div>
       </div>
 
-      {error && (
+      {/* Erro vindo da server action */}
+      {state?.error && (
         <div
           role="alert"
           className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive-foreground"
         >
-          {error}
+          {state.error}
         </div>
       )}
 
-      <button
-        type="submit"
-        disabled={isLoading}
-        className="gold-button mt-2 inline-flex h-12 items-center justify-center gap-2 rounded-lg text-sm font-medium tracking-wide text-black disabled:opacity-70"
-      >
-        {isLoading ? (
-          <>
-            <Loader2 className="h-4 w-4 animate-spin" />
-            Criando conta…
-          </>
-        ) : (
-          <>
-            <Sparkles className="h-4 w-4" />
-            Reivindicar acesso
-          </>
-        )}
-      </button>
+      <SubmitButton />
 
       <p className="text-center text-xs text-muted-foreground">
         Já tem conta?{" "}
