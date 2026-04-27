@@ -1,50 +1,77 @@
 import { streamText } from "ai"
 import { MODELS, model } from "@/lib/ai/openrouter"
+import {
+  buildPecaPrompt,
+  buildPecaSystemPrompt,
+  getPecaById,
+} from "@/lib/ai/peca-catalog"
 
 export const maxDuration = 60
 
 export async function POST(req: Request) {
-  const body = await req.json().catch(() => ({}))
-  const { pieceType, court, judge, parties, facts, thesis } = body as Record<
-    string,
-    string
-  >
+  try {
+    const body = await req.json().catch(() => ({}))
+    const { pecaId, values } = body as {
+      pecaId?: string
+      values?: Record<string, string>
+    }
 
-  if (!pieceType || !facts || !thesis) {
-    return Response.json(
-      { error: "Tipo de peça, fatos e tese são obrigatórios." },
-      { status: 400 },
-    )
+    if (!pecaId) {
+      return Response.json({ error: "Tipo de peça é obrigatório." }, { status: 400 })
+    }
+
+    const peca = getPecaById(pecaId)
+    if (!peca) {
+      return Response.json({ error: "Peça não encontrada no catálogo." }, { status: 400 })
+    }
+
+    const userValues = values ?? {}
+
+    // Validar campos required
+    const missing = peca.fields
+      .filter((f) => f.required && !(userValues[f.id] ?? "").trim())
+      .map((f) => f.label)
+
+    if (missing.length > 0) {
+      return Response.json(
+        { error: `Preencha os campos obrigatórios: ${missing.join(", ")}.` },
+        { status: 400 },
+      )
+    }
+
+    const system = buildPecaSystemPrompt(peca)
+    const prompt = buildPecaPrompt(peca, userValues)
+
+    if (!process.env.OPENROUTER_API_KEY) {
+      return Response.json(
+        {
+          error:
+            "OPENROUTER_API_KEY não configurada. Adicione em Vars no canto superior direito.",
+        },
+        { status: 500 },
+      )
+    }
+
+    const result = streamText({
+      model: model(MODELS.WRITER),
+      system,
+      prompt,
+      temperature: 0.55,
+      onError({ error }) {
+        console.log("[v0] closer streamText error:", error)
+      },
+    })
+
+    return result.toTextStreamResponse({
+      headers: {
+        "Cache-Control": "no-store, no-transform",
+        "X-Accel-Buffering": "no",
+      },
+    })
+  } catch (err) {
+    console.log("[v0] closer route fatal:", err)
+    const message =
+      err instanceof Error ? err.message : "Erro inesperado na geração da peça."
+    return Response.json({ error: message }, { status: 500 })
   }
-
-  const result = streamText({
-    model: model(MODELS.WRITER),
-    system: `Você é "The Closer" da Better Call AI, um redator forense brasileiro de elite.
-Sua única função é gerar peças jurídicas vencedoras em português brasileiro,
-calibradas ao perfil estilístico do julgador informado.
-
-Regras absolutas:
-- Use português jurídico formal, claro e elegante (sem prolixidade barroca).
-- Estruture com cabeçalho, qualificação, dos fatos, do direito, dos pedidos e fecho.
-- Cite legislação, súmulas e precedentes pertinentes (TST, STJ, STF, CPC, CLT, CC, CDC) com correção.
-- Adapte o tom à tendência do julgador (mais técnico, mais social, mais econômico) quando informado.
-- Não invente jurisprudência; se não tiver certeza, mencione genericamente "precedentes recentes".
-- Encerre sempre com "Termos em que pede deferimento." e linha de assinatura.`,
-    prompt: `Gere a seguinte peça:
-
-Tipo de peça: ${pieceType}
-Tribunal/Vara: ${court || "Não informado"}
-Magistrado(a): ${judge || "Não informado"}
-Partes: ${parties || "Não informado"}
-
-FATOS:
-${facts}
-
-TESE/PEDIDOS:
-${thesis}
-
-Produza a peça completa, formatada, pronta para revisão e juntada.`,
-  })
-
-  return result.toTextStreamResponse()
 }
