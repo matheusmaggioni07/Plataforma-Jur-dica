@@ -546,6 +546,419 @@ export const PECAS: Peca[] = [
         "Termos em que, requerendo a notificação da autoridade coatora e a oitiva do Ministério Público, pede deferimento.",
     },
   },
+  {
+    id: "acao-monitoria",
+    label: "Ação Monitória",
+    category: "Cível",
+    description:
+      "Cobrança fundada em prova escrita sem eficácia de título executivo (cheque prescrito, contrato sem assinatura de testemunhas etc.).",
+    fields: [
+      F.foro("Vara Cível competente"),
+      F.qualificacaoAutor(),
+      F.qualificacaoReu(),
+      {
+        id: "provaEscrita",
+        label: "Prova escrita que embasa a monitória",
+        type: "textarea",
+        placeholder:
+          "Descreva o documento (cheque, duplicata, contrato, e-mail, etc.), valor, vencimento e por que não é título executivo.",
+        required: true,
+        rows: 4,
+        span: 2,
+      },
+      {
+        id: "valorDevido",
+        label: "Valor atualizado da dívida",
+        type: "text",
+        placeholder: "Ex.: R$ 47.832,55 (em 02/2026), com correção e juros de 1% a.m.",
+        required: true,
+        span: 2,
+      },
+      F.fundamentos(3),
+      F.pedidos(3),
+      F.valorCausa(),
+    ],
+    spec: {
+      formato: "AÇÃO MONITÓRIA",
+      estrutura: [
+        "Endereçamento ao juízo competente (foro do domicílio do réu)",
+        "Qualificação completa das partes",
+        "I — Dos Fatos (origem da dívida e prova escrita)",
+        "II — Da prova escrita sem eficácia de título executivo (CPC 700)",
+        "III — Do Direito",
+        "IV — Dos Pedidos (mandado de pagamento em 15 dias, conversão em título caso não haja embargos)",
+        "V — Do valor da causa",
+      ],
+      baseLegal:
+        "CPC arts. 700 a 702. Súmula 247/STJ — cheque prescrito é prova escrita hábil. Súmula 503/STJ — duplicata sem aceite.",
+      observacoes:
+        "Acompanhar o pedido de mandado de pagamento de 15 dias com isenção de honorários se houver pagamento (CPC 701, §1º). Se não houver embargos, constitui-se de pleno direito o título executivo judicial.",
+      fechamento: "Termos em que pede deferimento.",
+    },
+  },
+  {
+    id: "embargos-terceiro",
+    label: "Embargos de Terceiro",
+    category: "Cível",
+    description:
+      "Defesa de bem ou posse de quem, não sendo parte no processo, sofreu constrição judicial indevida (penhora, sequestro, arresto).",
+    fields: [
+      F.foro("Juízo da causa principal (apenso)"),
+      F.numeroProcesso(),
+      {
+        id: "embargante",
+        label: "Qualificação do embargante (terceiro)",
+        type: "textarea",
+        placeholder:
+          "Nome, qualificação e demonstração de que não é parte no processo principal.",
+        required: true,
+        rows: 2,
+        span: 2,
+      },
+      {
+        id: "constricao",
+        label: "Ato de constrição combatido",
+        type: "textarea",
+        placeholder:
+          "Descreva o ato (penhora, sequestro, arresto, indisponibilidade), data, processo e bem/direito atingido.",
+        required: true,
+        rows: 4,
+        span: 2,
+      },
+      {
+        id: "tituloPosseDominio",
+        label: "Título de posse ou domínio",
+        type: "textarea",
+        placeholder:
+          "Indique o título: matrícula, contrato de compra, recibo, posse mansa e pacífica anterior à constrição.",
+        required: true,
+        rows: 3,
+        span: 2,
+      },
+      F.fundamentos(3),
+      F.pedidos(3),
+      F.valorCausa(),
+    ],
+    spec: {
+      formato: "EMBARGOS DE TERCEIRO",
+      estrutura: [
+        "Endereçamento ao juízo da causa principal (em apenso)",
+        "Qualificação do embargante (terceiro estranho ao feito)",
+        "Tempestividade (5 dias antes da arrematação ou até 5 dias após o ato — CPC 675)",
+        "I — Da legitimidade ativa (terceiro proprietário/possuidor)",
+        "II — Do ato de constrição",
+        "III — Do título de posse ou domínio (anterior à constrição)",
+        "IV — Do Direito",
+        "V — Dos Pedidos (liminar de manutenção/restituição, julgamento procedente, levantamento da constrição)",
+      ],
+      baseLegal:
+        "CPC arts. 674 a 681. Súmulas 84 e 134/STJ — admite-se embargos com base em compromisso de compra e venda.",
+      observacoes:
+        "Pedir liminar de manutenção/restituição (CPC 678). Se houver má-fé do exequente, requerer condenação nos ônus.",
+      fechamento: "Termos em que pede deferimento.",
+    },
+  },
+  {
+    id: "acao-consignatoria",
+    label: "Ação de Consignação em Pagamento",
+    category: "Cível",
+    description:
+      "Para o devedor que quer pagar mas o credor recusa, é desconhecido, está ausente ou exige além do devido.",
+    fields: [
+      F.foro("Vara Cível do foro do pagamento"),
+      F.qualificacaoAutor(),
+      F.qualificacaoReu("Qualificação do(s) credor(es) ou possíveis credores"),
+      {
+        id: "obrigacao",
+        label: "Obrigação a ser quitada",
+        type: "textarea",
+        placeholder:
+          "Descreva a obrigação (origem, valor, vencimento), o motivo da recusa ou o conflito de credores.",
+        required: true,
+        rows: 4,
+        span: 2,
+      },
+      {
+        id: "valorConsignar",
+        label: "Valor a consignar",
+        type: "text",
+        placeholder: "Ex.: R$ 12.500,00 (a ser depositado no prazo de 5 dias).",
+        required: true,
+        span: 2,
+      },
+      F.fundamentos(3),
+      F.pedidos(3),
+      F.valorCausa(),
+    ],
+    spec: {
+      formato: "AÇÃO DE CONSIGNAÇÃO EM PAGAMENTO",
+      estrutura: [
+        "Endereçamento ao foro do lugar do pagamento",
+        "Qualificação das partes",
+        "I — Dos Fatos (obrigação, oferta, recusa ou impasse)",
+        "II — Da hipótese de cabimento (CC 335)",
+        "III — Do depósito (CPC 542, I — em até 5 dias)",
+        "IV — Dos Pedidos (julgamento procedente, extinção da obrigação, custas pelo réu)",
+      ],
+      baseLegal:
+        "CC arts. 334 a 345. CPC arts. 539 a 549. Lei 8.245/91 art. 67 (locação).",
+      observacoes:
+        "Em locação, observar rito específico do art. 67 da Lei do Inquilinato. Sempre requerer o depósito como primeira providência (sem ele a ação não procede).",
+      fechamento: "Termos em que pede deferimento.",
+    },
+  },
+  {
+    id: "acao-possessoria",
+    label: "Ação Possessória (Reintegração / Manutenção / Interdito)",
+    category: "Cível",
+    description:
+      "Defesa da posse contra esbulho, turbação ou ameaça, com pedido de tutela possessória.",
+    fields: [
+      F.foro("Vara Cível do local do imóvel"),
+      F.qualificacaoAutor(),
+      F.qualificacaoReu(),
+      {
+        id: "modalidade",
+        label: "Modalidade",
+        type: "select",
+        required: true,
+        options: [
+          { value: "reintegracao", label: "Reintegração de posse (esbulho)" },
+          { value: "manutencao", label: "Manutenção de posse (turbação)" },
+          { value: "interdito", label: "Interdito proibitório (ameaça)" },
+        ],
+      },
+      {
+        id: "anoEData",
+        label: "Posse / esbulho de força nova ou velha",
+        type: "select",
+        required: true,
+        options: [
+          { value: "nova", label: "Força nova (até 1 ano e 1 dia) — rito especial com liminar" },
+          { value: "velha", label: "Força velha (mais de 1 ano e 1 dia) — rito comum" },
+        ],
+        hint: "Determina o rito e a possibilidade de liminar (CPC 558).",
+      },
+      {
+        id: "imovelDescricao",
+        label: "Descrição do imóvel",
+        type: "textarea",
+        placeholder:
+          "Endereço, matrícula, área, confrontações e atual estado de ocupação.",
+        required: true,
+        rows: 3,
+        span: 2,
+      },
+      {
+        id: "atoMolestador",
+        label: "Ato de esbulho / turbação / ameaça",
+        type: "textarea",
+        placeholder:
+          "Descreva o ato (data, autor, modo), a posse anterior do autor e a perda/ameaça atual.",
+        required: true,
+        rows: 4,
+        span: 2,
+      },
+      F.fundamentos(3),
+      F.pedidos(3),
+      F.valorCausa(),
+    ],
+    spec: {
+      formato: "AÇÃO POSSESSÓRIA",
+      estrutura: [
+        "Endereçamento ao foro do imóvel",
+        "Qualificação das partes",
+        "I — Da posse anterior do autor (provas)",
+        "II — Do esbulho / turbação / ameaça",
+        "III — Da data do ato (força nova ou velha — CPC 558)",
+        "IV — Da liminar (se força nova: provas pré-constituídas dispensam justificação prévia)",
+        "V — Do Direito",
+        "VI — Dos Pedidos",
+      ],
+      baseLegal:
+        "CPC arts. 554 a 568. CC arts. 1.196 a 1.224. Súmula 415/STF — interdito proibitório também a coisa móvel.",
+      observacoes:
+        "Fungibilidade entre as três modalidades (CPC 554). Em força nova, pedir liminar com base em prova pré-constituída ou requerer justificação (CPC 562).",
+      fechamento: "Termos em que pede deferimento.",
+    },
+  },
+  {
+    id: "producao-antecipada-provas",
+    label: "Produção Antecipada de Provas",
+    category: "Cível",
+    description:
+      "Para preservar prova ameaçada, viabilizar autocomposição ou dirimir dúvidas antes do processo principal.",
+    fields: [
+      F.foro("Foro do local da prova ou do domicílio do réu"),
+      F.qualificacaoAutor(),
+      F.qualificacaoReu(),
+      {
+        id: "hipoteseCabimento",
+        label: "Hipótese de cabimento (CPC 381)",
+        type: "select",
+        required: true,
+        options: [
+          { value: "I", label: "I — Receio de tornar-se impossível ou difícil a verificação dos fatos" },
+          { value: "II", label: "II — Viabilizar autocomposição ou meio adequado de solução" },
+          { value: "III", label: "III — Justificar ou evitar o ajuizamento da ação" },
+        ],
+      },
+      {
+        id: "provaPretendida",
+        label: "Prova pretendida",
+        type: "textarea",
+        placeholder:
+          "Descreva a prova (testemunhal, pericial, documental, vistoria), seu objeto e por que precisa ser produzida agora.",
+        required: true,
+        rows: 4,
+        span: 2,
+      },
+      F.fundamentos(2),
+      F.pedidos(2),
+      F.valorCausa(),
+    ],
+    spec: {
+      formato: "PRODUÇÃO ANTECIPADA DE PROVAS",
+      estrutura: [
+        "Endereçamento",
+        "Qualificação das partes",
+        "I — Do interesse de agir (uma das hipóteses do art. 381)",
+        "II — Da prova pretendida e sua urgência/utilidade",
+        "III — Do procedimento (sem caráter contencioso quanto ao mérito — CPC 382)",
+        "IV — Dos Pedidos",
+      ],
+      baseLegal: "CPC arts. 381 a 383.",
+      observacoes:
+        "Não comporta defesa de mérito nem produz coisa julgada material — a prova fica documentada para uso futuro. Mencionar o caráter não contencioso do procedimento.",
+      fechamento: "Termos em que pede deferimento.",
+    },
+  },
+  {
+    id: "impugnacao-justica-gratuita",
+    label: "Impugnação à Justiça Gratuita",
+    category: "Cível",
+    description:
+      "Para impugnar concessão de gratuidade ao adversário, demonstrando ausência de hipossuficiência.",
+    fields: [
+      F.foro("Juízo da causa"),
+      F.numeroProcesso(),
+      F.partes(),
+      {
+        id: "concessaoImpugnada",
+        label: "Decisão / declaração de gratuidade impugnada",
+        type: "textarea",
+        placeholder:
+          "Identifique a decisão que concedeu gratuidade ou a declaração de hipossuficiência.",
+        required: true,
+        rows: 3,
+        span: 2,
+      },
+      {
+        id: "indicios",
+        label: "Indícios de capacidade financeira do beneficiário",
+        type: "textarea",
+        placeholder:
+          "Imóveis, veículos, atividade empresarial, renda declarada, redes sociais, viagens — anexar provas.",
+        required: true,
+        rows: 4,
+        span: 2,
+      },
+      F.fundamentos(2),
+      F.pedidos(2),
+    ],
+    spec: {
+      formato: "IMPUGNAÇÃO À CONCESSÃO DA JUSTIÇA GRATUITA",
+      estrutura: [
+        "Endereçamento ao juízo da causa",
+        "Identificação do feito e da concessão impugnada",
+        "Tempestividade (15 dias da intimação — CPC 100)",
+        "I — Da presunção relativa da declaração de hipossuficiência",
+        "II — Dos indícios de capacidade financeira do impugnado",
+        "III — Do Direito (CPC 99, §2º; CF art. 5º, LXXIV)",
+        "IV — Dos Pedidos (revogação da gratuidade, recolhimento das custas, multa por litigância de má-fé se cabível)",
+      ],
+      baseLegal:
+        "CPC arts. 98 a 102. STJ — AgInt no AREsp 1.534.541/SP (presunção relativa).",
+      observacoes:
+        "A presunção de hipossuficiência da pessoa natural é relativa (CPC 99, §3º). O ônus da impugnação é do impugnante: trazer prova ou indício consistente.",
+      fechamento: "Termos em que pede deferimento.",
+    },
+  },
+  {
+    id: "incidente-desconsideracao-pj",
+    label: "Incidente de Desconsideração da Personalidade Jurídica",
+    category: "Cível",
+    description:
+      "Para alcançar bens dos sócios/administradores quando há abuso da personalidade (desvio de finalidade ou confusão patrimonial).",
+    fields: [
+      F.foro("Juízo da causa principal"),
+      F.numeroProcesso(),
+      {
+        id: "requerente",
+        label: "Requerente",
+        type: "textarea",
+        placeholder: "Credor/Exequente que requer a desconsideração.",
+        required: true,
+        rows: 2,
+        span: 2,
+      },
+      {
+        id: "pessoaJuridica",
+        label: "Pessoa jurídica devedora",
+        type: "text",
+        placeholder: "Razão social e CNPJ.",
+        required: true,
+        span: 2,
+      },
+      {
+        id: "sociosAlcancados",
+        label: "Sócios / administradores a alcançar",
+        type: "textarea",
+        placeholder: "Nome, CPF e qualificação dos sócios cuja inclusão se pretende.",
+        required: true,
+        rows: 2,
+        span: 2,
+      },
+      {
+        id: "modalidade",
+        label: "Modalidade",
+        type: "select",
+        required: true,
+        options: [
+          { value: "direta", label: "Desconsideração direta (alcançar sócios)" },
+          { value: "inversa", label: "Desconsideração inversa (alcançar a pessoa jurídica por dívida do sócio)" },
+        ],
+      },
+      {
+        id: "abuso",
+        label: "Configuração do abuso (CC art. 50)",
+        type: "textarea",
+        placeholder:
+          "Demonstre desvio de finalidade ou confusão patrimonial: pagamento de despesas pessoais, ausência de contabilidade, integração patrimonial.",
+        required: true,
+        rows: 4,
+        span: 2,
+      },
+      F.fundamentos(3),
+      F.pedidos(3),
+    ],
+    spec: {
+      formato: "INCIDENTE DE DESCONSIDERAÇÃO DA PERSONALIDADE JURÍDICA",
+      estrutura: [
+        "Cabeçalho identificando o feito principal e a parte requerente",
+        "I — Do cabimento (CPC 133 a 137; CC 50; CDC 28; CLT 2º, §2º)",
+        "II — Da modalidade (direta ou inversa)",
+        "III — Da demonstração do abuso (desvio de finalidade ou confusão patrimonial)",
+        "IV — Da inutilidade do patrimônio social",
+        "V — Dos Pedidos (citação dos sócios para defesa em 15 dias, instrução, procedência e responsabilização patrimonial)",
+      ],
+      baseLegal:
+        "CC art. 50 (com redação da Lei 13.874/2019); CPC arts. 133 a 137; CDC art. 28; CLT art. 2º, §2º.",
+      observacoes:
+        "A Lei da Liberdade Econômica restringiu a teoria menor: exige-se demonstração concreta do abuso. Sempre permitir contraditório (CPC 135 — 15 dias).",
+      fechamento: "Termos em que pede deferimento.",
+    },
+  },
 
   /* =================== RECURSOS =================== */
   {
@@ -993,6 +1406,83 @@ export const PECAS: Peca[] = [
       baseLegal: "CPC art. 1.043.",
       observacoes:
         "Cotejo analítico é requisito formal: mostrar identidade fática e divergência interpretativa.",
+      fechamento: "Termos em que pede deferimento.",
+    },
+  },
+  {
+    id: "contrarrazoes-recursais",
+    label: "Contrarrazões Recursais",
+    category: "Recursos",
+    description:
+      "Resposta ao recurso da parte contrária (Apelação, Especial, Extraordinário, Revista, Agravos): defende o acórdão/sentença e refuta cada fundamento recursal.",
+    fields: [
+      {
+        id: "tipoRecurso",
+        label: "Recurso a ser respondido",
+        type: "select",
+        required: true,
+        options: [
+          { value: "apelacao", label: "Contrarrazões à Apelação" },
+          { value: "agravo-instrumento", label: "Contrarrazões ao Agravo de Instrumento" },
+          { value: "agravo-interno", label: "Contrarrazões ao Agravo Interno" },
+          { value: "especial", label: "Contrarrazões ao Recurso Especial (STJ)" },
+          { value: "extraordinario", label: "Contrarrazões ao Recurso Extraordinário (STF)" },
+          { value: "revista", label: "Contrarrazões ao Recurso de Revista (TST)" },
+          { value: "ordinario-trt", label: "Contrarrazões ao Recurso Ordinário (TRT)" },
+          { value: "agravo-resp-re", label: "Contrarrazões ao Agravo em REsp / RE" },
+          { value: "embargos-divergencia", label: "Contrarrazões aos Embargos de Divergência" },
+        ],
+      },
+      F.foro("Juízo/Tribunal de origem (que recebe as contrarrazões)"),
+      F.numeroProcesso(),
+      F.partes(),
+      {
+        id: "decisaoFavoravel",
+        label: "Decisão / acórdão favorável que se quer manter",
+        type: "textarea",
+        placeholder:
+          "Identifique a decisão recorrida e seus fundamentos centrais (que devem ser preservados).",
+        required: true,
+        rows: 3,
+        span: 2,
+      },
+      {
+        id: "fundamentosRecorrente",
+        label: "Argumentos do recorrente a refutar",
+        type: "textarea",
+        placeholder:
+          "Liste os argumentos do recurso adverso para impugnar um a um.",
+        required: true,
+        rows: 5,
+        span: 2,
+      },
+      {
+        id: "preliminaresAdmissibilidade",
+        label: "Preliminares de admissibilidade (se houver)",
+        type: "textarea",
+        placeholder:
+          "Intempestividade, deserção, falta de prequestionamento, ausência de impugnação específica (Súm. 182/STJ), reexame de prova (Súm. 7/STJ), etc.",
+        optional: true,
+        rows: 3,
+        span: 2,
+      },
+      F.fundamentos(4),
+      F.pedidos(2),
+    ],
+    spec: {
+      formato: "CONTRARRAZÕES",
+      estrutura: [
+        "Endereçamento ao Tribunal/Órgão competente para o julgamento do recurso",
+        "Síntese da demanda e do recurso interposto",
+        "I — Das preliminares (não conhecimento: tempestividade, preparo, impugnação específica, prequestionamento, Súmulas 7/STJ, 211/STJ, 282 e 356/STF)",
+        "II — Do mérito recursal (refutação capítulo por capítulo dos argumentos do recorrente)",
+        "III — Da manutenção do acórdão/sentença (com a fundamentação que se quer preservar)",
+        "IV — Dos Pedidos (não conhecimento ou desprovimento; manutenção da decisão recorrida; honorários recursais)",
+      ],
+      baseLegal:
+        "CPC arts. 1.010, §1º (apelação); 1.021, §2º (agravo interno); 1.030, §1º (REsp/RE); CLT art. 900 e ss. (recurso de revista). Súmulas 7, 83, 182, 211/STJ; 282, 283, 356/STF.",
+      observacoes:
+        "Em REsp/RE, atacar com força o prequestionamento e o reexame de prova. Em Apelação, separar não conhecimento (preliminares) e desprovimento (mérito). Pedir honorários recursais (CPC 85, §11).",
       fechamento: "Termos em que pede deferimento.",
     },
   },
@@ -1611,6 +2101,263 @@ export const PECAS: Peca[] = [
       fechamento: "Termos em que pede deferimento.",
     },
   },
+  {
+    id: "queixa-crime",
+    label: "Queixa-Crime",
+    category: "Penal",
+    description:
+      "Inicial penal privada para crimes de ação penal exclusivamente privada (calúnia, difamação, injúria, dano qualificado, etc.).",
+    fields: [
+      F.foro("Juízo Criminal competente"),
+      {
+        id: "querelante",
+        label: "Querelante (vítima)",
+        type: "textarea",
+        placeholder: "Nome, qualificação, endereço.",
+        required: true,
+        rows: 2,
+        span: 2,
+      },
+      {
+        id: "querelado",
+        label: "Querelado (autor do fato)",
+        type: "textarea",
+        placeholder: "Nome, qualificação e endereço; se desconhecido, indicar elementos identificadores.",
+        required: true,
+        rows: 2,
+        span: 2,
+      },
+      {
+        id: "fatoCriminoso",
+        label: "Narrativa do fato criminoso",
+        type: "textarea",
+        placeholder:
+          "Descrever data, local, modo, circunstâncias e o conteúdo da ofensa (se contra a honra, transcrever literalmente).",
+        required: true,
+        rows: 5,
+        span: 2,
+      },
+      {
+        id: "tipoPenal",
+        label: "Tipo penal imputado",
+        type: "text",
+        placeholder: "Ex.: art. 138 CP (calúnia); art. 139 CP (difamação).",
+        required: true,
+        span: 2,
+      },
+      {
+        id: "decadenciaPrazo",
+        label: "Tempestividade (prazo decadencial de 6 meses)",
+        type: "text",
+        placeholder: "Indique a data em que o querelante tomou conhecimento da autoria.",
+        required: true,
+        span: 2,
+      },
+      F.fundamentos(2),
+      F.pedidos(2),
+      F.provas(),
+    ],
+    spec: {
+      formato: "QUEIXA-CRIME",
+      estrutura: [
+        "Endereçamento ao juízo criminal competente",
+        "Qualificação do querelante e do querelado",
+        "I — Da legitimidade ativa (vítima ou representante legal)",
+        "II — Da tempestividade (prazo decadencial de 6 meses do conhecimento da autoria — CP 103)",
+        "III — Da narrativa do fato (com todas as circunstâncias e a literalidade da ofensa)",
+        "IV — Da capitulação penal (tipo, qualificadoras, agravantes)",
+        "V — Do rol de testemunhas (até 8 — CPP 401)",
+        "VI — Dos Pedidos (recebimento, citação, instrução e condenação)",
+      ],
+      baseLegal:
+        "CPP arts. 30, 41, 44, 100 e ss.; CP arts. 100 a 106 (decadência) e 138 a 145 (crimes contra a honra).",
+      observacoes:
+        "Procuração com poderes especiais (CPP 44). Princípio da indivisibilidade (CPP 49) — todos os autores devem ser denunciados. Em crimes contra a honra, transcrever a frase ofensiva ipsis litteris.",
+      fechamento: "Termos em que pede deferimento.",
+    },
+  },
+  {
+    id: "relaxamento-prisao-flagrante",
+    label: "Relaxamento de Prisão em Flagrante",
+    category: "Penal",
+    description:
+      "Pedido de soltura por ilegalidade do flagrante (vícios formais, falta de hipótese ou desproporcionalidade).",
+    fields: [
+      F.foro("Juízo da audiência de custódia / processo"),
+      {
+        id: "preso",
+        label: "Preso",
+        type: "textarea",
+        placeholder: "Nome, qualificação e local em que se encontra preso.",
+        required: true,
+        rows: 2,
+        span: 2,
+      },
+      {
+        id: "autoFlagrante",
+        label: "Auto de Prisão em Flagrante",
+        type: "textarea",
+        placeholder:
+          "Data, autoridade lavradora, capitulação atribuída e número do auto.",
+        required: true,
+        rows: 3,
+        span: 2,
+      },
+      {
+        id: "ilegalidade",
+        label: "Ilegalidade(s) do flagrante",
+        type: "textarea",
+        placeholder:
+          "Vícios: ausência de situação flagrancial, falta de comunicação à família/defensor, ausência de exame de corpo de delito, prisão sem o nota culpa, etc.",
+        required: true,
+        rows: 4,
+        span: 2,
+      },
+      F.fundamentos(3),
+      F.pedidos(2),
+    ],
+    spec: {
+      formato: "PEDIDO DE RELAXAMENTO DE PRISÃO EM FLAGRANTE",
+      estrutura: [
+        "Endereçamento ao juízo competente",
+        "Qualificação do preso e da defesa",
+        "Síntese do auto de prisão em flagrante",
+        "I — Da ilegalidade da prisão (vícios formais ou ausência de hipótese flagrancial)",
+        "II — Do Direito (CF 5º, LXV; CPP 310, I)",
+        "III — Dos Pedidos (relaxamento imediato, expedição de alvará de soltura, custas pelo Estado)",
+      ],
+      baseLegal:
+        "CF art. 5º, LXI, LXII, LXIII e LXV; CPP arts. 302, 304, 306 e 310, I.",
+      observacoes:
+        "Distinguir relaxamento (ilegalidade — CF 5º, LXV) de revogação (cessação dos requisitos — CPP 316). Apontar o vício específico com data e folhas.",
+      fechamento: "Termos em que pede deferimento.",
+    },
+  },
+  {
+    id: "liberdade-provisoria",
+    label: "Liberdade Provisória / Revogação de Prisão Preventiva",
+    category: "Penal",
+    description:
+      "Pedido de liberdade pelo cessar dos pressupostos da preventiva ou inexistência das hipóteses do art. 312 CPP.",
+    fields: [
+      F.foro("Juízo do processo"),
+      F.numeroProcesso(),
+      {
+        id: "preso",
+        label: "Preso / Acusado",
+        type: "textarea",
+        placeholder: "Nome, qualificação e local da prisão.",
+        required: true,
+        rows: 2,
+        span: 2,
+      },
+      {
+        id: "decretacao",
+        label: "Decisão de prisão / preventiva",
+        type: "textarea",
+        placeholder: "Data, juízo, fundamentos invocados pelo magistrado.",
+        required: true,
+        rows: 3,
+        span: 2,
+      },
+      {
+        id: "ausenciaPressupostos",
+        label: "Demonstração da ausência ou cessação dos requisitos",
+        type: "textarea",
+        placeholder:
+          "Refutar fumus comissi delicti e periculum libertatis: primariedade, residência fixa, vínculo laboral, ausência de risco à instrução ou à ordem pública.",
+        required: true,
+        rows: 4,
+        span: 2,
+      },
+      {
+        id: "cautelaresAlternativas",
+        label: "Medidas cautelares alternativas (CPP 319) propostas",
+        type: "textarea",
+        placeholder:
+          "Comparecimento periódico, monitoração eletrônica, recolhimento noturno, proibição de contato, fiança, etc.",
+        optional: true,
+        rows: 3,
+        span: 2,
+      },
+      F.fundamentos(3),
+      F.pedidos(2),
+    ],
+    spec: {
+      formato: "PEDIDO DE LIBERDADE PROVISÓRIA / REVOGAÇÃO DA PRISÃO PREVENTIVA",
+      estrutura: [
+        "Endereçamento",
+        "Qualificação do preso/acusado",
+        "Síntese do feito e da decisão de prisão",
+        "I — Da inexistência ou cessação dos requisitos (art. 312 CPP)",
+        "II — Das condições pessoais favoráveis (primariedade, vínculos, residência)",
+        "III — Da preferência pelas cautelares alternativas (CPP 319, princípio da proporcionalidade)",
+        "IV — Dos Pedidos (revogação ou liberdade provisória; subsidiariamente, aplicação de cautelares menos gravosas)",
+      ],
+      baseLegal:
+        "CPP arts. 282, 312, 313, 316, 319 e 321. CF art. 5º, LXVI. Súmula Vinculante 56/STF.",
+      observacoes:
+        "A prisão é EXCEÇÃO. Atacar a fundamentação concreta da preventiva (Súm. 11/STJ — não bastam termos abstratos). Sempre oferecer pacote de cautelares alternativas para facilitar o acolhimento.",
+      fechamento: "Termos em que pede deferimento.",
+    },
+  },
+  {
+    id: "revogacao-medida-cautelar",
+    label: "Revogação de Medida Cautelar Diversa da Prisão",
+    category: "Penal",
+    description:
+      "Pedido de revogação ou substituição de cautelares do art. 319 CPP por desnecessidade ou desproporcionalidade.",
+    fields: [
+      F.foro("Juízo do processo"),
+      F.numeroProcesso(),
+      {
+        id: "acusado",
+        label: "Acusado",
+        type: "textarea",
+        placeholder: "Nome, qualificação.",
+        required: true,
+        rows: 2,
+        span: 2,
+      },
+      {
+        id: "cautelarImposta",
+        label: "Cautelar imposta",
+        type: "textarea",
+        placeholder:
+          "Quais medidas foram impostas (art. 319): comparecimento, recolhimento noturno, monitoração, proibição de contato, fiança, etc.",
+        required: true,
+        rows: 3,
+        span: 2,
+      },
+      {
+        id: "fatoNovo",
+        label: "Fato novo / cessação dos motivos",
+        type: "textarea",
+        placeholder:
+          "Demonstre o fato novo ou a alteração das circunstâncias que justifica a revogação/substituição.",
+        required: true,
+        rows: 4,
+        span: 2,
+      },
+      F.fundamentos(2),
+      F.pedidos(2),
+    ],
+    spec: {
+      formato: "PEDIDO DE REVOGAÇÃO / SUBSTITUIÇÃO DE MEDIDA CAUTELAR",
+      estrutura: [
+        "Endereçamento",
+        "Qualificação do acusado",
+        "Síntese do feito e da cautelar vigente",
+        "I — Da cessação dos motivos (CPP 282, §5º)",
+        "II — Da desproporcionalidade ou desnecessidade",
+        "III — Dos Pedidos (revogação ou substituição por medida menos gravosa)",
+      ],
+      baseLegal: "CPP arts. 282, §§4º e 5º; 319; 321.",
+      observacoes:
+        "A cautelar é dinâmica: se o motivo cessou, deve ser revogada (CPP 282, §5º). Pedido alternativo de substituição amplia chance de êxito.",
+      fechamento: "Termos em que pede deferimento.",
+    },
+  },
 
   /* =================== TRIBUTÁRIO =================== */
   {
@@ -1910,7 +2657,7 @@ export const PECAS: Peca[] = [
       estrutura: [
         "Endereçamento",
         "Qualificações",
-        "Dos Fatos (relacionamento, separação fática, controvérsias)",
+        "Dos Fatos (relacionamento, separaç��o fática, controvérsias)",
         "Do Direito",
         "Da Tutela de Urgência (alimentos provisórios, guarda provisória, afastamento)",
         "Dos Pedidos",
@@ -2183,6 +2930,241 @@ export const PECAS: Peca[] = [
         "CC arts. 1.723 a 1.727; CF art. 226, §3º; STF — RE 646.721 e ADIs 4277/132 (homoafetiva).",
       observacoes:
         "Para entidades homoafetivas, base é a equiparação reconhecida pelo STF.",
+      fechamento: "Termos em que pede deferimento.",
+    },
+  },
+  {
+    id: "alvara-judicial-familia",
+    label: "Alvará Judicial",
+    category: "Família",
+    description:
+      "Pedido de autorização judicial para levantamento de pequenos valores, alienação de bem de incapaz ou prática de ato sem necessidade de inventário.",
+    fields: [
+      F.foro("Vara de Família e Sucessões / Órfãos"),
+      {
+        id: "requerente",
+        label: "Requerente",
+        type: "textarea",
+        placeholder: "Nome, qualificação e relação com o titular dos valores ou bem.",
+        required: true,
+        rows: 2,
+        span: 2,
+      },
+      {
+        id: "objetoAlvara",
+        label: "Objeto do alvará",
+        type: "select",
+        required: true,
+        options: [
+          { value: "valores", label: "Levantamento de valores deixados pelo falecido (Lei 6.858/80)" },
+          { value: "venda-incapaz", label: "Alienação de bem de incapaz / espólio" },
+          { value: "ato-incapaz", label: "Prática de ato em nome de incapaz" },
+          { value: "outros", label: "Outros (especificar)" },
+        ],
+      },
+      {
+        id: "descricaoObjeto",
+        label: "Descrição do valor / bem",
+        type: "textarea",
+        placeholder:
+          "Indique o banco/instituição, conta, saldo, FGTS, PIS, ou descreva o bem com valor de avaliação.",
+        required: true,
+        rows: 3,
+        span: 2,
+      },
+      {
+        id: "interessados",
+        label: "Demais interessados / herdeiros",
+        type: "textarea",
+        placeholder:
+          "Listar e qualificar todos os interessados, esclarecendo concordância ou eventual incapaz.",
+        required: true,
+        rows: 3,
+        span: 2,
+      },
+      {
+        id: "necessidade",
+        label: "Necessidade da medida",
+        type: "textarea",
+        placeholder:
+          "Demonstre por que o alvará é necessário (utilidade, urgência, ausência de inventário, interesse do incapaz).",
+        required: true,
+        rows: 3,
+        span: 2,
+      },
+      F.pedidos(2),
+    ],
+    spec: {
+      formato: "PEDIDO DE ALVARÁ JUDICIAL",
+      estrutura: [
+        "Endereçamento à Vara competente",
+        "Qualificação do requerente e dos demais interessados",
+        "I — Do objeto do alvará (valores, bem, ato)",
+        "II — Da hipótese legal (Lei 6.858/80, CC 1.691, CC 1.748 — autorização para incapazes)",
+        "III — Da necessidade / utilidade",
+        "IV — Da concordância dos interessados (ou citação se houver litígio)",
+        "V — Dos Pedidos (expedição do alvará, intervenção do MP quando houver incapaz)",
+      ],
+      baseLegal:
+        "Lei 6.858/80 (valores devidos pelo empregador ou previdência); CC arts. 1.691 e 1.748 (autorização judicial para incapazes); CPC arts. 719 a 725 (jurisdição voluntária).",
+      observacoes:
+        "Procedimento de jurisdição voluntária. Em valores até 500 ORTN (Lei 6.858), dispensa inventário. Sempre que houver incapaz, intimar o MP.",
+      fechamento: "Termos em que pede deferimento.",
+    },
+  },
+  {
+    id: "investigacao-paternidade",
+    label: "Ação de Investigação de Paternidade",
+    category: "Família",
+    description:
+      "Ação para reconhecimento de filiação, com ou sem cumulação de alimentos.",
+    fields: [
+      F.foro("Vara de Família do domicílio do investigante"),
+      {
+        id: "investigante",
+        label: "Investigante (filho)",
+        type: "textarea",
+        placeholder: "Nome, qualificação; se menor, representado(a) pela mãe.",
+        required: true,
+        rows: 2,
+        span: 2,
+      },
+      {
+        id: "investigado",
+        label: "Investigado (suposto pai)",
+        type: "textarea",
+        placeholder: "Nome, qualificação e endereço.",
+        required: true,
+        rows: 2,
+        span: 2,
+      },
+      {
+        id: "indiciosPaternidade",
+        label: "Indícios de paternidade",
+        type: "textarea",
+        placeholder:
+          "Relacionamento com a mãe à época da concepção, fotos, conversas, testemunhas, eventual recusa ao DNA (Súm. 301/STJ).",
+        required: true,
+        rows: 4,
+        span: 2,
+      },
+      {
+        id: "cumulacaoAlimentos",
+        label: "Cumular com alimentos?",
+        type: "select",
+        optional: true,
+        options: [
+          { value: "sim", label: "Sim — pedir alimentos provisórios e definitivos" },
+          { value: "nao", label: "Não" },
+        ],
+      },
+      F.fundamentos(3),
+      F.pedidos(3),
+      F.valorCausa(),
+    ],
+    spec: {
+      formato: "AÇÃO DE INVESTIGAÇÃO DE PATERNIDADE",
+      estrutura: [
+        "Endereçamento à Vara de Família",
+        "Qualificação das partes",
+        "I — Da legitimidade ativa (imprescritível — Súm. 149/STF)",
+        "II — Dos indícios de paternidade (relação à época da concepção, fotos, contato afetivo)",
+        "III — Do exame de DNA (requerer e advertir sobre Súmula 301/STJ)",
+        "IV — Da cumulação com alimentos (se for o caso, pedir provisórios)",
+        "V — Dos Pedidos (declaração da paternidade, retificação de registro civil, alimentos, custas)",
+      ],
+      baseLegal:
+        "CF art. 226, §6º e §7º; CC arts. 1.596 a 1.617; Lei 8.560/92; Súmula 301/STJ (presunção pela recusa ao DNA); Súmula 277/STJ; ECA arts. 26 e 27.",
+      observacoes:
+        "Ação imprescritível e personalíssima do filho. Recusa injustificada ao DNA gera presunção (Súm. 301/STJ). Se confirmada paternidade post mortem, possível cumular com herança.",
+      fechamento: "Termos em que pede deferimento.",
+    },
+  },
+  {
+    id: "guarda-visitas",
+    label: "Guarda e Regulamentação de Visitas",
+    category: "Família",
+    description:
+      "Ação para definir guarda (unilateral, compartilhada ou alternada) e regulamentar convivência com o genitor não guardião.",
+    fields: [
+      F.foro("Vara de Família do domicílio da criança"),
+      {
+        id: "requerente",
+        label: "Requerente",
+        type: "textarea",
+        placeholder: "Genitor(a) que pleiteia a guarda ou convivência.",
+        required: true,
+        rows: 2,
+        span: 2,
+      },
+      {
+        id: "requerido",
+        label: "Requerido (outro genitor)",
+        type: "textarea",
+        placeholder: "Nome, qualificação e endereço.",
+        required: true,
+        rows: 2,
+        span: 2,
+      },
+      {
+        id: "criancas",
+        label: "Crianças / Adolescentes envolvidos",
+        type: "textarea",
+        placeholder: "Nome, idade, escola, rotina e necessidades especiais.",
+        required: true,
+        rows: 3,
+        span: 2,
+      },
+      {
+        id: "modalidadeGuarda",
+        label: "Modalidade pretendida",
+        type: "select",
+        required: true,
+        options: [
+          { value: "compartilhada", label: "Compartilhada (regra — Lei 13.058/14)" },
+          { value: "unilateral", label: "Unilateral" },
+          { value: "alternada", label: "Alternada" },
+          { value: "regulamentacao", label: "Apenas regulamentação de convivência (visitas)" },
+        ],
+      },
+      {
+        id: "regimeConvivencia",
+        label: "Regime de convivência sugerido",
+        type: "textarea",
+        placeholder:
+          "Detalhe finais de semana alternados, feriados, férias, datas comemorativas, comunicação remota, deslocamentos.",
+        required: true,
+        rows: 4,
+        span: 2,
+      },
+      {
+        id: "melhorInteresse",
+        label: "Demonstração do melhor interesse da criança",
+        type: "textarea",
+        placeholder:
+          "Vínculo afetivo, capacidade econômica e psicológica, ambiente, escola, rede de apoio.",
+        required: true,
+        rows: 3,
+        span: 2,
+      },
+      F.pedidos(3),
+    ],
+    spec: {
+      formato: "AÇÃO DE GUARDA E REGULAMENTAÇÃO DE CONVIVÊNCIA FAMILIAR",
+      estrutura: [
+        "Endereçamento à Vara de Família",
+        "Qualificação das partes e identificação dos infantes",
+        "I — Do princípio do melhor interesse da criança e da convivência familiar",
+        "II — Da modalidade de guarda pretendida (com fundamentação)",
+        "III — Do regime de convivência (calendário detalhado: rotina semanal, finais de semana, feriados, férias, datas comemorativas)",
+        "IV — Da intervenção do Ministério Público (CPC 178, II)",
+        "V — Da tutela provisória (se houver urgência)",
+        "VI — Dos Pedidos",
+      ],
+      baseLegal:
+        "CF art. 227; ECA arts. 19 a 24; CC arts. 1.583 a 1.590 (com redação da Lei 13.058/14 — guarda compartilhada como regra); STJ — REsp 1.591.161/SE.",
+      observacoes:
+        "A guarda compartilhada é regra, mesmo sem consenso (CC 1.584, §2º). Pedir intervenção do MP. Se houver violência doméstica ou alienação parental, pode-se afastar a compartilhada.",
       fechamento: "Termos em que pede deferimento.",
     },
   },
@@ -2669,6 +3651,191 @@ export const PECAS: Peca[] = [
         "Tom firme, técnico e cordial. Indicar consequências jurídicas claras.",
       fechamento:
         "Sem mais para o momento, firma a presente notificação.",
+    },
+  },
+  {
+    id: "ata-notarial",
+    label: "Ata Notarial",
+    category: "Extrajudicial",
+    description:
+      "Documento público lavrado em cartório de notas para registrar fatos, conversas (WhatsApp, e-mail), conteúdo de páginas web, assédio ou qualquer evento juridicamente relevante.",
+    fields: [
+      {
+        id: "tabeliao",
+        label: "Tabelionato / Cartório",
+        type: "text",
+        placeholder: "Ex.: 5º Tabelionato de Notas da Comarca de São Paulo/SP.",
+        required: true,
+        span: 2,
+      },
+      {
+        id: "solicitante",
+        label: "Solicitante",
+        type: "textarea",
+        placeholder: "Nome, nacionalidade, estado civil, profissão, RG, CPF, endereço.",
+        required: true,
+        rows: 2,
+        span: 2,
+      },
+      {
+        id: "objetoConstatacao",
+        label: "Objeto da constatação",
+        type: "select",
+        required: true,
+        options: [
+          { value: "whatsapp", label: "Conversas de WhatsApp / mensagens digitais" },
+          { value: "pagina-web", label: "Conteúdo de página web / rede social" },
+          { value: "audio-video", label: "Áudio ou vídeo" },
+          { value: "documento", label: "Documento físico (estado de conservação)" },
+          { value: "evento", label: "Evento ou estado de coisas (assédio, danos, posse)" },
+          { value: "outros", label: "Outros (descrever)" },
+        ],
+      },
+      {
+        id: "descricaoFato",
+        label: "Descrição detalhada do fato a constatar",
+        type: "textarea",
+        placeholder:
+          "Para conversas: indicar contatos, datas, transcrição literal. Para web: URL e print. Para evento: data, local, narrativa cronológica.",
+        required: true,
+        rows: 6,
+        span: 2,
+      },
+      {
+        id: "finalidade",
+        label: "Finalidade pretendida",
+        type: "textarea",
+        placeholder:
+          "Para que servirá a ata (ação trabalhista por assédio, ação contra plataforma digital, prova em processo, registro pré-constituído).",
+        required: true,
+        rows: 2,
+        span: 2,
+      },
+    ],
+    spec: {
+      formato: "ATA NOTARIAL",
+      estrutura: [
+        "Cabeçalho com identificação do tabelionato e do tabelião",
+        "Qualificação completa do solicitante",
+        "Considerandos e narrativa da finalidade",
+        "Da constatação (descrição minuciosa do fato, com transcrição quando houver texto)",
+        "Anexos referenciados (impressões, prints, mídias)",
+        "Encerramento: dou fé, local e data, assinatura do tabelião e do solicitante",
+      ],
+      baseLegal:
+        "CPC art. 384; Lei 8.935/94 art. 7º, III; Provimento 100/2020-CNJ (atos notariais eletrônicos).",
+      observacoes:
+        "A ata notarial tem fé pública e dispensa exame pericial para o conteúdo constatado. Não opina sobre validade jurídica — apenas constata o que o tabelião percebeu pelos sentidos.",
+      fechamento:
+        "Pelo que, em fé do referido, lavrei a presente ata notarial, que vai assinada pelo solicitante e por mim, Tabelião(ã), que dou fé.",
+    },
+  },
+  {
+    id: "escritura-publica-inventario-divorcio",
+    label: "Escritura Pública de Inventário / Divórcio (Lei 11.441/07)",
+    category: "Extrajudicial",
+    description:
+      "Minuta de escritura pública para inventário, partilha, divórcio ou união estável feitos diretamente em cartório, sem judicialização.",
+    fields: [
+      {
+        id: "tabeliao",
+        label: "Tabelionato / Cartório",
+        type: "text",
+        placeholder: "Ex.: 1º Tabelionato de Notas e Protesto da Comarca de Curitiba/PR.",
+        required: true,
+        span: 2,
+      },
+      {
+        id: "modalidade",
+        label: "Modalidade",
+        type: "select",
+        required: true,
+        options: [
+          { value: "inventario", label: "Inventário e Partilha" },
+          { value: "sobrepartilha", label: "Sobrepartilha" },
+          { value: "divorcio", label: "Divórcio Consensual" },
+          { value: "dissolucao-uniao", label: "Dissolução de União Estável" },
+          { value: "extincao-uniao", label: "Reconhecimento e Extinção de União Estável" },
+        ],
+      },
+      {
+        id: "outorgantes",
+        label: "Outorgantes / Partes",
+        type: "textarea",
+        placeholder:
+          "Qualificação completa de cada parte (nome, nacionalidade, estado civil, profissão, RG, CPF, endereço).",
+        required: true,
+        rows: 4,
+        span: 2,
+      },
+      {
+        id: "advogado",
+        label: "Advogado(a) assistente comum",
+        type: "textarea",
+        placeholder: "Nome, OAB e endereço profissional. A presença de advogado é obrigatória (Lei 11.441/07).",
+        required: true,
+        rows: 2,
+        span: 2,
+      },
+      {
+        id: "patrimonio",
+        label: "Bens e direitos / Patrimônio a partilhar",
+        type: "textarea",
+        placeholder:
+          "Imóveis (com matrícula), veículos, contas, investimentos, participações societárias, dívidas — com valor de mercado.",
+        required: true,
+        rows: 5,
+        span: 2,
+      },
+      {
+        id: "partilha",
+        label: "Forma da partilha",
+        type: "textarea",
+        placeholder:
+          "Detalhe a divisão acordada (cotas, recebimentos por bem, eventual torna em dinheiro).",
+        required: true,
+        rows: 4,
+        span: 2,
+      },
+      {
+        id: "filhos",
+        label: "Existência de filhos / herdeiros incapazes",
+        type: "select",
+        required: true,
+        options: [
+          { value: "nao", label: "Não há incapazes — via extrajudicial admitida" },
+          { value: "sim", label: "Há incapaz — via extrajudicial NÃO admitida (deve ser judicial)" },
+        ],
+        hint: "A presença de incapaz proíbe o uso da escritura pública (Lei 11.441/07 art. 1º, §1º).",
+      },
+      {
+        id: "alimentos",
+        label: "Alimentos / Uso do nome / Cláusulas adicionais (divórcio)",
+        type: "textarea",
+        placeholder:
+          "Para divórcio/união: pensão entre cônjuges (se houver), uso do sobrenome, demais cláusulas.",
+        optional: true,
+        rows: 3,
+        span: 2,
+      },
+    ],
+    spec: {
+      formato: "ESCRITURA PÚBLICA DE INVENTÁRIO E PARTILHA / DIVÓRCIO / UNIÃO ESTÁVEL",
+      estrutura: [
+        "Cabeçalho com identificação do tabelionato",
+        "Qualificação completa de outorgantes e do advogado assistente",
+        "Considerandos (fato gerador: óbito, casamento e ruptura, união estável)",
+        "Comprovação dos requisitos da Lei 11.441/07 (todos capazes, consenso, ausência de testamento ou litígio)",
+        "Descrição do patrimônio (com valores e recolhimento de ITCMD ou ITBI quando devido)",
+        "Forma da partilha / cláusulas pessoais (alimentos, sobrenome, regime)",
+        "Encerramento: leitura, conformidade, dou fé, assinaturas",
+      ],
+      baseLegal:
+        "Lei 11.441/2007; CPC arts. 610, §1º (inventário) e 733 (divórcio); Resolução 35/2007-CNJ; Lei 8.935/94.",
+      observacoes:
+        "REQUISITOS para via extrajudicial: todos capazes, consenso pleno, advogado assistente comum ou advogados constituídos; em inventário, ausência de testamento (salvo caducidade reconhecida judicialmente) e de incapaz; em divórcio, inexistência de filhos menores ou incapazes COMUNS. Recolher ITCMD (inventário) e/ou ITBI quando aplicável.",
+      fechamento:
+        "Pelo que, em comum acordo, assinam a presente escritura, que após lida e achada conforme, vai por todos assinada e por mim, Tabelião, que dou fé.",
     },
   },
   {
