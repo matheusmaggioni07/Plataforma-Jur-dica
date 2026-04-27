@@ -80,32 +80,29 @@ export const MODELS = {
  *  Lista ordenada por capacidade × estabilidade observada nos free tier.   */
 
 const WRITER_CHAIN: string[] = [
+  // Meta-router oficial do OpenRouter (escolhe um dos ~30 free disponíveis,
+  // já considerando saúde do upstream). Sempre PRIMEIRA tentativa.
   "openrouter/free",
+  // Tier 1 — verificados ativos no OpenRouter (abril/2026):
+  "nvidia/nemotron-3-super-120b-a12b:free", // MoE 120B/12B, 262K context
+  "tencent/hy3-preview:free", // MoE, 262K context, agentic
+  "google/gemma-4-26b-a4b-it:free", // MoE Gemma 4
+  "google/gemma-3n-e4b-it:free", // estável, multimodal
+  "google/gemma-3-27b-it:free", // baseline robusto
+  "google/gemma-3n-e2b-it:free", // leve, ultra estável
   "meta-llama/llama-3.3-70b-instruct:free",
-  "qwen/qwen3-next-80b-a3b-instruct:free",
-  "nvidia/nemotron-3-super-120b-a12b:free",
-  "google/gemma-4-31b-it:free",
-  "google/gemma-4-26b-a4b-it:free",
-  "openai/gpt-oss-120b:free",
-  "openai/gpt-oss-20b:free",
-  "z-ai/glm-4.5-air:free",
   "qwen/qwen3-coder:free",
-  "nvidia/nemotron-3-nano-30b-a3b:free",
-  "nvidia/nemotron-nano-9b-v2:free",
-  "google/gemma-3-27b-it:free",
-  "minimax/minimax-m2.5:free",
-  "inclusionai/ling-2.6-flash:free",
-  "nousresearch/hermes-3-llama-3.1-405b:free",
 ]
 
 const REASONER_CHAIN: string[] = [
   "openrouter/free",
-  "nvidia/nemotron-3-super-120b-a12b:free",
-  "openai/gpt-oss-120b:free",
-  "qwen/qwen3-next-80b-a3b-instruct:free",
-  "google/gemma-4-31b-it:free",
-  "z-ai/glm-4.5-air:free",
-  ...WRITER_CHAIN,
+  "nvidia/nemotron-3-super-120b-a12b:free", // 1M context, reasoning forte
+  "tencent/hy3-preview:free", // reasoning configurável
+  "google/gemma-4-26b-a4b-it:free",
+  "google/gemma-3n-e4b-it:free",
+  "google/gemma-3-27b-it:free",
+  "meta-llama/llama-3.3-70b-instruct:free",
+  "qwen/qwen3-coder:free",
 ]
 
 /* ============================== API pública ============================== */
