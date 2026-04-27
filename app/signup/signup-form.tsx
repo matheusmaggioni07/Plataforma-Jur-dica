@@ -4,7 +4,8 @@ import { useActionState, useState } from "react"
 import Link from "next/link"
 import { useFormStatus } from "react-dom"
 import { Eye, EyeOff, Loader2, Sparkles } from "lucide-react"
-import { signupAction, initialAuthState } from "@/lib/auth-actions"
+import { signupAction } from "@/lib/auth-actions"
+import { initialAuthState } from "@/lib/auth-types"
 
 function SubmitButton() {
   const { pending } = useFormStatus()
@@ -44,7 +45,6 @@ export function SignupForm() {
   return (
     <form
       action={formAction}
-      method="post"
       className="relative z-10 flex flex-col gap-5"
       noValidate
     >

@@ -4,7 +4,8 @@ import { useActionState, useState } from "react"
 import Link from "next/link"
 import { useFormStatus } from "react-dom"
 import { Eye, EyeOff, Loader2, ShieldCheck } from "lucide-react"
-import { loginAction, initialAuthState } from "@/lib/auth-actions"
+import { loginAction } from "@/lib/auth-actions"
+import { initialAuthState } from "@/lib/auth-types"
 
 function SubmitButton() {
   const { pending } = useFormStatus()
@@ -36,7 +37,6 @@ export function LoginForm({ fromPath = "/dashboard" }: { fromPath?: string }) {
   return (
     <form
       action={formAction}
-      method="post"
       className="relative z-10 flex flex-col gap-5"
       noValidate
     >
