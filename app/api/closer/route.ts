@@ -1,17 +1,14 @@
 import { streamText } from "ai"
+import { MODELS, model } from "@/lib/ai/openrouter"
 
 export const maxDuration = 60
 
 export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}))
-  const {
-    pieceType,
-    court,
-    judge,
-    parties,
-    facts,
-    thesis,
-  } = body as Record<string, string>
+  const { pieceType, court, judge, parties, facts, thesis } = body as Record<
+    string,
+    string
+  >
 
   if (!pieceType || !facts || !thesis) {
     return Response.json(
@@ -21,7 +18,7 @@ export async function POST(req: Request) {
   }
 
   const result = streamText({
-    model: "openai/gpt-5-mini",
+    model: model(MODELS.WRITER),
     system: `Você é "The Closer" da Better Call AI, um redator forense brasileiro de elite.
 Sua única função é gerar peças jurídicas vencedoras em português brasileiro,
 calibradas ao perfil estilístico do julgador informado.

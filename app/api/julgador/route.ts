@@ -1,4 +1,5 @@
 import { streamText } from "ai"
+import { MODELS, model } from "@/lib/ai/openrouter"
 
 export const maxDuration = 60
 
@@ -14,7 +15,7 @@ export async function POST(req: Request) {
   }
 
   const result = streamText({
-    model: "openai/gpt-5-mini",
+    model: model(MODELS.REASONER),
     system: `Você é "Mente do Julgador" da Better Call AI, um analista forense de magistrados brasileiros.
 Sua função é gerar um relatório preditivo profissional sobre como o magistrado decide casos semelhantes.
 
@@ -30,7 +31,8 @@ Regras:
 - Português brasileiro técnico mas direto.
 - Quando não houver dados certos, indique "tendência observada" sem inventar números falsos.
 - Ofereça insights estratégicos, não só descritivos.
-- Use marcadores e seções claras.`,
+- Use marcadores e seções claras.
+- NUNCA exponha sua cadeia de raciocínio (<think>) ao usuário; entregue apenas o relatório final formatado.`,
     prompt: `Gere o relatório preditivo:
 
 Magistrado(a): ${judge}

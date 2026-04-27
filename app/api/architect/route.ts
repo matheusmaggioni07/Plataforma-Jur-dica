@@ -1,4 +1,5 @@
 import { streamText } from "ai"
+import { MODELS, model } from "@/lib/ai/openrouter"
 
 export const maxDuration = 60
 
@@ -14,7 +15,7 @@ export async function POST(req: Request) {
   }
 
   const result = streamText({
-    model: "openai/gpt-5-mini",
+    model: model(MODELS.WRITER),
     system: `Você é "Architect" da Better Call AI, um diretor criativo e estrategista de marca para
 escritórios de advocacia top-tier no Brasil. Sua função é gerar a copy completa de um site
 institucional pronto para publicação.

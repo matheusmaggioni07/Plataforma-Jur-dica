@@ -1,4 +1,5 @@
 import { streamText } from "ai"
+import { MODELS, model } from "@/lib/ai/openrouter"
 
 export const maxDuration = 60
 
@@ -14,7 +15,7 @@ export async function POST(req: Request) {
   }
 
   const result = streamText({
-    model: "openai/gpt-5-mini",
+    model: model(MODELS.REASONER),
     system: `Você é "Dossiê Total" da Better Call AI, um analista forense que produz inteligência completa
 sobre pessoas físicas e jurídicas brasileiras.
 
@@ -31,7 +32,8 @@ Regras:
 - Você não tem acesso a bases reais — produza um modelo plausível e verossímil baseado no contexto.
 - Nunca invente CPF/CNPJ, números de processo ou endereços.
 - Quando não tiver certeza, marque como "indício a confirmar em diligência".
-- Português jurídico técnico, claro e objetivo.`,
+- Português jurídico técnico, claro e objetivo.
+- NUNCA exponha sua cadeia de raciocínio (<think>) ao usuário; entregue apenas o relatório final formatado.`,
     prompt: `Gere o dossiê:
 
 Alvo: ${target}

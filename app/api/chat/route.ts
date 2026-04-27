@@ -1,6 +1,7 @@
 import { streamText, convertToModelMessages, type UIMessage } from "ai"
 import { createClient } from "@/lib/supabase/server"
 import { displayNameFromUser } from "@/lib/user-display"
+import { MODELS, model } from "@/lib/ai/openrouter"
 
 export const maxDuration = 60
 
@@ -15,14 +16,13 @@ export async function POST(req: Request) {
   }
 
   const fullName = displayNameFromUser(user)
-  const oab =
-    (user.user_metadata as Record<string, unknown> | null)?.["oab"]
+  const oab = (user.user_metadata as Record<string, unknown> | null)?.["oab"]
   const oabFragment = typeof oab === "string" && oab.trim() ? `, OAB ${oab}` : ""
 
   const { messages }: { messages: UIMessage[] } = await req.json()
 
   const result = streamText({
-    model: "openai/gpt-5-mini",
+    model: model(MODELS.CHAT),
     system: `Você é "Conselho IA" da Better Call AI — um conselheiro jurídico digital de elite,
 disponível para o(a) Dr(a). ${fullName}${oabFragment}.
 
