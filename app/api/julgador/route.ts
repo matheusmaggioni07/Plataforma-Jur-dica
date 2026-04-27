@@ -1,22 +1,20 @@
-import { streamText } from "ai"
-import { MODELS, model } from "@/lib/ai/openrouter"
+import { streamLegalText, legalTextResponse } from "@/lib/ai/openrouter"
 
 export const maxDuration = 60
 
 export async function POST(req: Request) {
-  const body = await req.json().catch(() => ({}))
-  const { judge, court, matter, thesis } = body as Record<string, string>
+  try {
+    const body = await req.json().catch(() => ({}))
+    const { judge, court, matter, thesis } = body as Record<string, string>
 
-  if (!judge) {
-    return Response.json(
-      { error: "Informe o magistrado a ser analisado." },
-      { status: 400 },
-    )
-  }
+    if (!judge) {
+      return Response.json(
+        { error: "Informe o magistrado a ser analisado." },
+        { status: 400 },
+      )
+    }
 
-  const result = streamText({
-    model: model(MODELS.REASONER),
-    system: `Você é "Mente do Julgador" da Better Call AI, um analista forense de magistrados brasileiros.
+    const system = `Você é "Mente do Julgador" da Better Call AI, um analista forense de magistrados brasileiros.
 Sua função é gerar um relatório preditivo profissional sobre como o magistrado decide casos semelhantes.
 
 Estrutura obrigatória:
@@ -32,16 +30,30 @@ Regras:
 - Quando não houver dados certos, indique "tendência observada" sem inventar números falsos.
 - Ofereça insights estratégicos, não só descritivos.
 - Use marcadores e seções claras.
-- NUNCA exponha sua cadeia de raciocínio (<think>) ao usuário; entregue apenas o relatório final formatado.`,
-    prompt: `Gere o relatório preditivo:
+- NUNCA exponha sua cadeia de raciocínio (<think>) ao usuário; entregue apenas o relatório final formatado.`
+
+    const prompt = `Gere o relatório preditivo:
 
 Magistrado(a): ${judge}
 Tribunal/Vara: ${court || "Não informado"}
 Matéria: ${matter || "Não informado"}
 Tese a ser sustentada: ${thesis || "Não informado"}
 
-Produza o relatório completo, claro e tático.`,
-  })
+Produza o relatório completo, claro e tático.`
 
-  return result.toTextStreamResponse()
+    const { stream, usedModel } = await streamLegalText({
+      system,
+      prompt,
+      mode: "reasoner",
+      temperature: 0.4,
+      maxOutputTokens: 3500,
+    })
+
+    return legalTextResponse(stream, usedModel)
+  } catch (err) {
+    console.log("[v0] julgador route fatal:", err)
+    const message =
+      err instanceof Error ? err.message : "Erro inesperado na análise."
+    return Response.json({ error: message }, { status: 503 })
+  }
 }

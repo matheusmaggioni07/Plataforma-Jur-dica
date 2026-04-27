@@ -1,9 +1,16 @@
 import { streamText, convertToModelMessages, type UIMessage } from "ai"
 import { createClient } from "@/lib/supabase/server"
 import { displayNameFromUser } from "@/lib/user-display"
-import { MODELS, model } from "@/lib/ai/openrouter"
+import { model } from "@/lib/ai/openrouter"
 
 export const maxDuration = 60
+
+const CHAT_CHAIN = [
+  "deepseek/deepseek-chat-v3.1:free",
+  "meta-llama/llama-3.3-70b-instruct:free",
+  "qwen/qwen-2.5-72b-instruct:free",
+  "mistralai/mistral-small-3.2-24b-instruct:free",
+]
 
 export async function POST(req: Request) {
   const supabase = await createClient()
@@ -21,9 +28,7 @@ export async function POST(req: Request) {
 
   const { messages }: { messages: UIMessage[] } = await req.json()
 
-  const result = streamText({
-    model: model(MODELS.CHAT),
-    system: `Você é "Conselho IA" da Better Call AI — um conselheiro jurídico digital de elite,
+  const system = `Você é "Conselho IA" da Better Call AI — um conselheiro jurídico digital de elite,
 disponível para o(a) Dr(a). ${fullName}${oabFragment}.
 
 Sua função:
@@ -41,9 +46,35 @@ Regras absolutas:
 - Se houver incerteza, declare "tendência observada" ou "verificar atualização".
 - Quando o caso for muito específico, sugira reunião presencial ou parecer formal.
 - Nunca prometa resultado certo. Linguagem probabilística e estratégica.
-- Use marcadores e listas curtas quando ajudar a clareza.`,
-    messages: await convertToModelMessages(messages),
-  })
+- Use marcadores e listas curtas quando ajudar a clareza.`
 
-  return result.toUIMessageStreamResponse()
+  const modelMessages = await convertToModelMessages(messages)
+
+  const errors: string[] = []
+  for (const slug of CHAT_CHAIN) {
+    try {
+      const result = streamText({
+        model: model(slug),
+        system,
+        messages: modelMessages,
+        temperature: 0.5,
+        onError({ error }) {
+          console.log(`[v0] chat onError [${slug}]:`, error)
+        },
+      })
+      console.log(`[v0] chat streaming via ${slug}`)
+      return result.toUIMessageStreamResponse()
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      console.log(`[v0] chat model ${slug} failed:`, msg)
+      errors.push(`${slug}: ${msg}`)
+    }
+  }
+
+  return Response.json(
+    {
+      error: `Todos os modelos do Conselho IA estão indisponíveis. Detalhes: ${errors.join(" | ")}`,
+    },
+    { status: 503 },
+  )
 }

@@ -1,5 +1,4 @@
-import { streamText } from "ai"
-import { MODELS, model } from "@/lib/ai/openrouter"
+import { streamLegalText, legalTextResponse } from "@/lib/ai/openrouter"
 import {
   buildPecaPrompt,
   buildPecaSystemPrompt,
@@ -27,7 +26,7 @@ export async function POST(req: Request) {
 
     const userValues = values ?? {}
 
-    // Validar campos required
+    // Validar campos required (server-side)
     const missing = peca.fields
       .filter((f) => f.required && !(userValues[f.id] ?? "").trim())
       .map((f) => f.label)
@@ -42,36 +41,19 @@ export async function POST(req: Request) {
     const system = buildPecaSystemPrompt(peca)
     const prompt = buildPecaPrompt(peca, userValues)
 
-    if (!process.env.OPENROUTER_API_KEY) {
-      return Response.json(
-        {
-          error:
-            "OPENROUTER_API_KEY não configurada. Adicione em Vars no canto superior direito.",
-        },
-        { status: 500 },
-      )
-    }
-
-    const result = streamText({
-      model: model(MODELS.WRITER),
+    const { stream, usedModel } = await streamLegalText({
       system,
       prompt,
+      mode: "writer",
       temperature: 0.55,
-      onError({ error }) {
-        console.log("[v0] closer streamText error:", error)
-      },
+      maxOutputTokens: 4500,
     })
 
-    return result.toTextStreamResponse({
-      headers: {
-        "Cache-Control": "no-store, no-transform",
-        "X-Accel-Buffering": "no",
-      },
-    })
+    return legalTextResponse(stream, usedModel)
   } catch (err) {
     console.log("[v0] closer route fatal:", err)
     const message =
       err instanceof Error ? err.message : "Erro inesperado na geração da peça."
-    return Response.json({ error: message }, { status: 500 })
+    return Response.json({ error: message }, { status: 503 })
   }
 }

@@ -1,22 +1,20 @@
-import { streamText } from "ai"
-import { MODELS, model } from "@/lib/ai/openrouter"
+import { streamLegalText, legalTextResponse } from "@/lib/ai/openrouter"
 
 export const maxDuration = 60
 
 export async function POST(req: Request) {
-  const body = await req.json().catch(() => ({}))
-  const { firmName, areas, tone, audience, edge } = body as Record<string, string>
+  try {
+    const body = await req.json().catch(() => ({}))
+    const { firmName, areas, tone, audience, edge } = body as Record<string, string>
 
-  if (!firmName) {
-    return Response.json(
-      { error: "Informe o nome do escritório." },
-      { status: 400 },
-    )
-  }
+    if (!firmName) {
+      return Response.json(
+        { error: "Informe o nome do escritório." },
+        { status: 400 },
+      )
+    }
 
-  const result = streamText({
-    model: model(MODELS.WRITER),
-    system: `Você é "Architect" da Better Call AI, um diretor criativo e estrategista de marca para
+    const system = `Você é "Architect" da Better Call AI, um diretor criativo e estrategista de marca para
 escritórios de advocacia top-tier no Brasil. Sua função é gerar a copy completa de um site
 institucional pronto para publicação.
 
@@ -34,8 +32,9 @@ Regras:
 - Português brasileiro de altíssimo padrão, autoridade jurídica.
 - Sem clichê barato. Tom calibrado ao público.
 - Use marcadores e seções claras com títulos.
-- Não invente nomes de juízes, processos ou clientes reais.`,
-    prompt: `Gere o site:
+- Não invente nomes de juízes, processos ou clientes reais.`
+
+    const prompt = `Gere o site:
 
 Nome do escritório: ${firmName}
 Áreas de atuação: ${areas || "Não informado"}
@@ -43,8 +42,21 @@ Tom desejado: ${tone || "Sóbrio e premium"}
 Público-alvo: ${audience || "Empresas médias e grandes"}
 Diferencial / posicionamento: ${edge || "Não informado"}
 
-Produza a copy completa, pronta para a equipe de implementação.`,
-  })
+Produza a copy completa, pronta para a equipe de implementação.`
 
-  return result.toTextStreamResponse()
+    const { stream, usedModel } = await streamLegalText({
+      system,
+      prompt,
+      mode: "writer",
+      temperature: 0.7,
+      maxOutputTokens: 3000,
+    })
+
+    return legalTextResponse(stream, usedModel)
+  } catch (err) {
+    console.log("[v0] architect route fatal:", err)
+    const message =
+      err instanceof Error ? err.message : "Erro inesperado no Architect."
+    return Response.json({ error: message }, { status: 503 })
+  }
 }
