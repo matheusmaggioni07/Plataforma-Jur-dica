@@ -3323,6 +3323,24 @@ export function getPecasByCategory(category: PecaCategory): Peca[] {
 }
 
 /**
+ * Alias público do catálogo, usado pela UI do Closer.
+ */
+export const PECA_CATALOG: Peca[] = PECAS
+
+/**
+ * Retorna o catálogo agrupado por categoria, na ordem oficial de
+ * `PECA_CATEGORIES`, ignorando categorias que não tenham peças cadastradas.
+ */
+export function groupedCatalog(): { category: PecaCategory; items: Peca[] }[] {
+  return PECA_CATEGORIES
+    .map((category) => ({
+      category,
+      items: getPecasByCategory(category),
+    }))
+    .filter((g) => g.items.length > 0)
+}
+
+/**
  * Constrói o user prompt com os dados do caso, mapeando cada campo
  * pelo seu label real para que o modelo entenda o contexto.
  */
