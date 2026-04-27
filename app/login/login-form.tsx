@@ -1,15 +1,17 @@
 "use client"
 
 import { useState, useTransition } from "react"
+import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Eye, EyeOff, Loader2, ShieldCheck } from "lucide-react"
+import { createClient } from "@/lib/supabase/client"
 
 export function LoginForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const fromPath = searchParams.get("from") || "/dashboard"
 
-  const [oab, setOab] = useState("")
+  const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -20,14 +22,19 @@ export function LoginForm() {
     setError(null)
     startTransition(async () => {
       try {
-        const res = await fetch("/api/auth/login", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ oab, password }),
+        const supabase = createClient()
+        const { error } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
         })
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}))
-          setError(data?.error ?? "Não foi possível entrar.")
+        if (error) {
+          if (error.message.toLowerCase().includes("invalid")) {
+            setError("E-mail ou senha incorretos.")
+          } else if (error.message.toLowerCase().includes("confirm")) {
+            setError("Confirme seu e-mail antes de entrar no Terminal.")
+          } else {
+            setError(error.message)
+          }
           return
         }
         router.push(fromPath)
@@ -38,29 +45,24 @@ export function LoginForm() {
     })
   }
 
-  function fillDemo() {
-    setOab("SP-123456")
-    setPassword("better-call-ai")
-  }
-
   return (
     <form onSubmit={handleSubmit} className="relative z-10 flex flex-col gap-5">
-      {/* OAB */}
+      {/* Email */}
       <div className="flex flex-col gap-2">
         <label
-          htmlFor="oab"
+          htmlFor="email"
           className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground"
         >
-          Número da OAB
+          E-mail profissional
         </label>
         <input
-          id="oab"
-          name="oab"
-          type="text"
-          autoComplete="username"
-          placeholder="Ex.: SP-123456"
-          value={oab}
-          onChange={(e) => setOab(e.target.value)}
+          id="email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          placeholder="advogado@escritorio.adv.br"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
           className="h-12 rounded-lg border border-border/80 bg-background/60 px-4 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20"
           required
           disabled={isPending}
@@ -76,12 +78,9 @@ export function LoginForm() {
           >
             Senha
           </label>
-          <button
-            type="button"
-            className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground transition-colors hover:text-gold"
-          >
-            Esqueci
-          </button>
+          <span className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground/60">
+            Mín. 6 caracteres
+          </span>
         </div>
         <div className="relative">
           <input
@@ -94,6 +93,7 @@ export function LoginForm() {
             onChange={(e) => setPassword(e.target.value)}
             className="h-12 w-full rounded-lg border border-border/80 bg-background/60 px-4 pr-12 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20"
             required
+            minLength={6}
             disabled={isPending}
           />
           <button
@@ -137,28 +137,15 @@ export function LoginForm() {
         )}
       </button>
 
-      {/* Demo */}
-      <div className="mt-2 rounded-lg border border-dashed border-border/80 bg-secondary/30 p-3">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex flex-col">
-            <span className="text-[10px] uppercase tracking-[0.22em] text-gold/80">
-              Acesso de demonstração
-            </span>
-            <span className="mt-1 text-xs text-muted-foreground">
-              OAB: <span className="text-foreground/80">SP-123456</span> · Senha:{" "}
-              <span className="text-foreground/80">better-call-ai</span>
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={fillDemo}
-            disabled={isPending}
-            className="shrink-0 rounded-md border border-border/80 bg-background/40 px-3 py-1.5 text-[10px] uppercase tracking-[0.22em] text-foreground transition-colors hover:border-gold/40"
-          >
-            Preencher
-          </button>
-        </div>
-      </div>
+      <p className="text-center text-xs text-muted-foreground">
+        Ainda não tem acesso?{" "}
+        <Link
+          href="/signup"
+          className="font-medium text-foreground underline-offset-4 transition-colors hover:text-gold hover:underline"
+        >
+          Criar conta
+        </Link>
+      </p>
     </form>
   )
 }

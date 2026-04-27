@@ -1,32 +1,13 @@
-import { NextResponse, type NextRequest } from "next/server"
+import { updateSession } from "@/lib/supabase/proxy"
+import type { NextRequest } from "next/server"
 
-const SESSION_COOKIE = "bca_session"
-
-export function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl
-  const session = request.cookies.get(SESSION_COOKIE)?.value
-
-  // Protect dashboard routes
-  if (pathname.startsWith("/dashboard")) {
-    if (!session) {
-      const url = request.nextUrl.clone()
-      url.pathname = "/login"
-      url.searchParams.set("from", pathname)
-      return NextResponse.redirect(url)
-    }
-  }
-
-  // Redirect logged-in users away from /login
-  if (pathname === "/login" && session) {
-    const url = request.nextUrl.clone()
-    url.pathname = "/dashboard"
-    url.search = ""
-    return NextResponse.redirect(url)
-  }
-
-  return NextResponse.next()
+export async function proxy(request: NextRequest) {
+  return await updateSession(request)
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/login"],
+  matcher: [
+    // Match every path except static assets, image optimization, and common image files
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+  ],
 }

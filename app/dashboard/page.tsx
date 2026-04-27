@@ -7,13 +7,15 @@ import {
   Scan,
   FileSearch,
   LayoutTemplate,
+  MessagesSquare,
   Activity,
   Gavel,
   Timer,
 } from "lucide-react"
 import { DashboardTopbar } from "@/components/dashboard/topbar"
 import { PageHeader } from "@/components/dashboard/page-header"
-import { getSession } from "@/lib/session"
+import { createClient } from "@/lib/supabase/server"
+import { firstNameFromUser } from "@/lib/user-display"
 
 const tools = [
   {
@@ -57,6 +59,13 @@ const tools = [
     title: "Architect",
     description: "Geração de sites institucionais de elite.",
     icon: LayoutTemplate,
+  },
+  {
+    href: "/dashboard/chat",
+    code: "VII",
+    title: "Conselho IA",
+    description: "Consigliere jurídico em tempo real.",
+    icon: MessagesSquare,
   },
 ]
 
@@ -119,8 +128,11 @@ const activities = [
 ]
 
 export default async function DashboardHomePage() {
-  const session = await getSession()
-  const firstName = session?.name?.split(" ")[1] ?? "Conselheiro"
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  const firstName = firstNameFromUser(user)
 
   return (
     <>
@@ -185,7 +197,7 @@ export default async function DashboardHomePage() {
                 Instrumentos do Terminal
               </h2>
               <span className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-                06 módulos
+                07 módulos
               </span>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">

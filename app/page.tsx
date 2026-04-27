@@ -3,7 +3,6 @@ import { Hero } from "@/components/hero"
 import { Features } from "@/components/features"
 import { Intelligence } from "@/components/intelligence"
 import { Manifesto } from "@/components/manifesto"
-import { FinalCta } from "@/components/final-cta"
 import { SiteFooter } from "@/components/site-footer"
 
 export default function Page() {
@@ -15,7 +14,6 @@ export default function Page() {
         <Features />
         <Intelligence />
         <Manifesto />
-        <FinalCta />
       </main>
       <SiteFooter />
     </div>

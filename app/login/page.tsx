@@ -60,13 +60,13 @@ export default function LoginPage() {
           <div className="w-full max-w-md">
             <div className="mb-10 flex flex-col items-center text-center">
               <span className="text-[10px] uppercase tracking-[0.32em] text-muted-foreground">
-                Acesso restrito
+                Acesso ao Terminal
               </span>
               <h1 className="mt-4 font-serif text-4xl leading-tight tracking-tight md:text-5xl">
                 Entre no <span className="gold-text italic">Terminal</span>
               </h1>
               <p className="mt-4 max-w-sm text-pretty text-sm leading-relaxed text-muted-foreground">
-                Identifique-se com sua inscrição na OAB para iniciar a sessão na
+                Identifique-se com seu e-mail profissional para acessar a
                 inteligência jurídica mais letal do mercado.
               </p>
             </div>
@@ -86,7 +86,7 @@ export default function LoginPage() {
         </div>
 
         <footer className="px-6 pb-8 text-center text-[10px] uppercase tracking-[0.3em] text-muted-foreground lg:px-10">
-          © 2026 Better Call AI · OAB-friendly · LGPD compliant
+          © 2026 Better Call AI · LGPD compliant
         </footer>
       </div>
     </main>

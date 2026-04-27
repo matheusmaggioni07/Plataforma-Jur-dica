@@ -9,7 +9,6 @@ const NAV = [
   { label: "Plataforma", href: "#plataforma" },
   { label: "Inteligência", href: "#inteligencia" },
   { label: "Manifesto", href: "#manifesto" },
-  { label: "Acesso", href: "#acesso" },
 ]
 
 export function SiteHeader() {
@@ -54,18 +53,18 @@ export function SiteHeader() {
         </nav>
 
         <div className="flex items-center gap-3">
-          <a
-            href="#acesso"
+          <Link
+            href="/login"
             className="hidden text-[13px] tracking-wide text-muted-foreground transition-colors hover:text-foreground sm:inline"
           >
             Login
-          </a>
-          <a
-            href="#acesso"
+          </Link>
+          <Link
+            href="/signup"
             className="gold-button inline-flex h-9 items-center rounded-md px-4 text-[13px] font-medium tracking-wide text-black transition-all"
           >
-            Solicitar Acesso
-          </a>
+            Criar conta
+          </Link>
         </div>
       </div>
     </header>

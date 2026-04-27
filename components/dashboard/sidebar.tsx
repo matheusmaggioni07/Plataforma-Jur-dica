@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import {
   LayoutDashboard,
   ScrollText,
@@ -10,9 +10,11 @@ import {
   Scan,
   FileSearch,
   LayoutTemplate,
+  MessagesSquare,
   LogOut,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { createClient } from "@/lib/supabase/client"
 
 const items = [
   { href: "/dashboard", label: "Visão Geral", icon: LayoutDashboard, code: "00" },
@@ -22,10 +24,25 @@ const items = [
   { href: "/dashboard/scanner", label: "Scanner de Provas", icon: Scan, code: "IV" },
   { href: "/dashboard/dossie", label: "Dossiê Total", icon: FileSearch, code: "V" },
   { href: "/dashboard/architect", label: "Architect", icon: LayoutTemplate, code: "VI" },
+  { href: "/dashboard/chat", label: "Conselho IA", icon: MessagesSquare, code: "VII" },
 ]
 
-export function DashboardSidebar({ userName }: { userName: string }) {
+export function DashboardSidebar({
+  userName,
+  userEmail,
+}: {
+  userName: string
+  userEmail?: string
+}) {
   const pathname = usePathname()
+  const router = useRouter()
+
+  async function handleLogout() {
+    const supabase = createClient()
+    await supabase.auth.signOut()
+    router.push("/login")
+    router.refresh()
+  }
 
   return (
     <aside className="hidden w-72 shrink-0 flex-col border-r border-border/60 bg-background/60 backdrop-blur-xl md:flex md:fixed md:inset-y-0 md:left-0 md:z-40">
@@ -112,17 +129,14 @@ export function DashboardSidebar({ userName }: { userName: string }) {
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm text-foreground">{userName}</p>
             <p className="truncate text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
-              Sessão segura · OAB ativa
+              {userEmail || "Sessão segura"}
             </p>
           </div>
           <button
             type="button"
             className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive-foreground"
             aria-label="Sair do terminal"
-            onClick={async () => {
-              await fetch("/api/auth/logout", { method: "POST" })
-              window.location.href = "/login"
-            }}
+            onClick={handleLogout}
           >
             <LogOut className="h-4 w-4" />
           </button>

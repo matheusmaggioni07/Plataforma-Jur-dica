@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation"
-import { getSession } from "@/lib/session"
+import { createClient } from "@/lib/supabase/server"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
+import { displayNameFromUser } from "@/lib/user-display"
 
 export const metadata = {
   title: "Terminal — Better Call AI",
@@ -12,10 +13,17 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode
 }) {
-  const session = await getSession()
-  if (!session) {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+
+  if (!user) {
     redirect("/login")
   }
+
+  const userName = displayNameFromUser(user)
+  const userEmail = user.email ?? ""
 
   return (
     <div className="relative min-h-svh w-full bg-background text-foreground">
@@ -41,7 +49,7 @@ export default async function DashboardLayout({
         className="pointer-events-none fixed right-0 top-1/2 h-[400px] w-[400px] -translate-y-1/2 rounded-full bg-[radial-gradient(circle,oklch(0.78_0.13_85_/_0.06)_0%,transparent_70%)]"
       />
 
-      <DashboardSidebar userName={session.name} />
+      <DashboardSidebar userName={userName} userEmail={userEmail} />
 
       <div className="relative md:pl-72">{children}</div>
     </div>
