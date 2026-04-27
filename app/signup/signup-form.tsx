@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Eye, EyeOff, Loader2, Sparkles } from "lucide-react"
@@ -13,44 +13,72 @@ export function SignupForm() {
   const [email, setEmail] = useState("")
   const [oab, setOab] = useState("")
   const [password, setPassword] = useState("")
+  const [confirmPassword, setConfirmPassword] = useState("")
   const [showPassword, setShowPassword] = useState(false)
+  const [showConfirm, setShowConfirm] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [isPending, startTransition] = useTransition()
+  const [isLoading, setIsLoading] = useState(false)
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setError(null)
-    startTransition(async () => {
-      try {
-        const supabase = createClient()
-        const { error } = await supabase.auth.signUp({
-          email: email.trim(),
-          password,
-          options: {
-            emailRedirectTo:
-              process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL ??
-              `${window.location.origin}/auth/callback?next=/dashboard`,
-            data: {
-              full_name: name.trim() || null,
-              oab: oab.trim() || null,
-            },
+
+    const trimmedEmail = email.trim().toLowerCase()
+    const trimmedName = name.trim()
+
+    if (!trimmedName || !trimmedEmail || !password || !confirmPassword) {
+      setError("Preencha nome, e-mail e as duas senhas.")
+      return
+    }
+    if (password.length < 6) {
+      setError("A senha deve ter no mínimo 6 caracteres.")
+      return
+    }
+    if (password !== confirmPassword) {
+      setError("As senhas não coincidem. Verifique e tente novamente.")
+      return
+    }
+
+    setIsLoading(true)
+    try {
+      const supabase = createClient()
+      const { error: authError } = await supabase.auth.signUp({
+        email: trimmedEmail,
+        password,
+        options: {
+          emailRedirectTo:
+            process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL ??
+            `${window.location.origin}/auth/callback?next=/dashboard`,
+          data: {
+            full_name: trimmedName,
+            oab: oab.trim() || null,
           },
-        })
-        if (error) {
-          if (error.message.toLowerCase().includes("registered")) {
-            setError("Este e-mail já está cadastrado. Faça login.")
-          } else if (error.message.toLowerCase().includes("password")) {
-            setError("Senha inválida. Use ao menos 6 caracteres.")
-          } else {
-            setError(error.message)
-          }
-          return
+        },
+      })
+
+      if (authError) {
+        const msg = authError.message.toLowerCase()
+        if (msg.includes("registered") || msg.includes("exists")) {
+          setError("Este e-mail já está cadastrado. Faça login.")
+        } else if (msg.includes("password")) {
+          setError("Senha inválida. Use ao menos 6 caracteres.")
+        } else if (msg.includes("invalid") && msg.includes("email")) {
+          setError("E-mail inválido. Verifique e tente novamente.")
+        } else if (msg.includes("rate")) {
+          setError("Muitas tentativas. Aguarde alguns segundos.")
+        } else {
+          setError(authError.message)
         }
-        router.push("/signup/success")
-      } catch {
-        setError("Falha de conexão. Tente novamente.")
+        setIsLoading(false)
+        return
       }
-    })
+
+      router.replace("/signup/success")
+    } catch (err) {
+      console.log("[v0] signup error:", err)
+      setError("Falha de conexão. Tente novamente.")
+      setIsLoading(false)
+    }
   }
 
   return (
@@ -73,7 +101,7 @@ export function SignupForm() {
           onChange={(e) => setName(e.target.value)}
           className="h-12 rounded-lg border border-border/80 bg-background/60 px-4 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20"
           required
-          disabled={isPending}
+          disabled={isLoading}
         />
       </div>
 
@@ -95,7 +123,7 @@ export function SignupForm() {
           onChange={(e) => setEmail(e.target.value)}
           className="h-12 rounded-lg border border-border/80 bg-background/60 px-4 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20"
           required
-          disabled={isPending}
+          disabled={isLoading}
         />
       </div>
 
@@ -121,7 +149,7 @@ export function SignupForm() {
           value={oab}
           onChange={(e) => setOab(e.target.value)}
           className="h-12 rounded-lg border border-border/80 bg-background/60 px-4 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20"
-          disabled={isPending}
+          disabled={isLoading}
         />
       </div>
 
@@ -150,20 +178,64 @@ export function SignupForm() {
             className="h-12 w-full rounded-lg border border-border/80 bg-background/60 px-4 pr-12 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20"
             required
             minLength={6}
-            disabled={isPending}
+            disabled={isLoading}
           />
           <button
             type="button"
             onClick={() => setShowPassword((v) => !v)}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
+            className="absolute inset-y-0 right-0 flex items-center justify-center px-3 text-muted-foreground transition-colors hover:text-foreground focus:text-foreground focus:outline-none"
             aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
-            tabIndex={-1}
+            aria-pressed={showPassword}
           >
-            {showPassword ? (
-              <EyeOff className="h-4 w-4" />
-            ) : (
-              <Eye className="h-4 w-4" />
-            )}
+            {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          </button>
+        </div>
+      </div>
+
+      {/* Confirmar senha */}
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between">
+          <label
+            htmlFor="confirmPassword"
+            className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground"
+          >
+            Confirmar senha
+          </label>
+          {confirmPassword.length > 0 && (
+            <span
+              className={
+                "text-[10px] uppercase tracking-[0.22em] " +
+                (password === confirmPassword
+                  ? "text-emerald-400/80"
+                  : "text-destructive/80")
+              }
+            >
+              {password === confirmPassword ? "Coincide" : "Não coincide"}
+            </span>
+          )}
+        </div>
+        <div className="relative">
+          <input
+            id="confirmPassword"
+            name="confirmPassword"
+            type={showConfirm ? "text" : "password"}
+            autoComplete="new-password"
+            placeholder="Repita a senha"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            className="h-12 w-full rounded-lg border border-border/80 bg-background/60 px-4 pr-12 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20"
+            required
+            minLength={6}
+            disabled={isLoading}
+          />
+          <button
+            type="button"
+            onClick={() => setShowConfirm((v) => !v)}
+            className="absolute inset-y-0 right-0 flex items-center justify-center px-3 text-muted-foreground transition-colors hover:text-foreground focus:text-foreground focus:outline-none"
+            aria-label={showConfirm ? "Ocultar confirmação" : "Mostrar confirmação"}
+            aria-pressed={showConfirm}
+          >
+            {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
           </button>
         </div>
       </div>
@@ -179,10 +251,10 @@ export function SignupForm() {
 
       <button
         type="submit"
-        disabled={isPending}
+        disabled={isLoading}
         className="gold-button mt-2 inline-flex h-12 items-center justify-center gap-2 rounded-lg text-sm font-medium tracking-wide text-black disabled:opacity-70"
       >
-        {isPending ? (
+        {isLoading ? (
           <>
             <Loader2 className="h-4 w-4 animate-spin" />
             Criando conta…

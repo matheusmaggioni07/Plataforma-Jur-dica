@@ -6,7 +6,14 @@ export const metadata = {
   description: "Acesso ao Terminal Better Call AI.",
 }
 
-export default function LoginPage() {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ from?: string }>
+}) {
+  const params = await searchParams
+  const from = params?.from ?? "/dashboard"
+
   return (
     <main className="relative min-h-svh w-full overflow-hidden bg-background text-foreground">
       {/* Background grid + glow */}
@@ -76,7 +83,7 @@ export default function LoginPage() {
                 aria-hidden
                 className="pointer-events-none absolute -right-24 -top-24 h-56 w-56 rounded-full bg-[radial-gradient(circle,oklch(0.78_0.13_85_/_0.18)_0%,transparent_70%)]"
               />
-              <LoginForm />
+              <LoginForm fromPath={from} />
             </div>
 
             <p className="mt-6 text-center text-[11px] uppercase tracking-[0.22em] text-muted-foreground">

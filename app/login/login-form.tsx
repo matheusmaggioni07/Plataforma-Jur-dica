@@ -1,48 +1,60 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import Link from "next/link"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useRouter } from "next/navigation"
 import { Eye, EyeOff, Loader2, ShieldCheck } from "lucide-react"
 import { createClient } from "@/lib/supabase/client"
 
-export function LoginForm() {
+export function LoginForm({ fromPath = "/dashboard" }: { fromPath?: string }) {
   const router = useRouter()
-  const searchParams = useSearchParams()
-  const fromPath = searchParams.get("from") || "/dashboard"
 
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [isPending, startTransition] = useTransition()
+  const [isLoading, setIsLoading] = useState(false)
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setError(null)
-    startTransition(async () => {
-      try {
-        const supabase = createClient()
-        const { error } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
-          password,
-        })
-        if (error) {
-          if (error.message.toLowerCase().includes("invalid")) {
-            setError("E-mail ou senha incorretos.")
-          } else if (error.message.toLowerCase().includes("confirm")) {
-            setError("Confirme seu e-mail antes de entrar no Terminal.")
-          } else {
-            setError(error.message)
-          }
-          return
+
+    const trimmedEmail = email.trim().toLowerCase()
+    if (!trimmedEmail || !password) {
+      setError("Preencha e-mail e senha.")
+      return
+    }
+
+    setIsLoading(true)
+    try {
+      const supabase = createClient()
+      const { error: authError } = await supabase.auth.signInWithPassword({
+        email: trimmedEmail,
+        password,
+      })
+
+      if (authError) {
+        const msg = authError.message.toLowerCase()
+        if (msg.includes("invalid")) {
+          setError("E-mail ou senha incorretos.")
+        } else if (msg.includes("confirm") || msg.includes("not confirmed")) {
+          setError("Confirme seu e-mail antes de entrar no Terminal.")
+        } else if (msg.includes("rate")) {
+          setError("Muitas tentativas. Aguarde alguns segundos.")
+        } else {
+          setError(authError.message)
         }
-        router.push(fromPath)
-        router.refresh()
-      } catch {
-        setError("Falha de conexão. Tente novamente.")
+        setIsLoading(false)
+        return
       }
-    })
+
+      router.replace(fromPath)
+      router.refresh()
+    } catch (err) {
+      console.log("[v0] login error:", err)
+      setError("Falha de conexão. Tente novamente.")
+      setIsLoading(false)
+    }
   }
 
   return (
@@ -65,7 +77,7 @@ export function LoginForm() {
           onChange={(e) => setEmail(e.target.value)}
           className="h-12 rounded-lg border border-border/80 bg-background/60 px-4 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20"
           required
-          disabled={isPending}
+          disabled={isLoading}
         />
       </div>
 
@@ -94,14 +106,14 @@ export function LoginForm() {
             className="h-12 w-full rounded-lg border border-border/80 bg-background/60 px-4 pr-12 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20"
             required
             minLength={6}
-            disabled={isPending}
+            disabled={isLoading}
           />
           <button
             type="button"
             onClick={() => setShowPassword((v) => !v)}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
+            className="absolute inset-y-0 right-0 flex items-center justify-center px-3 text-muted-foreground transition-colors hover:text-foreground focus:text-foreground focus:outline-none"
             aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
-            tabIndex={-1}
+            aria-pressed={showPassword}
           >
             {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
           </button>
@@ -121,10 +133,10 @@ export function LoginForm() {
       {/* Submit */}
       <button
         type="submit"
-        disabled={isPending}
+        disabled={isLoading}
         className="gold-button mt-2 inline-flex h-12 items-center justify-center gap-2 rounded-lg text-sm font-medium tracking-wide text-black disabled:opacity-70"
       >
-        {isPending ? (
+        {isLoading ? (
           <>
             <Loader2 className="h-4 w-4 animate-spin" />
             Autenticando…
