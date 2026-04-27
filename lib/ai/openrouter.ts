@@ -56,40 +56,55 @@ export function model(slug: string) {
 
 /**
  * Catálogo público — informativo, não é o motor real.
+ * Usamos `openrouter/free` (meta-router oficial) como modelo principal:
+ * o próprio OpenRouter escolhe um dos 30 modelos free disponíveis e
+ * automaticamente desvia de modelos sob rate-limit.
  */
 export const MODELS = {
-  WRITER: "deepseek/deepseek-chat-v3.1:free",
-  REASONER: "deepseek/deepseek-r1-0528:free",
-  CHAT: "deepseek/deepseek-chat-v3.1:free",
+  WRITER: "openrouter/free",
+  REASONER: "openrouter/free",
+  CHAT: "openrouter/free",
 } as const
 
 /* ============================ Lista de modelos =========================== */
-/*  Lista achatada e ordenada por confiabilidade observada nos `:free`.
+/*  Slugs `:free` REAIS confirmados em abril/2026 via openrouter.ai/models.
  *  Cada entrada é tentada individualmente (sem o array `models`).
- *  Fontes: openrouter.ai/models (filtro :free).                            */
+ *
+ *  PRIMEIRA TENTATIVA: `openrouter/free` — meta-router oficial do OpenRouter
+ *  que seleciona automaticamente entre os 30 modelos free disponíveis,
+ *  filtrando pelos que estão saudáveis no momento. É o caminho mais
+ *  confiável (rate-limits, indisponibilidades e troca de slugs ficam
+ *  invisíveis para o cliente).
+ *
+ *  Os demais entram como redundância caso o meta-router esteja saturado.
+ *  Lista ordenada por capacidade × estabilidade observada nos free tier.   */
 
 const WRITER_CHAIN: string[] = [
-  "deepseek/deepseek-chat-v3.1:free",
-  "deepseek/deepseek-chat:free",
+  "openrouter/free",
   "meta-llama/llama-3.3-70b-instruct:free",
-  "qwen/qwen-2.5-72b-instruct:free",
-  "qwen/qwen3-235b-a22b:free",
-  "mistralai/mistral-small-3.2-24b-instruct:free",
-  "mistralai/mistral-nemo:free",
-  "google/gemma-2-9b-it:free",
-  "nvidia/llama-3.1-nemotron-70b-instruct:free",
-  "microsoft/mai-ds-r1:free",
-  "tngtech/deepseek-r1t-chimera:free",
+  "qwen/qwen3-next-80b-a3b-instruct:free",
+  "nvidia/nemotron-3-super-120b-a12b:free",
+  "google/gemma-4-31b-it:free",
+  "google/gemma-4-26b-a4b-it:free",
+  "openai/gpt-oss-120b:free",
+  "openai/gpt-oss-20b:free",
+  "z-ai/glm-4.5-air:free",
   "qwen/qwen3-coder:free",
-  "meta-llama/llama-3.1-405b-instruct:free",
-  "google/gemini-2.0-flash-exp:free",
+  "nvidia/nemotron-3-nano-30b-a3b:free",
+  "nvidia/nemotron-nano-9b-v2:free",
+  "google/gemma-3-27b-it:free",
+  "minimax/minimax-m2.5:free",
+  "inclusionai/ling-2.6-flash:free",
+  "nousresearch/hermes-3-llama-3.1-405b:free",
 ]
 
 const REASONER_CHAIN: string[] = [
-  "deepseek/deepseek-r1-0528:free",
-  "deepseek/deepseek-r1:free",
-  "microsoft/mai-ds-r1:free",
-  "tngtech/deepseek-r1t-chimera:free",
+  "openrouter/free",
+  "nvidia/nemotron-3-super-120b-a12b:free",
+  "openai/gpt-oss-120b:free",
+  "qwen/qwen3-next-80b-a3b-instruct:free",
+  "google/gemma-4-31b-it:free",
+  "z-ai/glm-4.5-air:free",
   ...WRITER_CHAIN,
 ]
 
