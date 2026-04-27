@@ -97,7 +97,7 @@ export function Hero() {
 
           <div className="mt-10 flex flex-col items-center gap-4 sm:flex-row">
             <a
-              href="#cta"
+              href="/login"
               className="gold-button group inline-flex items-center justify-center gap-2 rounded-full px-7 py-3.5 text-sm font-semibold tracking-wide text-background transition-all hover:-translate-y-0.5"
             >
               <span>Entrar no Terminal</span>

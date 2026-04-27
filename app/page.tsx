@@ -1,23 +1,23 @@
-import { SiteNav } from "@/components/site/nav"
-import { Hero } from "@/components/site/hero"
-import { Manifesto } from "@/components/site/manifesto"
-import { Features } from "@/components/site/features"
-import { Workflow } from "@/components/site/workflow"
-import { Testimonials } from "@/components/site/testimonials"
-import { CtaFinal } from "@/components/site/cta-final"
-import { SiteFooter } from "@/components/site/footer"
+import { SiteHeader } from "@/components/site-header"
+import { Hero } from "@/components/hero"
+import { Features } from "@/components/features"
+import { Intelligence } from "@/components/intelligence"
+import { Manifesto } from "@/components/manifesto"
+import { FinalCta } from "@/components/final-cta"
+import { SiteFooter } from "@/components/site-footer"
 
-export default function Home() {
+export default function Page() {
   return (
-    <main className="relative min-h-screen overflow-x-hidden bg-background text-foreground">
-      <SiteNav />
-      <Hero />
-      <Manifesto />
-      <Features />
-      <Workflow />
-      <Testimonials />
-      <CtaFinal />
+    <div className="relative min-h-screen overflow-x-hidden bg-background text-foreground">
+      <SiteHeader />
+      <main>
+        <Hero />
+        <Features />
+        <Intelligence />
+        <Manifesto />
+        <FinalCta />
+      </main>
       <SiteFooter />
-    </main>
+    </div>
   )
 }

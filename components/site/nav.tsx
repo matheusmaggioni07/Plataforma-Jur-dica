@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { useEffect, useState } from "react"
 import { cn } from "@/lib/utils"
 
@@ -59,17 +60,17 @@ export function SiteNav() {
         </ul>
 
         <div className="flex items-center gap-3">
-          <a
-            href="#contato"
+          <Link
+            href="/login"
             className="hidden text-sm text-muted-foreground transition-colors hover:text-foreground sm:inline-flex"
           >
             Entrar
-          </a>
-          <a
-            href="#cta"
+          </Link>
+          <Link
+            href="/login"
             className="group inline-flex items-center gap-2 rounded-full border border-border/80 bg-secondary/60 px-4 py-2 text-xs font-medium tracking-wide text-foreground backdrop-blur transition-colors hover:border-gold/40 hover:bg-secondary"
           >
-            Solicitar acesso
+            Acessar Terminal
             <svg
               aria-hidden
               viewBox="0 0 12 12"
@@ -80,7 +81,7 @@ export function SiteNav() {
             >
               <path d="M3 6h6m-2.5-2.5L9 6 6.5 8.5" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
-          </a>
+          </Link>
         </div>
       </nav>
     </header>
