@@ -1,4 +1,4 @@
-import { streamLegalText, legalTextResponse } from "@/lib/ai/openrouter"
+import { generateLegalJson } from "@/lib/ai/openrouter"
 import {
   buildSystemPrompt,
   buildUserPrompt,
@@ -6,8 +6,10 @@ import {
   type ArchitectInput,
   type TemplateId,
 } from "@/lib/architect/templates"
+import { renderSite } from "@/lib/architect/skeletons"
+import type { SiteContent } from "@/lib/architect/types"
 
-export const maxDuration = 90
+export const maxDuration = 60
 
 interface ArchitectBody extends Partial<ArchitectInput> {
   templateId?: TemplateId
@@ -42,20 +44,128 @@ export async function POST(req: Request) {
     const system = buildSystemPrompt(template)
     const prompt = buildUserPrompt(input)
 
-    const { stream, usedModel } = await streamLegalText({
+    const { data, usedModel } = await generateLegalJson<SiteContent>({
       system,
       prompt,
-      mode: "writer",
-      temperature: 0.6,
-      maxOutputTokens: 8000,
-      chain: "html",
+      temperature: 0.65,
+      maxOutputTokens: 3800,
+      chain: "default",
     })
 
-    return legalTextResponse(stream, usedModel)
+    // Aplica fallbacks defensivos para o caso do modelo omitir campos.
+    const safeContent = sanitizeContent(data, input)
+    const html = renderSite(input.templateId, safeContent)
+
+    return Response.json(
+      { html, usedModel, content: safeContent },
+      { status: 200, headers: { "Cache-Control": "no-store" } },
+    )
   } catch (err) {
     console.log("[v0] architect route fatal:", err)
     const message =
       err instanceof Error ? err.message : "Erro inesperado no Architect."
     return Response.json({ error: message }, { status: 503 })
+  }
+}
+
+/**
+ * Garante que campos obrigatórios estejam presentes, preenchendo com valores
+ * razoáveis derivados do input do usuário caso a IA tenha omitido algo.
+ */
+function sanitizeContent(
+  data: Partial<SiteContent>,
+  input: ArchitectInput,
+): SiteContent {
+  const initial =
+    (data.firmInitial && data.firmInitial[0]) ?? input.firmName.trim()[0]?.toUpperCase() ?? "A"
+
+  return {
+    firmName: data.firmName ?? input.firmName,
+    firmInitial: initial,
+    firmSubtitle: data.firmSubtitle ?? "Advogados Associados",
+
+    metaTitle: data.metaTitle ?? `${input.firmName} — Advocacia de elite`,
+    metaDescription:
+      data.metaDescription ??
+      `${input.firmName} é uma banca de advocacia especializada em ${input.areas || "direito empresarial"}.`,
+
+    heroEyebrow: data.heroEyebrow ?? "ADVOCACIA EMPRESARIAL",
+    heroHeadline: data.heroHeadline ?? "Decisões à altura.",
+    heroHighlight: data.heroHighlight ?? "altura",
+    heroSubhead:
+      data.heroSubhead ??
+      `Estratégia jurídica de elite para ${input.audience || "decisores corporativos"}.`,
+    ctaPrimaryLabel: data.ctaPrimaryLabel ?? "Falar com a banca",
+    ctaSecondaryLabel: data.ctaSecondaryLabel ?? "Conhecer áreas",
+
+    trustVehicles:
+      data.trustVehicles && data.trustVehicles.length >= 3
+        ? data.trustVehicles
+        : ["VALOR ECONÔMICO", "MIGALHAS", "JOTA", "CONJUR", "LATIN LAWYER"],
+
+    aboutEyebrow: data.aboutEyebrow ?? "A BANCA",
+    aboutTitle: data.aboutTitle ?? "Tradição em decisões críticas.",
+    aboutBody:
+      data.aboutBody && data.aboutBody.length > 0
+        ? data.aboutBody
+        : [
+            `${input.firmName} reúne advogados de carreira sólida em direito ${input.areas || "empresarial"}.`,
+            "Atuamos com método: cada caso recebe diagnóstico técnico, estratégia documentada e execução rastreável.",
+          ],
+    stats:
+      data.stats && data.stats.length >= 2
+        ? data.stats
+        : [
+            { value: "20+", label: "Anos de atuação" },
+            { value: "+R$ 2bi", label: "Em teses vitoriosas" },
+            { value: "98%", label: "Taxa de sucesso" },
+          ],
+
+    areasEyebrow: data.areasEyebrow ?? "01 / EXPERTISE",
+    areasTitle: data.areasTitle ?? "Áreas de atuação",
+    areasIntro: data.areasIntro,
+    areas:
+      data.areas && data.areas.length >= 3
+        ? data.areas
+        : [
+            { icon: "scale", title: "Direito Empresarial", desc: "Estruturação societária e contratos complexos." },
+            { icon: "briefcase", title: "Tributário", desc: "Planejamento e contencioso tributário estratégico." },
+            { icon: "gavel", title: "Contencioso", desc: "Litígio cível e empresarial em todas as instâncias." },
+            { icon: "users", title: "Trabalhista", desc: "Defesa estratégica em reclamações e ações coletivas." },
+            { icon: "landmark", title: "Regulatório", desc: "Compliance e relacionamento com órgãos reguladores." },
+            { icon: "file-text", title: "Consultivo", desc: "Pareceres e suporte jurídico continuado." },
+          ],
+
+    pillarsEyebrow: data.pillarsEyebrow ?? "MÉTODO",
+    pillarsTitle: data.pillarsTitle ?? "Como entregamos resultado.",
+    pillars:
+      data.pillars && data.pillars.length >= 2
+        ? data.pillars
+        : [
+            { num: "01", title: "Diagnóstico técnico", desc: "Mapeamos o caso em 360º antes de qualquer mensagem ao mercado ou ao juízo." },
+            { num: "02", title: "Estratégia documentada", desc: "Memorando interno com cenários, riscos e plano de execução." },
+            { num: "03", title: "Execução rastreável", desc: "Cliente acompanha cada movimento com prazos, decisões e métricas." },
+          ],
+
+    team: data.team,
+    testimonials: data.testimonials,
+
+    ctaFinalEyebrow: data.ctaFinalEyebrow ?? "PRÓXIMO PASSO",
+    ctaFinalTitle: data.ctaFinalTitle ?? "Pronto para decisões à altura.",
+    ctaFinalSubhead:
+      data.ctaFinalSubhead ??
+      "Agende uma reunião confidencial. Diagnóstico em até 48 horas.",
+
+    contact: {
+      email: data.contact?.email ?? input.contactEmail ?? "contato@example.com.br",
+      phone: data.contact?.phone ?? input.contactPhone ?? "(11) 3000-0000",
+      city: data.contact?.city ?? input.contactCity ?? "São Paulo",
+      address: data.contact?.address,
+    },
+
+    footerTagline:
+      data.footerTagline ??
+      `${input.firmName} — advocacia de alta intensidade técnica.`,
+    oabNumber: data.oabNumber ?? "OAB/SP 12.345",
   }
 }

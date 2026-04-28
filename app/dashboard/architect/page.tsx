@@ -1,10 +1,9 @@
 "use client"
 
 import { useState } from "react"
-import { Loader2, Play, RotateCcw, Sparkles, Square } from "lucide-react"
+import { Loader2, Play, RotateCcw, Sparkles } from "lucide-react"
 import { DashboardTopbar } from "@/components/dashboard/topbar"
 import { PageHeader } from "@/components/dashboard/page-header"
-import { useTextStream } from "@/hooks/use-text-stream"
 import { TEMPLATES, type TemplateId } from "@/lib/architect/templates"
 import { TemplateCard } from "@/components/architect/template-card"
 import { SitePreview } from "@/components/architect/site-preview"
@@ -29,31 +28,58 @@ export default function ArchitectPage() {
   const [contactPhone, setContactPhone] = useState("")
   const [contactCity, setContactCity] = useState("")
 
-  const { output, isStreaming, error, run, stop, reset } = useTextStream()
+  const [html, setHtml] = useState("")
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    run({
-      endpoint: "/api/architect",
-      body: {
-        firmName,
-        areas,
-        tone,
-        audience,
-        edge,
-        templateId,
-        includeTeam,
-        includeTestimonials,
-        contactEmail,
-        contactPhone,
-        contactCity,
-      },
-    })
+    if (!firmName.trim()) return
+
+    setLoading(true)
+    setError(null)
+    setHtml("")
+
+    try {
+      const res = await fetch("/api/architect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          firmName,
+          areas,
+          tone,
+          audience,
+          edge,
+          templateId,
+          includeTeam,
+          includeTestimonials,
+          contactEmail,
+          contactPhone,
+          contactCity,
+        }),
+      })
+
+      const data = await res.json().catch(() => null)
+
+      if (!res.ok || !data?.html) {
+        throw new Error(
+          data?.error ||
+            "Não foi possível compilar o site. Tente novamente em alguns segundos.",
+        )
+      }
+
+      setHtml(data.html)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      setError(msg)
+    } finally {
+      setLoading(false)
+    }
   }
 
   function handleReset() {
-    stop()
-    reset()
+    setHtml("")
+    setError(null)
     setFirmName("")
     setAreas("")
     setAudience("")
@@ -75,7 +101,7 @@ export default function ArchitectPage() {
             <span className="gold-text italic">elite jurídica</span>.
           </>
         }
-        description="Escolha um template, descreva a banca e o Architect compila um site HTML completo, autocontido e pronto para deploy. Sem build step, sem dependências externas — só fazer upload."
+        description="Escolha um template profissional, descreva a banca e o Architect compila um site institucional completo, autocontido e pronto para deploy. Layouts esculpidos por designers — copy editorial gerada pela IA."
       />
 
       <div className="grid gap-5 px-4 py-6 sm:px-6 sm:py-8 lg:grid-cols-12 lg:px-8">
@@ -97,7 +123,7 @@ export default function ArchitectPage() {
                 Geração de site
               </p>
               <p className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-                Nemotron · DeepSeek · Llama 3.3
+                Skeleton premium · Copy editorial IA
               </p>
             </div>
           </div>
@@ -196,7 +222,7 @@ export default function ArchitectPage() {
             </legend>
             <Toggle
               label="Equipe / sócios"
-              hint="3-4 sócios com fotos, bios curtas e LinkedIn"
+              hint="3-4 sócios com bios curtas e LinkedIn"
               checked={includeTeam}
               onChange={setIncludeTeam}
             />
@@ -235,10 +261,10 @@ export default function ArchitectPage() {
           <div className="mt-1 flex flex-wrap items-center gap-2">
             <button
               type="submit"
-              disabled={isStreaming || !firmName}
+              disabled={loading || !firmName}
               className="gold-button inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-md px-4 text-xs font-medium tracking-wide text-black disabled:opacity-60 sm:flex-none"
             >
-              {isStreaming ? (
+              {loading ? (
                 <>
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   Construindo…
@@ -250,19 +276,11 @@ export default function ArchitectPage() {
                 </>
               )}
             </button>
-            {isStreaming ? (
-              <button
-                type="button"
-                onClick={stop}
-                className="inline-flex h-11 items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-4 text-xs uppercase tracking-[0.18em] text-destructive-foreground transition-colors hover:border-destructive/60"
-              >
-                <Square className="h-3 w-3" /> Parar
-              </button>
-            ) : null}
             <button
               type="button"
               onClick={handleReset}
-              className="inline-flex h-11 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-gold/40 hover:text-foreground"
+              disabled={loading}
+              className="inline-flex h-11 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-gold/40 hover:text-foreground disabled:opacity-60"
             >
               <RotateCcw className="h-3 w-3" /> Limpar
             </button>
@@ -272,8 +290,8 @@ export default function ArchitectPage() {
         {/* ===================== Coluna direita — Preview ===================== */}
         <div className="lg:col-span-7 xl:col-span-8">
           <SitePreview
-            raw={output}
-            isStreaming={isStreaming}
+            html={html}
+            loading={loading}
             error={error}
             firmName={firmName}
           />

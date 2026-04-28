@@ -1,4 +1,4 @@
-import { streamText, type LanguageModel } from "ai"
+import { generateText, streamText, type LanguageModel } from "ai"
 import { createOpenRouter } from "@openrouter/ai-sdk-provider"
 import { createGroq } from "@ai-sdk/groq"
 
@@ -224,6 +224,124 @@ export function legalTextResponse(
       "X-Used-Model": usedModel,
     },
   })
+}
+
+/* ====================== Geração de JSON estruturado ====================== */
+
+export interface GenerateJsonArgs {
+  system: string
+  prompt: string
+  temperature?: number
+  maxOutputTokens?: number
+  chain?: StreamChainId
+}
+
+export interface GenerateJsonResult<T> {
+  data: T
+  usedModel: string
+  raw: string
+}
+
+/**
+ * Gera JSON estruturado tentando a cadeia inteira até obter um JSON parseável.
+ *
+ *  Estratégia: cada modelo da cadeia é chamado com `generateText` (não-stream),
+ *  o output é limpo de cercas markdown, e o resultado é tentado em JSON.parse.
+ *  Se falhar, passa para o próximo modelo. Modelos free sob carga frequentemente
+ *  retornam JSON levemente quebrado (trailing commas, comentários) — tentamos
+ *  uma normalização leve antes de desistir.
+ */
+export async function generateLegalJson<T = unknown>(
+  opts: GenerateJsonArgs,
+): Promise<GenerateJsonResult<T>> {
+  if (!GROQ_API_KEY && !OPENROUTER_API_KEY) {
+    throw new Error(
+      "Nenhuma chave de IA configurada. Adicione GROQ_API_KEY ou OPENROUTER_API_KEY em Vars.",
+    )
+  }
+
+  const temperature = opts.temperature ?? 0.6
+  const maxTokens = opts.maxOutputTokens ?? 3500
+  const chain = STREAM_CHAINS[opts.chain ?? "default"]
+
+  const errors: string[] = []
+
+  for (const candidate of chain) {
+    const lm = resolveModel(candidate)
+    if (!lm) continue
+
+    try {
+      const { text } = await generateText({
+        model: lm,
+        system: opts.system,
+        prompt: opts.prompt,
+        temperature,
+        maxOutputTokens: maxTokens,
+      })
+
+      const parsed = parseJsonLoose<T>(text)
+      if (parsed) {
+        const label = `${candidate.provider}:${candidate.slug}`
+        console.log(`[v0] ai json ok — ${label}`)
+        return { data: parsed, usedModel: label, raw: text }
+      }
+      errors.push(`${candidate.slug}: JSON inválido`)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      errors.push(`${candidate.slug}: ${msg.slice(0, 120)}`)
+      if (isFatal(msg)) {
+        console.log(`[v0] ai json fatal: ${msg}`)
+      }
+    }
+  }
+
+  console.log(`[v0] ai json all failed: ${errors.join(" | ")}`)
+  throw new Error(
+    "Estamos com sobrecarga momentânea na geração do conteúdo. Aguarde alguns segundos e tente novamente.",
+  )
+}
+
+/**
+ * Tenta parsear JSON de forma tolerante:
+ *  - remove cercas markdown ```json ... ```
+ *  - extrai o primeiro bloco { ... } válido
+ *  - aplica normalizações leves (remove trailing commas, comentários // e /*)
+ */
+function parseJsonLoose<T>(raw: string): T | null {
+  if (!raw) return null
+
+  let text = raw.trim()
+
+  // 1) Remove cercas markdown
+  const fenceMatch = text.match(/```(?:json)?\s*\n?([\s\S]*?)```/i)
+  if (fenceMatch) text = fenceMatch[1].trim()
+
+  // 2) Extrai do primeiro { até o último } correspondente
+  const firstBrace = text.indexOf("{")
+  const lastBrace = text.lastIndexOf("}")
+  if (firstBrace === -1 || lastBrace === -1 || lastBrace <= firstBrace) {
+    return null
+  }
+  text = text.slice(firstBrace, lastBrace + 1)
+
+  // 3) Tenta parse direto
+  try {
+    return JSON.parse(text) as T
+  } catch {
+    /* fall through para normalizações */
+  }
+
+  // 4) Normalizações leves
+  let normalized = text
+    .replace(/\/\/[^\n]*/g, "") // comentários linha
+    .replace(/\/\*[\s\S]*?\*\//g, "") // comentários bloco
+    .replace(/,(\s*[}\]])/g, "$1") // trailing commas
+
+  try {
+    return JSON.parse(normalized) as T
+  } catch {
+    return null
+  }
 }
 
 /* ========================== Heurísticas ================================= */
