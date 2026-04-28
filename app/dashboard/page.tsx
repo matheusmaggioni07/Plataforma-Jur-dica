@@ -155,39 +155,44 @@ export default async function DashboardHomePage() {
         actions={
           <Link
             href="/dashboard/closer"
-            className="gold-button inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-xs font-medium tracking-wide text-black"
+            className="gold-button inline-flex w-full items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-medium tracking-wide text-black sm:w-auto sm:justify-start"
           >
             Nova peça <ArrowUpRight className="h-3.5 w-3.5" />
           </Link>
         }
       />
 
-      <div className="px-6 py-10 lg:px-8">
-        {/* Stats */}
-        <section aria-label="Indicadores" className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <div className="px-4 py-6 sm:px-6 sm:py-8 lg:px-8 lg:py-10">
+        {/* Stats — 2 colunas em mobile (compacto premium), 4 em xl */}
+        <section
+          aria-label="Indicadores"
+          className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4"
+        >
           {stats.map((s) => {
             const Icon = s.icon
             return (
               <div
                 key={s.label}
-                className="glass-card flex flex-col gap-3 rounded-2xl p-5"
+                className="glass-card flex min-w-0 flex-col gap-2.5 rounded-2xl p-4 sm:gap-3 sm:p-5"
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="line-clamp-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground sm:tracking-[0.22em]">
                     {s.label}
                   </span>
-                    <span
-                      aria-hidden
-                      className="flex h-7 w-7 items-center justify-center rounded-md border border-border bg-secondary text-foreground"
-                    >
-                      <Icon className="h-3.5 w-3.5" />
-                    </span>
+                  <span
+                    aria-hidden
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-secondary text-foreground"
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                  </span>
                 </div>
-                <div className="flex items-end justify-between">
-                  <span className="font-serif text-3xl tracking-tight text-foreground">
+                <div className="flex flex-wrap items-end justify-between gap-x-2 gap-y-1">
+                  <span className="font-serif text-2xl tracking-tight text-foreground sm:text-3xl">
                     {s.value}
                   </span>
-                  <span className="text-[11px] text-gold">{s.delta}</span>
+                  <span className="text-[10px] text-gold sm:text-[11px]">
+                    {s.delta}
+                  </span>
                 </div>
               </div>
             )
@@ -195,43 +200,43 @@ export default async function DashboardHomePage() {
         </section>
 
         {/* Tools grid + activity */}
-        <section className="mt-10 grid gap-5 lg:grid-cols-3">
-          <div className="lg:col-span-2">
-            <div className="mb-4 flex items-end justify-between">
-              <h2 className="font-serif text-xl tracking-tight text-foreground">
+        <section className="mt-8 grid gap-5 sm:mt-10 lg:grid-cols-3">
+          <div className="min-w-0 lg:col-span-2">
+            <div className="mb-4 flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
+              <h2 className="font-serif text-lg tracking-tight text-foreground sm:text-xl">
                 Instrumentos do Terminal
               </h2>
-              <span className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+              <span className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground sm:tracking-[0.22em]">
                 07 módulos
               </span>
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
               {tools.map((t) => {
                 const Icon = t.icon
                 return (
                   <Link
                     key={t.href}
                     href={t.href}
-                    className="glass-card group relative flex flex-col gap-3 overflow-hidden rounded-2xl p-5"
+                    className="glass-card group relative flex min-w-0 flex-col gap-2.5 overflow-hidden rounded-2xl p-4 sm:gap-3 sm:p-5"
                   >
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="font-serif text-xs italic tracking-[0.3em] text-muted-foreground">
                         {t.code}
                       </span>
                       <span
                         aria-hidden
-                        className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-secondary text-foreground transition-colors group-hover:border-foreground group-hover:bg-foreground group-hover:text-background"
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-secondary text-foreground transition-colors group-hover:border-foreground group-hover:bg-foreground group-hover:text-background"
                       >
                         <Icon className="h-4 w-4" />
                       </span>
                     </div>
-                    <h3 className="font-serif text-lg tracking-tight text-foreground">
+                    <h3 className="font-serif text-base tracking-tight text-foreground sm:text-lg">
                       {t.title}
                     </h3>
-                    <p className="text-xs leading-relaxed text-muted-foreground">
+                    <p className="text-pretty text-xs leading-relaxed text-muted-foreground">
                       {t.description}
                     </p>
-                    <span className="mt-2 inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.22em] text-gold/80 transition-colors group-hover:text-gold">
+                    <span className="mt-1 inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.22em] text-gold/80 transition-colors group-hover:text-gold sm:mt-2">
                       Abrir módulo
                       <ArrowUpRight className="h-3 w-3" />
                     </span>
@@ -242,40 +247,44 @@ export default async function DashboardHomePage() {
           </div>
 
           {/* Activity */}
-          <aside className="flex flex-col gap-4">
-            <div className="mb-0 flex items-end justify-between">
-              <h2 className="font-serif text-xl tracking-tight text-foreground">
+          <aside className="flex min-w-0 flex-col gap-4">
+            <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
+              <h2 className="font-serif text-lg tracking-tight text-foreground sm:text-xl">
                 Atividade recente
               </h2>
-              <span className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+              <span className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground sm:tracking-[0.22em]">
                 Live
               </span>
             </div>
             <ul className="glass-card flex flex-col divide-y divide-border/60 rounded-2xl">
               {activities.map((a) => (
-                <li key={a.title} className="flex flex-col gap-2 p-4">
-                  <div className="flex items-center justify-between">
+                <li key={a.title} className="flex min-w-0 flex-col gap-2 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                     <span
                       className={
-                        "inline-flex items-center gap-2 text-[10px] uppercase tracking-[0.22em] " +
+                        "inline-flex min-w-0 items-center gap-2 text-[10px] uppercase tracking-[0.18em] sm:tracking-[0.22em] " +
                         (a.accent === "gold" ? "text-gold" : "text-foreground")
                       }
                     >
                       <span
                         aria-hidden
                         className={
-                          "h-1.5 w-1.5 rounded-full " +
+                          "h-1.5 w-1.5 shrink-0 rounded-full " +
                           (a.accent === "gold" ? "bg-gold" : "bg-foreground")
                         }
                       />
-                      {a.type}
+                      <span className="truncate">{a.type}</span>
                     </span>
-                    <span className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+                    <span className="shrink-0 text-[10px] uppercase tracking-[0.16em] text-muted-foreground sm:tracking-[0.18em]">
                       {a.time}
                     </span>
                   </div>
-                  <p className="text-sm text-foreground">{a.title}</p>
-                  <p className="text-xs text-muted-foreground">{a.detail}</p>
+                  <p className="text-pretty text-sm text-foreground">
+                    {a.title}
+                  </p>
+                  <p className="text-pretty text-xs leading-relaxed text-muted-foreground">
+                    {a.detail}
+                  </p>
                 </li>
               ))}
             </ul>
