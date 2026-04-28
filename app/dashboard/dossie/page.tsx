@@ -21,7 +21,7 @@ import {
 import { DashboardTopbar } from "@/components/dashboard/topbar"
 import { PageHeader } from "@/components/dashboard/page-header"
 import { useTextStream } from "@/hooks/use-text-stream"
-import type { SherlockScanResult } from "@/app/api/sherlock/scan/route"
+import type { SherlockScanResult } from "@/lib/sherlock/types"
 
 const kinds = [
   { value: "auto", label: "Detecção automática" },
