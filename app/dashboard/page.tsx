@@ -45,8 +45,9 @@ const tools = [
   {
     href: "/dashboard/scanner",
     code: "IV",
-    title: "Scanner de Provas",
-    description: "Transcrição forense em tempo real.",
+    title: "Saul",
+    description:
+      "Inteligência sensorial: transcrição Whisper, diarização, cross-reference com documentos e detecção de contradições.",
     icon: Scan,
   },
   {

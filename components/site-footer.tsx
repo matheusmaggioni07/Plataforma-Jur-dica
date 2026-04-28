@@ -11,7 +11,7 @@ const COLUMNS: {
       { label: "Ross", href: "#plataforma" },
       { label: "Harvey", href: "#plataforma" },
       { label: "Louis", href: "#plataforma" },
-      { label: "Scanner de Provas", href: "#plataforma" },
+      { label: "Saul", href: "#plataforma" },
       { label: "Dossiê Total", href: "#plataforma" },
       { label: "Architect", href: "#plataforma" },
     ],

@@ -20,17 +20,31 @@ type Feature = {
 
 const features: Feature[] = [
   {
-    id: "ross",
-    index: "I",
-    title: "Ross",
-    tagline: "Redator forense expert — peça perfeita do tipo certo",
+    id: "louis",
+    index: "03",
+    icon: Calculator,
+    name: "Louis",
+    tagline: "Perícia contábil multiespecialista",
     description:
-      "Ross é o associate brilhante: domina o Direito brasileiro inteiro — Constituição, todos os Códigos, leis especiais, súmulas e jurisprudência consolidada de STF, STJ, TST e tribunais. Você escolhe o tipo exato de peça e ele entrega o documento pronto para protocolar, com técnica de banca top-tier.",
-    icon: <ScrollText className="h-5 w-5" aria-hidden />,
+      "13 módulos especializados de cálculo jurídico — Correção, Trabalhista, FGTS, PASEP, RMC/RCC, Superendividamento, Revisional, Dosimetria, Progressão, Aluguel, Pensão, INSS e Divórcio. Cada cálculo entrega memória analítica com fundamentação legal pronta para protocolar.",
     bullets: [
-      "Catálogo com dezenas de peças, cada uma com SPEC própria",
-      "Base legal, súmulas e doutrina pertinentes injetadas",
-      "Pronta para refino com o Harvey",
+      "13 calculadoras com fundamentação legal embutida",
+      "Memória de cálculo ano a ano, auditável",
+      "Resultados em padrão pericial — resistem a impugnação",
+    ],
+  },
+  {
+    id: "saul",
+    index: "04",
+    icon: Mic,
+    name: "Saul",
+    tagline: "Inteligência sensorial e auditoria de provas",
+    description:
+      "Whisper-large-v3 transcreve áudios e vídeos com precisão milimétrica e timestamps; o Saul identifica oradores, cruza o que foi dito com os documentos do processo e devolve mapa de contradições, hesitações, alertas de risco de mentira e perguntas de acareação prontas para a audiência.",
+    bullets: [
+      "Transcrição forense Whisper + diarização automática",
+      "Cross-reference áudio × documentos do processo",
+      "Mapa de calor com perguntas de acareação geradas",
     ],
   },
   {

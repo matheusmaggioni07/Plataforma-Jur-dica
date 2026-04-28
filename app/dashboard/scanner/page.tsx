@@ -1,19 +1,47 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+/**
+ * SAUL — Inteligência sensorial.
+ *
+ * Três modos de captura + cross-reference com documentos do processo +
+ * análise tática (contradições, hesitações, alertas de risco de mentira,
+ * perguntas de acareação e mapa de calor).
+ *
+ *  1. Captura ao vivo (Web Speech API — pt-BR, baixa latência).
+ *  2. Upload de áudio gravado → /api/saul/transcribe (Whisper-large-v3 na Groq,
+ *     com diarização heurística por Llama).
+ *  3. Documentos do processo (texto colado ou .txt) → cruzamento.
+ *
+ * O resultado da análise vem de /api/saul/analyze como JSON estruturado.
+ */
+
+import { useEffect, useMemo, useRef, useState } from "react"
 import {
   AlertTriangle,
+  Brain,
+  CheckCircle2,
   Download,
+  FileText,
   Flag,
+  Loader2,
   Mic,
   MicOff,
+  Plus,
+  Radio,
+  Sparkles,
   Trash2,
+  Upload,
   Waves,
+  X,
 } from "lucide-react"
 import { DashboardTopbar } from "@/components/dashboard/topbar"
 import { PageHeader } from "@/components/dashboard/page-header"
 
-type Entry = {
+/* --------------------------------- types --------------------------------- */
+
+type Mode = "live" | "upload"
+
+type LiveEntry = {
   id: string
   ts: number
   speaker: string
@@ -21,14 +49,75 @@ type Entry = {
   flagged?: boolean
 }
 
-// Minimal Web Speech API typing
+type WhisperSegment = {
+  id: number
+  start: number
+  end: number
+  text: string
+  speaker: string
+}
+
+type UploadResult = {
+  text: string
+  language: string
+  duration: number
+  segments: WhisperSegment[]
+}
+
+type Doc = {
+  id: string
+  name: string
+  content: string
+}
+
+type AnalysisReport = {
+  summary?: string
+  contradictions?: {
+    speaker?: string
+    audio_excerpt?: string
+    audio_timestamp?: string
+    document_reference?: string
+    document_excerpt?: string
+    severity?: "alta" | "media" | "baixa"
+    explanation?: string
+  }[]
+  hesitations?: {
+    speaker?: string
+    excerpt?: string
+    timestamp?: string
+    reason?: string
+  }[]
+  lie_alerts?: {
+    speaker?: string
+    excerpt?: string
+    timestamp?: string
+    score?: number
+    reason?: string
+  }[]
+  questions?: { target?: string; question?: string; rationale?: string }[]
+  heatmap?: {
+    speaker?: string
+    excerpt?: string
+    timestamp?: string
+    score?: number
+    reason?: string
+  }[]
+}
+
+/* ------------------ Web Speech API minimal types (lib-free) -------------- */
+
 type SpeechRecognitionResult = {
   isFinal: boolean
   0: { transcript: string }
 }
 type SpeechRecognitionEvent = {
   resultIndex: number
-  results: ArrayLike<ArrayLike<SpeechRecognitionResult> & { isFinal: boolean; 0: { transcript: string } }>
+  results: ArrayLike<
+    ArrayLike<SpeechRecognitionResult> & {
+      isFinal: boolean
+      0: { transcript: string }
+    }
+  >
 }
 type SpeechRecognitionInstance = {
   lang: string
@@ -42,24 +131,59 @@ type SpeechRecognitionInstance = {
 }
 type SpeechRecognitionConstructor = new () => SpeechRecognitionInstance
 
-export default function ScannerPage() {
+/* ================================ component ============================== */
+
+export default function SaulPage() {
+  /* --- mode state --- */
+  const [mode, setMode] = useState<Mode>("live")
+
+  /* --- LIVE state --- */
   const [supported, setSupported] = useState<boolean | null>(null)
   const [listening, setListening] = useState(false)
   const [interim, setInterim] = useState("")
-  const [entries, setEntries] = useState<Entry[]>([])
+  const [liveEntries, setLiveEntries] = useState<LiveEntry[]>([])
   const [speaker, setSpeaker] = useState("Depoente")
-  const [error, setError] = useState<string | null>(null)
+  const [liveError, setLiveError] = useState<string | null>(null)
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null)
   const startedAtRef = useRef<number | null>(null)
   const [elapsed, setElapsed] = useState(0)
 
+  /* --- UPLOAD state --- */
+  const [uploadFile, setUploadFile] = useState<File | null>(null)
+  const [uploadResult, setUploadResult] = useState<UploadResult | null>(null)
+  const [uploading, setUploading] = useState(false)
+  const [uploadError, setUploadError] = useState<string | null>(null)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+
+  /* --- DOCUMENTS state --- */
+  const [docs, setDocs] = useState<Doc[]>([])
+  const [docDraftName, setDocDraftName] = useState("")
+  const [docDraftContent, setDocDraftContent] = useState("")
+  const docFileRef = useRef<HTMLInputElement | null>(null)
+
+  /* --- CONTEXT --- */
+  const [caseContext, setCaseContext] = useState("")
+
+  /* --- ANALYSIS state --- */
+  const [analyzing, setAnalyzing] = useState(false)
+  const [analysisError, setAnalysisError] = useState<string | null>(null)
+  const [report, setReport] = useState<AnalysisReport | null>(null)
+
+  /* ----------------------- effects: SR detect & timer ---------------------- */
+
   useEffect(() => {
     const SR =
       (typeof window !== "undefined" &&
-        ((window as unknown as { SpeechRecognition?: SpeechRecognitionConstructor })
-          .SpeechRecognition ||
-          (window as unknown as { webkitSpeechRecognition?: SpeechRecognitionConstructor })
-            .webkitSpeechRecognition)) ||
+        ((
+          window as unknown as {
+            SpeechRecognition?: SpeechRecognitionConstructor
+          }
+        ).SpeechRecognition ||
+          (
+            window as unknown as {
+              webkitSpeechRecognition?: SpeechRecognitionConstructor
+            }
+          ).webkitSpeechRecognition)) ||
       null
     setSupported(Boolean(SR))
   }, [])
@@ -74,15 +198,23 @@ export default function ScannerPage() {
     return () => clearInterval(id)
   }, [listening])
 
-  function start() {
-    setError(null)
+  /* --------------------------- LIVE: start/stop --------------------------- */
+
+  function startLive() {
+    setLiveError(null)
     const SR =
-      (window as unknown as { SpeechRecognition?: SpeechRecognitionConstructor })
-        .SpeechRecognition ||
-      (window as unknown as { webkitSpeechRecognition?: SpeechRecognitionConstructor })
-        .webkitSpeechRecognition
+      (
+        window as unknown as {
+          SpeechRecognition?: SpeechRecognitionConstructor
+        }
+      ).SpeechRecognition ||
+      (
+        window as unknown as {
+          webkitSpeechRecognition?: SpeechRecognitionConstructor
+        }
+      ).webkitSpeechRecognition
     if (!SR) {
-      setError("Seu navegador não suporta reconhecimento de fala.")
+      setLiveError("Seu navegador não suporta reconhecimento de fala ao vivo. Use Chrome/Edge ou envie um áudio gravado.")
       return
     }
     const rec = new SR()
@@ -99,7 +231,7 @@ export default function ScannerPage() {
         }
         const text = result[0].transcript
         if (result.isFinal) {
-          setEntries((prev) => [
+          setLiveEntries((prev) => [
             ...prev,
             {
               id: crypto.randomUUID(),
@@ -116,7 +248,7 @@ export default function ScannerPage() {
       setInterim(interimText)
     }
     rec.onerror = (event) => {
-      setError(`Erro no reconhecimento: ${event.error}`)
+      setLiveError(`Erro no reconhecimento: ${event.error}`)
     }
     rec.onend = () => {
       setListening(false)
@@ -130,259 +262,815 @@ export default function ScannerPage() {
     setListening(true)
   }
 
-  function stop() {
+  function stopLive() {
     recognitionRef.current?.stop()
     recognitionRef.current = null
     setListening(false)
   }
 
-  function clearAll() {
-    stop()
-    setEntries([])
+  function clearLive() {
+    stopLive()
+    setLiveEntries([])
     setInterim("")
     setElapsed(0)
     startedAtRef.current = null
   }
 
-  function flag(id: string) {
-    setEntries((prev) =>
+  function flagLiveEntry(id: string) {
+    setLiveEntries((prev) =>
       prev.map((e) => (e.id === id ? { ...e, flagged: !e.flagged } : e)),
     )
   }
 
+  /* --------------------------- UPLOAD: transcribe ------------------------- */
+
+  async function transcribeUpload() {
+    if (!uploadFile) return
+    setUploading(true)
+    setUploadError(null)
+    setUploadResult(null)
+    try {
+      const fd = new FormData()
+      fd.set("file", uploadFile)
+      const res = await fetch("/api/saul/transcribe", {
+        method: "POST",
+        body: fd,
+      })
+      if (!res.ok) {
+        let msg = `HTTP ${res.status}`
+        try {
+          const j = await res.json()
+          if (j?.error) msg = String(j.error)
+        } catch {
+          /* ignore */
+        }
+        throw new Error(msg)
+      }
+      const data = (await res.json()) as UploadResult
+      setUploadResult(data)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      setUploadError(msg)
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  function clearUpload() {
+    setUploadFile(null)
+    setUploadResult(null)
+    setUploadError(null)
+    if (fileInputRef.current) fileInputRef.current.value = ""
+  }
+
+  /* --------------------------- DOCS: add/remove --------------------------- */
+
+  function addDocFromDraft() {
+    if (!docDraftContent.trim()) return
+    setDocs((prev) => [
+      ...prev,
+      {
+        id: crypto.randomUUID(),
+        name: docDraftName.trim() || `Documento ${prev.length + 1}`,
+        content: docDraftContent.trim(),
+      },
+    ])
+    setDocDraftName("")
+    setDocDraftContent("")
+  }
+
+  async function addDocFromFile(file: File) {
+    try {
+      const text = await file.text()
+      setDocs((prev) => [
+        ...prev,
+        {
+          id: crypto.randomUUID(),
+          name: file.name,
+          content: text,
+        },
+      ])
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      setAnalysisError(`Não foi possível ler o arquivo: ${msg}`)
+    }
+  }
+
+  function removeDoc(id: string) {
+    setDocs((prev) => prev.filter((d) => d.id !== id))
+  }
+
+  /* ------------------------- ANALYSIS: run + parse ------------------------ */
+
+  /** Constrói a transcrição final independentemente do modo. */
+  const consolidatedTranscript = useMemo(() => {
+    if (mode === "live") {
+      return liveEntries
+        .map((e) => {
+          const t = new Date(e.ts).toLocaleTimeString("pt-BR")
+          return `[${t}] ${e.speaker}: ${e.text}${e.flagged ? "  [⚑ contradição]" : ""}`
+        })
+        .join("\n")
+    }
+    if (mode === "upload" && uploadResult) {
+      return uploadResult.segments
+        .map(
+          (s) =>
+            `[${formatTime(s.start)}] ${s.speaker}: ${s.text.trim()}`,
+        )
+        .join("\n")
+    }
+    return ""
+  }, [mode, liveEntries, uploadResult])
+
+  const transcriptReady = consolidatedTranscript.length > 0
+
+  async function runAnalysis() {
+    setAnalysisError(null)
+    setReport(null)
+    setAnalyzing(true)
+    try {
+      const res = await fetch("/api/saul/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          transcript: consolidatedTranscript,
+          documents: docs.map((d) => ({ name: d.name, content: d.content })),
+          context: caseContext,
+        }),
+      })
+      if (!res.ok) {
+        let msg = `HTTP ${res.status}`
+        try {
+          const j = await res.json()
+          if (j?.error) msg = String(j.error)
+        } catch {
+          /* ignore */
+        }
+        throw new Error(msg)
+      }
+      const data = (await res.json()) as AnalysisReport
+      setReport(data)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      setAnalysisError(msg)
+    } finally {
+      setAnalyzing(false)
+    }
+  }
+
+  /* -------------------------------- export -------------------------------- */
+
   function exportTranscript() {
-    const lines = entries.map((e) => {
-      const t = new Date(e.ts).toLocaleTimeString("pt-BR")
-      return `[${t}] ${e.speaker}: ${e.text}${e.flagged ? "  [⚑ contradição]" : ""}`
+    const blob = new Blob([consolidatedTranscript], {
+      type: "text/plain;charset=utf-8",
     })
-    const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" })
     const url = URL.createObjectURL(blob)
     const a = document.createElement("a")
     a.href = url
-    a.download = "scanner-transcricao.txt"
+    a.download = "saul-transcricao.txt"
     a.click()
     URL.revokeObjectURL(url)
   }
 
-  const flaggedCount = entries.filter((e) => e.flagged).length
-  const wordCount = entries.reduce((acc, e) => acc + e.text.split(/\s+/).length, 0)
+  function exportReport() {
+    if (!report) return
+    const blob = new Blob([JSON.stringify(report, null, 2)], {
+      type: "application/json;charset=utf-8",
+    })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement("a")
+    a.href = url
+    a.download = "saul-relatorio.json"
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  /* -------------------------------- stats -------------------------------- */
+
+  const stats = useMemo(() => {
+    const segs =
+      mode === "live"
+        ? liveEntries.length
+        : uploadResult?.segments.length ?? 0
+    const wordCount =
+      mode === "live"
+        ? liveEntries.reduce(
+            (acc, e) => acc + e.text.split(/\s+/).filter(Boolean).length,
+            0,
+          )
+        : (uploadResult?.text.split(/\s+/).filter(Boolean).length ?? 0)
+    const flagged =
+      mode === "live"
+        ? liveEntries.filter((e) => e.flagged).length
+        : (report?.contradictions?.length ?? 0)
+    return { segs, wordCount, flagged }
+  }, [mode, liveEntries, uploadResult, report])
+
+  /* =================================== UI ================================= */
 
   return (
     <>
-      <DashboardTopbar subtitle="Módulo IV · Scanner de Provas" />
+      <DashboardTopbar subtitle="Módulo IV · Saul — Inteligência sensorial" />
       <PageHeader
         index="IV"
-        eyebrow="Scanner de provas"
+        eyebrow="Saul"
         title={
           <>
-            Transcrição forense{" "}
-            <span className="gold-text italic">em tempo real</span>.
+            Os ouvidos absolutos da sua{" "}
+            <span className="gold-text italic">acareação</span>.
           </>
         }
-        description="Capture audiências ao vivo pelo microfone do navegador. Marque contradições, exporte o transcript e cruze com peças do processo."
+        description="Saul transcreve audiências e depoimentos com Whisper-large-v3, identifica oradores, cruza o que foi dito com os documentos do processo e devolve mapa de contradições, hesitações, alertas de risco de mentira e perguntas de acareação prontas para a audiência."
       />
 
       <div className="grid gap-5 px-6 py-8 lg:grid-cols-5 lg:px-8">
-        {/* Controls */}
-        <aside className="glass-card flex flex-col gap-5 rounded-2xl p-6 lg:col-span-2">
-          <div className="flex items-center gap-3 border-b border-border/60 pb-4">
-            <span
-              aria-hidden
-              className={
-                "flex h-9 w-9 items-center justify-center rounded-full border " +
-                (listening
-                  ? "animate-ring-glow border-gold/40 bg-gold/10 text-gold"
-                  : "border-border/60 bg-background/40 text-muted-foreground")
-              }
-            >
-              {listening ? <Waves className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+        {/* ===================== Coluna esquerda: controles ===================== */}
+        <aside className="flex flex-col gap-5 lg:col-span-2">
+          {/* Modo selector */}
+          <div className="glass-card flex flex-col gap-4 rounded-2xl p-5">
+            <span className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+              Modo de captura
             </span>
-            <div className="flex-1">
-              <p className="font-serif text-base text-foreground">
-                {listening ? "Captura ativa" : "Captura ociosa"}
-              </p>
-              <p className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-                {listening
-                  ? `Em andamento · ${formatTime(elapsed)}`
-                  : "Pronto para iniciar"}
-              </p>
+            <div className="grid grid-cols-2 gap-2">
+              <ModeButton
+                active={mode === "live"}
+                onClick={() => setMode("live")}
+                icon={<Radio className="h-3.5 w-3.5" />}
+                label="Ao vivo"
+                hint="Microfone do navegador"
+              />
+              <ModeButton
+                active={mode === "upload"}
+                onClick={() => setMode("upload")}
+                icon={<Upload className="h-3.5 w-3.5" />}
+                label="Áudio gravado"
+                hint="Whisper na Groq"
+              />
             </div>
           </div>
 
-          <div className="flex flex-col gap-2">
-            <label className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-              Locutor atual
-            </label>
-            <select
-              value={speaker}
-              onChange={(e) => setSpeaker(e.target.value)}
-              className="h-10 rounded-md border border-border/80 bg-background/60 px-3 text-sm text-foreground outline-none transition-colors focus:border-gold/50"
-            >
-              <option value="Depoente">Depoente</option>
-              <option value="Testemunha">Testemunha</option>
-              <option value="Magistrado">Magistrado</option>
-              <option value="Advogado A">Advogado A</option>
-              <option value="Advogado B">Advogado B</option>
-              <option value="MP">MP</option>
-            </select>
-            <span className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
-              Trocar antes de cada nova fala para identificar locutor.
-            </span>
-          </div>
+          {/* LIVE controls */}
+          {mode === "live" ? (
+            <div className="glass-card flex flex-col gap-4 rounded-2xl p-5">
+              <div className="flex items-center gap-3 border-b border-border/60 pb-4">
+                <span
+                  aria-hidden
+                  className={
+                    "flex h-9 w-9 items-center justify-center rounded-full border " +
+                    (listening
+                      ? "animate-ring-glow border-gold/40 bg-gold/10 text-gold"
+                      : "border-border/60 bg-background/40 text-muted-foreground")
+                  }
+                >
+                  {listening ? (
+                    <Waves className="h-4 w-4" />
+                  ) : (
+                    <Mic className="h-4 w-4" />
+                  )}
+                </span>
+                <div className="flex-1">
+                  <p className="font-serif text-base text-foreground">
+                    {listening ? "Captura ativa" : "Captura ociosa"}
+                  </p>
+                  <p className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+                    {listening
+                      ? `Em andamento · ${formatHMS(elapsed)}`
+                      : "Pronto para iniciar"}
+                  </p>
+                </div>
+              </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {!listening ? (
-              <button
-                type="button"
-                onClick={start}
-                disabled={supported === false}
-                className="gold-button inline-flex h-10 items-center gap-2 rounded-md px-4 text-xs font-medium tracking-wide text-black disabled:opacity-50"
-              >
-                <Mic className="h-3.5 w-3.5" /> Iniciar captura
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={stop}
-                className="inline-flex h-10 items-center gap-2 rounded-md border border-destructive/50 bg-destructive/15 px-4 text-xs uppercase tracking-[0.18em] text-destructive-foreground transition-colors hover:border-destructive/80"
-              >
-                <MicOff className="h-3.5 w-3.5" /> Parar
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={exportTranscript}
-              disabled={entries.length === 0}
-              className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-foreground transition-colors hover:border-gold/40 disabled:opacity-50"
-            >
-              <Download className="h-3.5 w-3.5" /> Exportar
-            </button>
-            <button
-              type="button"
-              onClick={clearAll}
-              disabled={entries.length === 0 && !listening}
-              className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-gold/40 hover:text-foreground disabled:opacity-50"
-            >
-              <Trash2 className="h-3.5 w-3.5" /> Limpar
-            </button>
-          </div>
+              <div className="flex flex-col gap-2">
+                <label className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+                  Locutor atual
+                </label>
+                <select
+                  value={speaker}
+                  onChange={(e) => setSpeaker(e.target.value)}
+                  className="h-10 rounded-md border border-border/80 bg-background/60 px-3 text-sm text-foreground outline-none transition-colors focus:border-gold/50"
+                >
+                  <option value="Depoente">Depoente</option>
+                  <option value="Testemunha">Testemunha</option>
+                  <option value="Magistrado(a)">Magistrado(a)</option>
+                  <option value="Advogado(a) da Autora">
+                    Advogado(a) da Autora
+                  </option>
+                  <option value="Advogado(a) da Ré">Advogado(a) da Ré</option>
+                  <option value="Ministério Público">Ministério Público</option>
+                  <option value="Parte Autora">Parte Autora</option>
+                  <option value="Parte Ré">Parte Ré</option>
+                </select>
+                <span className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+                  Troque antes de cada nova fala para identificar locutor.
+                </span>
+              </div>
 
-          {error ? (
-            <div
-              role="alert"
-              className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive-foreground"
-            >
-              <AlertTriangle className="mt-0.5 h-3.5 w-3.5" />
-              <span>{error}</span>
+              <div className="flex flex-wrap items-center gap-2">
+                {!listening ? (
+                  <button
+                    type="button"
+                    onClick={startLive}
+                    disabled={supported === false}
+                    className="gold-button inline-flex h-10 items-center gap-2 rounded-md px-4 text-xs font-medium tracking-wide text-black disabled:opacity-50"
+                  >
+                    <Mic className="h-3.5 w-3.5" /> Iniciar
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={stopLive}
+                    className="inline-flex h-10 items-center gap-2 rounded-md border border-destructive/50 bg-destructive/15 px-4 text-xs uppercase tracking-[0.18em] text-destructive-foreground transition-colors hover:border-destructive/80"
+                  >
+                    <MicOff className="h-3.5 w-3.5" /> Parar
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={exportTranscript}
+                  disabled={liveEntries.length === 0}
+                  className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-foreground transition-colors hover:border-gold/40 disabled:opacity-50"
+                >
+                  <Download className="h-3.5 w-3.5" /> Exportar
+                </button>
+                <button
+                  type="button"
+                  onClick={clearLive}
+                  disabled={liveEntries.length === 0 && !listening}
+                  className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-gold/40 hover:text-foreground disabled:opacity-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Limpar
+                </button>
+              </div>
+
+              {liveError ? (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive-foreground"
+                >
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5" />
+                  <span>{liveError}</span>
+                </div>
+              ) : null}
+              {supported === false ? (
+                <div
+                  role="status"
+                  className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
+                >
+                  Web Speech API indisponível neste navegador. Use o modo
+                  &quot;Áudio gravado&quot; (Whisper).
+                </div>
+              ) : null}
             </div>
           ) : null}
-          {supported === false ? (
-            <div
-              role="status"
-              className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
-            >
-              Web Speech API não disponível neste navegador. Use Chrome ou Edge desktop.
+
+          {/* UPLOAD controls */}
+          {mode === "upload" ? (
+            <div className="glass-card flex flex-col gap-4 rounded-2xl p-5">
+              <div className="flex items-center gap-3 border-b border-border/60 pb-4">
+                <span
+                  aria-hidden
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-gold/40 bg-gold/5 text-gold"
+                >
+                  <Upload className="h-4 w-4" />
+                </span>
+                <div className="flex-1">
+                  <p className="font-serif text-base text-foreground">
+                    Áudio gravado
+                  </p>
+                  <p className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+                    Whisper-large-v3 · diarização heurística
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <label
+                  className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border/70 bg-background/40 p-6 text-center transition-colors hover:border-gold/40"
+                  htmlFor="saul-audio-input"
+                >
+                  <Upload className="h-5 w-5 text-gold/80" />
+                  <span className="text-sm text-foreground">
+                    {uploadFile ? uploadFile.name : "Selecionar áudio"}
+                  </span>
+                  <span className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+                    mp3, m4a, wav, webm, flac, ogg · até 25 MB
+                  </span>
+                </label>
+                <input
+                  ref={fileInputRef}
+                  id="saul-audio-input"
+                  type="file"
+                  accept="audio/*,video/webm"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    setUploadFile(f ?? null)
+                    setUploadResult(null)
+                    setUploadError(null)
+                  }}
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={transcribeUpload}
+                  disabled={!uploadFile || uploading}
+                  className="gold-button inline-flex h-10 items-center gap-2 rounded-md px-4 text-xs font-medium tracking-wide text-black disabled:opacity-50"
+                >
+                  {uploading ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />{" "}
+                      Transcrevendo…
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="h-3.5 w-3.5" /> Transcrever
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={exportTranscript}
+                  disabled={!uploadResult}
+                  className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-foreground transition-colors hover:border-gold/40 disabled:opacity-50"
+                >
+                  <Download className="h-3.5 w-3.5" /> Exportar
+                </button>
+                <button
+                  type="button"
+                  onClick={clearUpload}
+                  disabled={!uploadFile && !uploadResult}
+                  className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-gold/40 hover:text-foreground disabled:opacity-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Limpar
+                </button>
+              </div>
+
+              {uploadError ? (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive-foreground"
+                >
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5" />
+                  <span>{uploadError}</span>
+                </div>
+              ) : null}
+              {uploadResult ? (
+                <div className="rounded-md border border-emerald-500/30 bg-emerald-500/5 px-3 py-2 text-xs text-emerald-200">
+                  <CheckCircle2 className="mr-1 inline h-3.5 w-3.5" />{" "}
+                  Transcrição concluída — {uploadResult.segments.length}{" "}
+                  segmentos · {formatHMS(Math.round(uploadResult.duration))}
+                </div>
+              ) : null}
             </div>
           ) : null}
+
+          {/* Documentos do processo */}
+          <div className="glass-card flex flex-col gap-3 rounded-2xl p-5">
+            <div className="flex items-center justify-between border-b border-border/60 pb-3">
+              <span className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+                Documentos do processo
+              </span>
+              <span className="text-[10px] uppercase tracking-[0.18em] text-gold/80">
+                {docs.length} carregado{docs.length === 1 ? "" : "s"}
+              </span>
+            </div>
+
+            {docs.length > 0 ? (
+              <ul className="flex flex-col gap-2">
+                {docs.map((d) => (
+                  <li
+                    key={d.id}
+                    className="flex items-start justify-between gap-3 rounded-md border border-border/60 bg-background/40 p-3"
+                  >
+                    <div className="flex flex-1 flex-col gap-1">
+                      <span className="flex items-center gap-2 text-[12px] text-foreground">
+                        <FileText className="h-3.5 w-3.5 text-gold/80" />
+                        {d.name}
+                      </span>
+                      <span className="line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">
+                        {d.content.slice(0, 180)}
+                        {d.content.length > 180 ? "…" : ""}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeDoc(d.id)}
+                      className="text-muted-foreground transition-colors hover:text-destructive-foreground"
+                      aria-label={`Remover ${d.name}`}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+
+            <div className="flex flex-col gap-2">
+              <input
+                type="text"
+                value={docDraftName}
+                onChange={(e) => setDocDraftName(e.target.value)}
+                placeholder="Nome do documento (ex.: Contrato 12/03/2024)"
+                className="h-9 rounded-md border border-border/80 bg-background/60 px-3 text-[12px] text-foreground outline-none transition-colors focus:border-gold/50"
+              />
+              <textarea
+                value={docDraftContent}
+                onChange={(e) => setDocDraftContent(e.target.value)}
+                placeholder="Cole o conteúdo do documento aqui (cláusulas, termos, depoimento anterior, contrato, etc.)"
+                rows={3}
+                className="rounded-md border border-border/80 bg-background/60 px-3 py-2 text-[12px] text-foreground outline-none transition-colors focus:border-gold/50"
+              />
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={addDocFromDraft}
+                  disabled={!docDraftContent.trim()}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border/80 bg-secondary/40 px-3 text-[11px] uppercase tracking-[0.18em] text-foreground transition-colors hover:border-gold/40 disabled:opacity-50"
+                >
+                  <Plus className="h-3 w-3" /> Adicionar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => docFileRef.current?.click()}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border/80 bg-secondary/40 px-3 text-[11px] uppercase tracking-[0.18em] text-foreground transition-colors hover:border-gold/40"
+                >
+                  <Upload className="h-3 w-3" /> .txt
+                </button>
+                <input
+                  ref={docFileRef}
+                  type="file"
+                  accept="text/plain,.txt,.md"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    if (f) addDocFromFile(f)
+                    if (docFileRef.current) docFileRef.current.value = ""
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Contexto opcional */}
+          <div className="glass-card flex flex-col gap-3 rounded-2xl p-5">
+            <span className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+              Contexto do caso (opcional)
+            </span>
+            <textarea
+              value={caseContext}
+              onChange={(e) => setCaseContext(e.target.value)}
+              placeholder="Ex.: Ação trabalhista — autor afirma ter trabalhado de 2019 a 2023; reclamada nega o vínculo."
+              rows={3}
+              className="rounded-md border border-border/80 bg-background/60 px-3 py-2 text-[12px] text-foreground outline-none transition-colors focus:border-gold/50"
+            />
+          </div>
 
           {/* Stats */}
-          <div className="grid grid-cols-3 gap-2 border-t border-border/60 pt-4">
-            <Stat label="Falas" value={String(entries.length)} />
-            <Stat label="Palavras" value={String(wordCount)} />
+          <div className="grid grid-cols-3 gap-2">
+            <Stat label="Segmentos" value={String(stats.segs)} />
+            <Stat label="Palavras" value={String(stats.wordCount)} />
             <Stat
               label="Contradições"
-              value={String(flaggedCount)}
-              accent={flaggedCount > 0 ? "gold" : "neutral"}
+              value={String(stats.flagged)}
+              accent={stats.flagged > 0 ? "gold" : "neutral"}
             />
+          </div>
+
+          {/* Ação principal: análise tática */}
+          <div className="glass-card flex flex-col gap-3 rounded-2xl border border-gold/30 bg-gold/[0.04] p-5">
+            <div className="flex items-center gap-3">
+              <span
+                aria-hidden
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-gold/40 bg-gold/10 text-gold"
+              >
+                <Brain className="h-4 w-4" />
+              </span>
+              <div className="flex-1">
+                <p className="font-serif text-base text-foreground">
+                  Análise tática
+                </p>
+                <p className="text-[11px] leading-relaxed text-muted-foreground">
+                  Cruza a transcrição com os documentos e devolve o mapa
+                  forense.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={runAnalysis}
+              disabled={!transcriptReady || analyzing}
+              className="gold-button inline-flex h-10 items-center justify-center gap-2 rounded-md px-4 text-xs font-medium tracking-wide text-black disabled:opacity-50"
+            >
+              {analyzing ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> Analisando…
+                </>
+              ) : (
+                <>
+                  <Sparkles className="h-3.5 w-3.5" /> Analisar
+                </>
+              )}
+            </button>
+            {analysisError ? (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive-foreground"
+              >
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5" />
+                <span>{analysisError}</span>
+              </div>
+            ) : null}
+            {!transcriptReady ? (
+              <p className="text-[11px] text-muted-foreground">
+                Capture ao vivo ou transcreva um áudio gravado para liberar a
+                análise.
+              </p>
+            ) : null}
           </div>
         </aside>
 
-        {/* Transcript */}
-        <section className="glass-card flex h-full min-h-[560px] flex-col overflow-hidden rounded-2xl lg:col-span-3">
-          <div className="flex items-center justify-between border-b border-border/60 px-5 py-3">
-            <div className="flex items-center gap-2">
-              <span
-                aria-hidden
-                className={
-                  "h-1.5 w-1.5 rounded-full " +
-                  (listening
-                    ? "bg-gold shadow-[0_0_8px_oklch(0.78_0.13_85_/_0.8)] animate-pulse"
-                    : "bg-muted-foreground/40")
-                }
-              />
-              <span className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-                {listening ? "Transcrição ao vivo" : "Transcrição"}
+        {/* ===================== Coluna direita: transcript & report ============ */}
+        <section className="flex flex-col gap-5 lg:col-span-3">
+          {/* Transcript */}
+          <div className="glass-card flex h-full min-h-[420px] flex-col overflow-hidden rounded-2xl">
+            <div className="flex items-center justify-between border-b border-border/60 px-5 py-3">
+              <div className="flex items-center gap-2">
+                <span
+                  aria-hidden
+                  className={
+                    "h-1.5 w-1.5 rounded-full " +
+                    (mode === "live" && listening
+                      ? "bg-gold shadow-[0_0_8px_oklch(0.78_0.13_85_/_0.8)] animate-pulse"
+                      : uploadResult
+                        ? "bg-gold shadow-[0_0_8px_oklch(0.78_0.13_85_/_0.8)]"
+                        : "bg-muted-foreground/40")
+                  }
+                />
+                <span className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+                  {mode === "live"
+                    ? listening
+                      ? "Transcrição ao vivo"
+                      : "Transcrição ao vivo"
+                    : "Transcrição Whisper"}
+                </span>
+              </div>
+              <span className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+                {mode === "live"
+                  ? "pt-BR · 16 kHz"
+                  : `pt-BR · ${uploadResult ? formatHMS(Math.round(uploadResult.duration)) : "—"}`}
               </span>
             </div>
-            <span className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
-              pt-BR · 16 kHz
-            </span>
-          </div>
 
-          <div className="flex-1 overflow-y-auto p-5">
-            {entries.length === 0 && !interim ? (
-              <div className="flex h-full flex-col items-center justify-center gap-3 text-center text-muted-foreground">
-                <Mic className="h-8 w-8 text-gold/70" />
-                <p className="font-serif text-lg tracking-tight text-foreground">
-                  O microfone aguarda.
-                </p>
-                <p className="max-w-xs text-pretty text-xs">
-                  Inicie a captura para que o Scanner transcreva e indexe cada fala da
-                  audiência em tempo real.
-                </p>
-              </div>
-            ) : (
-              <ul className="flex flex-col gap-3">
-                {entries.map((e) => (
-                  <li
-                    key={e.id}
-                    className={
-                      "rounded-lg border bg-background/40 p-3 transition-colors " +
-                      (e.flagged
-                        ? "border-gold/50 bg-gold/5"
-                        : "border-border/60 hover:border-border")
-                    }
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className="text-[10px] uppercase tracking-[0.22em] text-gold">
-                          {e.speaker}
-                        </span>
-                        <span className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
-                          {new Date(e.ts).toLocaleTimeString("pt-BR")}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => flag(e.id)}
+            <div className="flex-1 overflow-y-auto p-5">
+              {/* LIVE transcript */}
+              {mode === "live" ? (
+                liveEntries.length === 0 && !interim ? (
+                  <EmptyState
+                    icon={<Mic className="h-8 w-8 text-gold/70" />}
+                    title="O microfone aguarda."
+                    description="Inicie a captura para que o Saul transcreva e indexe cada fala da audiência em tempo real."
+                  />
+                ) : (
+                  <ul className="flex flex-col gap-3">
+                    {liveEntries.map((e) => (
+                      <li
+                        key={e.id}
                         className={
-                          "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] uppercase tracking-[0.18em] transition-colors " +
+                          "rounded-lg border bg-background/40 p-3 transition-colors " +
                           (e.flagged
-                            ? "border-gold/60 bg-gold/10 text-gold"
-                            : "border-border/80 text-muted-foreground hover:border-gold/40 hover:text-foreground")
+                            ? "border-gold/50 bg-gold/5"
+                            : "border-border/60 hover:border-border")
                         }
                       >
-                        <Flag className="h-3 w-3" />
-                        {e.flagged ? "Contradição" : "Sinalizar"}
-                      </button>
-                    </div>
-                    <p className="mt-2 text-sm leading-relaxed text-foreground">{e.text}</p>
-                  </li>
-                ))}
-                {interim ? (
-                  <li className="rounded-lg border border-dashed border-border/60 bg-background/30 p-3 text-sm leading-relaxed text-muted-foreground">
-                    <span className="text-[10px] uppercase tracking-[0.22em] text-gold">
-                      {speaker} · ao vivo
-                    </span>
-                    <p className="mt-2">{interim}…</p>
-                  </li>
-                ) : null}
-              </ul>
-            )}
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <span className="text-[10px] uppercase tracking-[0.22em] text-gold">
+                              {e.speaker}
+                            </span>
+                            <span className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+                              {new Date(e.ts).toLocaleTimeString("pt-BR")}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => flagLiveEntry(e.id)}
+                            className={
+                              "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] uppercase tracking-[0.18em] transition-colors " +
+                              (e.flagged
+                                ? "border-gold/60 bg-gold/10 text-gold"
+                                : "border-border/80 text-muted-foreground hover:border-gold/40 hover:text-foreground")
+                            }
+                          >
+                            <Flag className="h-3 w-3" />
+                            {e.flagged ? "Sinalizado" : "Sinalizar"}
+                          </button>
+                        </div>
+                        <p className="mt-2 text-sm leading-relaxed text-foreground">
+                          {e.text}
+                        </p>
+                      </li>
+                    ))}
+                    {interim ? (
+                      <li className="rounded-lg border border-dashed border-border/60 bg-background/30 p-3 text-sm leading-relaxed text-muted-foreground">
+                        <span className="text-[10px] uppercase tracking-[0.22em] text-gold">
+                          {speaker} · ao vivo
+                        </span>
+                        <p className="mt-2">{interim}…</p>
+                      </li>
+                    ) : null}
+                  </ul>
+                )
+              ) : null}
+
+              {/* UPLOAD transcript */}
+              {mode === "upload" ? (
+                !uploadResult ? (
+                  <EmptyState
+                    icon={<Upload className="h-8 w-8 text-gold/70" />}
+                    title="Aguardando áudio."
+                    description="Selecione um arquivo e clique em Transcrever para que o Whisper devolva os segmentos com oradores e timestamps."
+                  />
+                ) : (
+                  <ul className="flex flex-col gap-3">
+                    {uploadResult.segments.map((s) => (
+                      <li
+                        key={s.id}
+                        className="rounded-lg border border-border/60 bg-background/40 p-3 transition-colors hover:border-border"
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <span className="text-[10px] uppercase tracking-[0.22em] text-gold">
+                              {s.speaker}
+                            </span>
+                            <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+                              {formatTime(s.start)} → {formatTime(s.end)}
+                            </span>
+                          </div>
+                        </div>
+                        <p className="mt-2 text-sm leading-relaxed text-foreground">
+                          {s.text.trim()}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                )
+              ) : null}
+            </div>
           </div>
+
+          {/* Report */}
+          {report ? (
+            <ReportPanel report={report} onExport={exportReport} />
+          ) : analyzing ? (
+            <div className="glass-card flex items-center gap-3 rounded-2xl p-5 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin text-gold" />
+              Saul está cruzando a transcrição com os {docs.length}{" "}
+              documento{docs.length === 1 ? "" : "s"}…
+            </div>
+          ) : null}
         </section>
       </div>
     </>
+  )
+}
+
+/* ============================ subcomponents ============================== */
+
+function ModeButton({
+  active,
+  onClick,
+  icon,
+  label,
+  hint,
+}: {
+  active: boolean
+  onClick: () => void
+  icon: React.ReactNode
+  label: string
+  hint: string
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={
+        "flex flex-col items-start gap-1 rounded-md border px-3 py-2.5 text-left transition-colors " +
+        (active
+          ? "border-gold/50 bg-gold/10 text-foreground"
+          : "border-border/80 bg-background/40 text-muted-foreground hover:border-gold/30 hover:text-foreground")
+      }
+    >
+      <span className="flex items-center gap-1.5 text-[12px] font-medium">
+        {icon}
+        {label}
+      </span>
+      <span className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+        {hint}
+      </span>
+    </button>
   )
 }
 
@@ -412,10 +1100,402 @@ function Stat({
   )
 }
 
+function EmptyState({
+  icon,
+  title,
+  description,
+}: {
+  icon: React.ReactNode
+  title: string
+  description: string
+}) {
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-3 text-center text-muted-foreground">
+      {icon}
+      <p className="font-serif text-lg tracking-tight text-foreground">
+        {title}
+      </p>
+      <p className="max-w-xs text-pretty text-xs">{description}</p>
+    </div>
+  )
+}
+
+/* ----------------------------- Report panel ------------------------------ */
+
+function ReportPanel({
+  report,
+  onExport,
+}: {
+  report: AnalysisReport
+  onExport: () => void
+}) {
+  return (
+    <div className="glass-card flex flex-col gap-5 overflow-hidden rounded-2xl border border-gold/20 p-5">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <span className="text-[10px] uppercase tracking-[0.22em] text-gold">
+            Relatório tático · Saul
+          </span>
+          <h2 className="mt-1 font-serif text-xl tracking-tight text-foreground">
+            Mapa forense da audiência
+          </h2>
+        </div>
+        <button
+          type="button"
+          onClick={onExport}
+          className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border/80 bg-secondary/40 px-3 text-[11px] uppercase tracking-[0.18em] text-foreground transition-colors hover:border-gold/40"
+        >
+          <Download className="h-3 w-3" /> JSON
+        </button>
+      </div>
+
+      {report.summary ? (
+        <p className="rounded-lg border border-border/60 bg-background/40 p-4 text-sm leading-relaxed text-foreground">
+          {report.summary}
+        </p>
+      ) : null}
+
+      {/* Contradictions */}
+      <Section
+        title="Contradições"
+        accent="gold"
+        count={report.contradictions?.length ?? 0}
+      >
+        {report.contradictions && report.contradictions.length > 0 ? (
+          <ul className="flex flex-col gap-3">
+            {report.contradictions.map((c, i) => (
+              <li
+                key={i}
+                className="rounded-lg border border-gold/30 bg-gold/[0.04] p-4"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[10px] uppercase tracking-[0.22em] text-gold">
+                    {c.speaker || "Orador"}
+                  </span>
+                  {c.audio_timestamp ? (
+                    <span className="font-mono text-[10px] text-muted-foreground">
+                      {c.audio_timestamp}
+                    </span>
+                  ) : null}
+                  {c.severity ? <SeverityBadge level={c.severity} /> : null}
+                </div>
+                <p className="mt-2 text-sm leading-relaxed text-foreground">
+                  &ldquo;{c.audio_excerpt}&rdquo;
+                </p>
+                {c.document_excerpt ? (
+                  <div className="mt-3 rounded-md border border-border/60 bg-background/40 p-3 text-[12px] leading-relaxed text-muted-foreground">
+                    <span className="text-[10px] uppercase tracking-[0.22em] text-foreground">
+                      {c.document_reference || "Documento"}
+                    </span>
+                    <p className="mt-1">&ldquo;{c.document_excerpt}&rdquo;</p>
+                  </div>
+                ) : null}
+                {c.explanation ? (
+                  <p className="mt-3 text-[12px] leading-relaxed text-muted-foreground">
+                    {c.explanation}
+                  </p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <EmptyMini text="Nenhuma contradição relevante encontrada." />
+        )}
+      </Section>
+
+      {/* Lie alerts */}
+      <Section
+        title="Alertas de risco de mentira"
+        accent="destructive"
+        count={report.lie_alerts?.length ?? 0}
+      >
+        {report.lie_alerts && report.lie_alerts.length > 0 ? (
+          <ul className="flex flex-col gap-3">
+            {report.lie_alerts.map((l, i) => (
+              <li
+                key={i}
+                className="rounded-lg border border-destructive/30 bg-destructive/[0.05] p-4"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[10px] uppercase tracking-[0.22em] text-destructive-foreground">
+                    {l.speaker || "Orador"}
+                  </span>
+                  {l.timestamp ? (
+                    <span className="font-mono text-[10px] text-muted-foreground">
+                      {l.timestamp}
+                    </span>
+                  ) : null}
+                  {typeof l.score === "number" ? (
+                    <span className="rounded border border-destructive/40 bg-destructive/15 px-1.5 py-0.5 text-[10px] uppercase tracking-[0.18em] text-destructive-foreground">
+                      Risco {l.score}/100
+                    </span>
+                  ) : null}
+                </div>
+                <p className="mt-2 text-sm leading-relaxed text-foreground">
+                  &ldquo;{l.excerpt}&rdquo;
+                </p>
+                {l.reason ? (
+                  <p className="mt-2 text-[12px] leading-relaxed text-muted-foreground">
+                    {l.reason}
+                  </p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <EmptyMini text="Sem indícios de mentira detectados." />
+        )}
+      </Section>
+
+      {/* Hesitations */}
+      <Section
+        title="Hesitações & evasivas"
+        accent="neutral"
+        count={report.hesitations?.length ?? 0}
+      >
+        {report.hesitations && report.hesitations.length > 0 ? (
+          <ul className="flex flex-col gap-3">
+            {report.hesitations.map((h, i) => (
+              <li
+                key={i}
+                className="rounded-lg border border-border/60 bg-background/40 p-4"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[10px] uppercase tracking-[0.22em] text-foreground">
+                    {h.speaker || "Orador"}
+                  </span>
+                  {h.timestamp ? (
+                    <span className="font-mono text-[10px] text-muted-foreground">
+                      {h.timestamp}
+                    </span>
+                  ) : null}
+                </div>
+                <p className="mt-2 text-sm leading-relaxed text-foreground">
+                  &ldquo;{h.excerpt}&rdquo;
+                </p>
+                {h.reason ? (
+                  <p className="mt-2 text-[12px] leading-relaxed text-muted-foreground">
+                    {h.reason}
+                  </p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <EmptyMini text="Nenhuma hesitação relevante." />
+        )}
+      </Section>
+
+      {/* Questions */}
+      <Section
+        title="Perguntas de acareação"
+        accent="gold"
+        count={report.questions?.length ?? 0}
+      >
+        {report.questions && report.questions.length > 0 ? (
+          <ol className="flex flex-col gap-3">
+            {report.questions.map((q, i) => (
+              <li
+                key={i}
+                className="rounded-lg border border-border/60 bg-background/40 p-4"
+              >
+                <div className="flex items-start gap-3">
+                  <span className="font-serif text-lg italic text-gold">
+                    {String(i + 1).padStart(2, "0")}
+                  </span>
+                  <div className="flex-1">
+                    {q.target ? (
+                      <span className="text-[10px] uppercase tracking-[0.22em] text-foreground">
+                        Para: {q.target}
+                      </span>
+                    ) : null}
+                    <p className="mt-1 text-sm leading-relaxed text-foreground">
+                      {q.question}
+                    </p>
+                    {q.rationale ? (
+                      <p className="mt-2 text-[12px] leading-relaxed text-muted-foreground">
+                        {q.rationale}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <EmptyMini text="Sem perguntas sugeridas." />
+        )}
+      </Section>
+
+      {/* Heatmap */}
+      <Section
+        title="Mapa de calor"
+        accent="neon"
+        count={report.heatmap?.length ?? 0}
+      >
+        {report.heatmap && report.heatmap.length > 0 ? (
+          <ul className="flex flex-col gap-2">
+            {report.heatmap.map((h, i) => (
+              <li
+                key={i}
+                className={
+                  "flex items-start gap-3 rounded-md border p-3 " +
+                  heatmapClass(h.score)
+                }
+              >
+                <span
+                  aria-hidden
+                  className={
+                    "mt-1 h-2 w-2 shrink-0 rounded-full " + heatmapDot(h.score)
+                  }
+                />
+                <div className="flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[10px] uppercase tracking-[0.22em] text-foreground">
+                      {h.speaker || "Orador"}
+                    </span>
+                    {h.timestamp ? (
+                      <span className="font-mono text-[10px] text-muted-foreground">
+                        {h.timestamp}
+                      </span>
+                    ) : null}
+                    <span className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+                      {heatmapLabel(h.score)}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[13px] leading-relaxed text-foreground">
+                    &ldquo;{h.excerpt}&rdquo;
+                  </p>
+                  {h.reason ? (
+                    <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+                      {h.reason}
+                    </p>
+                  ) : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <EmptyMini text="Mapa de calor vazio." />
+        )}
+      </Section>
+    </div>
+  )
+}
+
+type SectionAccent = "gold" | "neutral" | "destructive" | "neon"
+
+function Section({
+  title,
+  accent,
+  count,
+  children,
+}: {
+  title: string
+  accent: SectionAccent
+  count: number
+  children: React.ReactNode
+}) {
+  const accentClasses: Record<SectionAccent, string> = {
+    gold: "text-gold",
+    neutral: "text-foreground",
+    destructive: "text-destructive-foreground",
+    neon: "text-neon",
+  }
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-baseline justify-between">
+        <h3
+          className={
+            "font-serif text-base tracking-tight " + accentClasses[accent]
+          }
+        >
+          {title}
+        </h3>
+        <span className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+          {count} {count === 1 ? "achado" : "achados"}
+        </span>
+      </div>
+      {children}
+    </div>
+  )
+}
+
+function EmptyMini({ text }: { text: string }) {
+  return (
+    <div className="rounded-md border border-dashed border-border/60 bg-background/30 p-3 text-[12px] text-muted-foreground">
+      {text}
+    </div>
+  )
+}
+
+function SeverityBadge({ level }: { level: "alta" | "media" | "baixa" }) {
+  const cls =
+    level === "alta"
+      ? "border-destructive/40 bg-destructive/15 text-destructive-foreground"
+      : level === "media"
+        ? "border-gold/50 bg-gold/10 text-gold"
+        : "border-border/80 bg-background/40 text-muted-foreground"
+  return (
+    <span
+      className={
+        "rounded border px-1.5 py-0.5 text-[10px] uppercase tracking-[0.18em] " +
+        cls
+      }
+    >
+      Severidade {level}
+    </span>
+  )
+}
+
+function heatmapClass(score?: number) {
+  switch (score) {
+    case 3:
+      return "border-destructive/40 bg-destructive/[0.06]"
+    case 2:
+      return "border-gold/40 bg-gold/[0.05]"
+    case 1:
+      return "border-amber-500/30 bg-amber-500/[0.04]"
+    default:
+      return "border-border/60 bg-background/40"
+  }
+}
+function heatmapDot(score?: number) {
+  switch (score) {
+    case 3:
+      return "bg-destructive shadow-[0_0_6px_oklch(0.55_0.22_27_/_0.7)]"
+    case 2:
+      return "bg-gold shadow-[0_0_6px_oklch(0.78_0.13_85_/_0.7)]"
+    case 1:
+      return "bg-amber-500 shadow-[0_0_6px_oklch(0.75_0.16_75_/_0.6)]"
+    default:
+      return "bg-muted-foreground/50"
+  }
+}
+function heatmapLabel(score?: number) {
+  switch (score) {
+    case 3:
+      return "Contradição direta"
+    case 2:
+      return "Inconsistência interna"
+    case 1:
+      return "Hesitação"
+    default:
+      return "Neutro"
+  }
+}
+
+/* -------------------------------- helpers -------------------------------- */
+
 function formatTime(seconds: number) {
-  const m = Math.floor(seconds / 60)
-    .toString()
-    .padStart(2, "0")
-  const s = (seconds % 60).toString().padStart(2, "0")
-  return `${m}:${s}`
+  const total = Math.max(0, Math.round(seconds))
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = total % 60
+  const pad = (n: number) => n.toString().padStart(2, "0")
+  return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`
+}
+
+function formatHMS(seconds: number) {
+  return formatTime(seconds)
 }

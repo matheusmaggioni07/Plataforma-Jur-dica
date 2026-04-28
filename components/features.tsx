@@ -20,17 +20,31 @@ type Feature = {
 
 const FEATURES: Feature[] = [
   {
-    id: "ross",
-    index: "01",
-    icon: FileSignature,
-    name: "Ross",
-    tagline: "Redator forense expert",
+    id: "louis",
+    index: "III",
+    title: "Louis",
+    tagline: "Perícia contábil multiespecialista",
     description:
-      "Domina o Direito brasileiro inteiro — Constituição, Códigos, leis especiais, súmulas e jurisprudência consolidada de STF, STJ, TST e tribunais. Gera a peça perfeita do tipo escolhido, pronta para protocolo.",
+      "13 módulos especializados de cálculo jurídico — Correção, Trabalhista, FGTS, PASEP, RMC/RCC, Superendividamento, Revisional, Dosimetria, Progressão, Aluguel, Pensão, INSS e Divórcio. Cada cálculo entrega memória analítica com fundamentação legal pronta para protocolar.",
+    icon: <Calculator className="h-5 w-5" aria-hidden />,
     bullets: [
-      "Catálogo de peças com SPEC técnica própria",
-      "Base legal, súmulas e doutrina pertinentes",
-      "Saída pronta para juntada — qualidade de banca top-tier",
+      "13 calculadoras com fundamentação legal embutida",
+      "Memória de cálculo ano a ano, auditável",
+      "Resultados em padrão pericial — resistem a impugnação",
+    ],
+  },
+  {
+    id: "saul",
+    index: "IV",
+    title: "Saul",
+    tagline: "Inteligência sensorial e auditoria de provas",
+    description:
+      "Whisper-large-v3 transcreve áudios e vídeos com precisão milimétrica e timestamps; o Saul identifica oradores, cruza o que foi dito com os documentos do processo e devolve mapa de contradições, hesitações, alertas de risco de mentira e perguntas de acareação prontas para a audiência.",
+    icon: <Scan className="h-5 w-5" aria-hidden />,
+    bullets: [
+      "Transcrição forense Whisper + diarização automática",
+      "Cross-reference áudio × documentos do processo",
+      "Mapa de calor: hesitações, contradições e perguntas de acareação",
     ],
   },
   {
