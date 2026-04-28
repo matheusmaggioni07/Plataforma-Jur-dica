@@ -1,3 +1,4 @@
+import { streamText, type LanguageModel } from "ai"
 import { createOpenRouter } from "@openrouter/ai-sdk-provider"
 
 /**
@@ -5,60 +6,52 @@ import { createOpenRouter } from "@openrouter/ai-sdk-provider"
  *  Better Call AI — Camada de IA gratuita (OpenRouter)
  * ============================================================================
  *
- *  Estratégia blindada para garantir que SEMPRE uma resposta chegue ao usuário
- *  usando exclusivamente modelos `:free` do OpenRouter.
+ *  Estratégia mínima e blindada:
  *
- *  Para as peças (Closer/Julgador/Dossiê/Architect) falamos DIRETO com a API
- *  REST do OpenRouter — sem o `@openrouter/ai-sdk-provider` no caminho —
- *  porque já vimos casos em que o adaptador silenciosamente engole o stream.
+ *    1) `openrouter/free` — meta-router OFICIAL do OpenRouter (lançado em
+ *       fev/2026). Ele já escolhe internamente um dos ~30 modelos `:free`
+ *       disponíveis, considerando saúde do upstream e capacidades exigidas
+ *       pelo prompt (200K de contexto). Esta é a primeira tentativa e
+ *       resolve a maioria dos casos.
+ *    2) `meta-llama/llama-3.3-70b-instruct:free` — fallback robusto e
+ *       universalmente disponível na comunidade OpenRouter.
+ *    3) `google/gemma-3-27b-it:free` — fallback final, leve e estável.
  *
- *  Estratégia em 3 fases (todas usando *só* modelos free):
- *    Fase A · STREAM 1 a 1   → tenta cada modelo da lista WRITER/REASONER em
- *                              série com `stream: true`. O limite do OR é
- *                              `models[3]`; portanto NÃO usamos esse
- *                              parâmetro — vamos com `model: "<slug>"`.
- *    Fase B · NON-STREAM 1 a 1 → mesmos modelos em `stream: false`. Em
- *                                horários de pico do free tier o stream cai
- *                                mas a chamada normal funciona.
- *    Fase C · MICRO-FALLBACK OR → última cartada com `models: [a,b,c]`
- *                                (3 modelos) deixando o OR escolher.
+ *  Cada tentativa tem timeout de 18s para o primeiro byte do stream;
+ *  no pior caso (todas falham), 18s × 3 = 54s — dentro do
+ *  `maxDuration = 60` das rotas Next.js.
  *
- *  Para o `chat` (que usa `useChat` do AI SDK), mantemos `model(slug)`
- *  baseado no `@openrouter/ai-sdk-provider`.
+ *  Toda a infra de SSE parsing, retries e abort fica delegada ao
+ *  `streamText` da AI SDK 6 + `@openrouter/ai-sdk-provider`, que são
+ *  testados em produção, em vez de um parser caseiro.
  * ============================================================================
  */
 
 const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY
-const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
 const HEADERS_EXTRA = {
   "HTTP-Referer": "https://better-call-ai.vercel.app",
   "X-Title": "Better Call AI",
 }
 
-const FIRST_TOKEN_TIMEOUT_MS = 22_000
-const NON_STREAM_TIMEOUT_MS = 90_000
+/** Tempo máximo aguardando o primeiro chunk de cada modelo. */
+const FIRST_CHUNK_TIMEOUT_MS = 18_000
 
-/* ============================ AI SDK (chat) ============================== */
+/* ============================ Provider ================================== */
 
 const provider = createOpenRouter({
   apiKey: OPENROUTER_API_KEY ?? "",
   headers: HEADERS_EXTRA,
 })
 
-/**
- * Helper legacy para o Conselho IA (AI SDK + `useChat`).
- * Não use para gerar peças — use `streamLegalText` que é blindado.
- */
+/** Helper para o Conselho IA (chat com `useChat`). */
 export function model(slug: string) {
   return provider.chat(slug)
 }
 
 /**
- * Catálogo público — informativo, não é o motor real.
- * Usamos `openrouter/free` (meta-router oficial) como modelo principal:
- * o próprio OpenRouter escolhe um dos 30 modelos free disponíveis e
- * automaticamente desvia de modelos sob rate-limit.
+ * Catálogo público — informativo.
+ * Em runtime usamos `openrouter/free` como entrada principal, com fallbacks.
  */
 export const MODELS = {
   WRITER: "openrouter/free",
@@ -66,43 +59,11 @@ export const MODELS = {
   CHAT: "openrouter/free",
 } as const
 
-/* ============================ Lista de modelos =========================== */
-/*  Slugs `:free` REAIS confirmados em abril/2026 via openrouter.ai/models.
- *  Cada entrada é tentada individualmente (sem o array `models`).
- *
- *  PRIMEIRA TENTATIVA: `openrouter/free` — meta-router oficial do OpenRouter
- *  que seleciona automaticamente entre os 30 modelos free disponíveis,
- *  filtrando pelos que estão saudáveis no momento. É o caminho mais
- *  confiável (rate-limits, indisponibilidades e troca de slugs ficam
- *  invisíveis para o cliente).
- *
- *  Os demais entram como redundância caso o meta-router esteja saturado.
- *  Lista ordenada por capacidade × estabilidade observada nos free tier.   */
-
-const WRITER_CHAIN: string[] = [
-  // Meta-router oficial do OpenRouter (escolhe um dos ~30 free disponíveis,
-  // já considerando saúde do upstream). Sempre PRIMEIRA tentativa.
+/** Cadeia mínima e enxuta — máximo 3 tentativas. */
+const FALLBACK_CHAIN: string[] = [
   "openrouter/free",
-  // Tier 1 — verificados ativos no OpenRouter (abril/2026):
-  "nvidia/nemotron-3-super-120b-a12b:free", // MoE 120B/12B, 262K context
-  "tencent/hy3-preview:free", // MoE, 262K context, agentic
-  "google/gemma-4-26b-a4b-it:free", // MoE Gemma 4
-  "google/gemma-3n-e4b-it:free", // estável, multimodal
-  "google/gemma-3-27b-it:free", // baseline robusto
-  "google/gemma-3n-e2b-it:free", // leve, ultra estável
   "meta-llama/llama-3.3-70b-instruct:free",
-  "qwen/qwen3-coder:free",
-]
-
-const REASONER_CHAIN: string[] = [
-  "openrouter/free",
-  "nvidia/nemotron-3-super-120b-a12b:free", // 1M context, reasoning forte
-  "tencent/hy3-preview:free", // reasoning configurável
-  "google/gemma-4-26b-a4b-it:free",
-  "google/gemma-3n-e4b-it:free",
   "google/gemma-3-27b-it:free",
-  "meta-llama/llama-3.3-70b-instruct:free",
-  "qwen/qwen3-coder:free",
 ]
 
 /* ============================== API pública ============================== */
@@ -122,6 +83,11 @@ export interface StreamLegalResult {
   usedModel: string
 }
 
+/**
+ * Tenta gerar texto em streaming usando `openrouter/free` e, em fallback,
+ * dois modelos `:free` confiáveis. Retorna o primeiro stream que comece
+ * a emitir tokens dentro de FIRST_CHUNK_TIMEOUT_MS.
+ */
 export async function streamLegalText(
   opts: StreamLegalArgs,
 ): Promise<StreamLegalResult> {
@@ -131,77 +97,34 @@ export async function streamLegalText(
     )
   }
 
-  const chain =
-    opts.mode === "reasoner" ? REASONER_CHAIN : WRITER_CHAIN
-  const failures: string[] = []
   const temperature = opts.temperature ?? 0.55
   const maxTokens = opts.maxOutputTokens ?? 4000
-  const dedupChain = Array.from(new Set(chain))
+  const failures: string[] = []
 
-  // ─────────── Fase A · STREAM 1 a 1 ───────────
-  for (const modelId of dedupChain) {
-    const result = await tryStreamModel({
-      modelId,
+  for (const slug of FALLBACK_CHAIN) {
+    const attempt = await tryModel({
+      slug,
       system: opts.system,
       prompt: opts.prompt,
       temperature,
-      maxTokens,
+      maxOutputTokens: maxTokens,
     })
-    if (result.kind === "ok") {
-      console.log(`[v0] openrouter STREAM ok — ${modelId}`)
-      return { stream: result.stream, usedModel: modelId }
-    }
-    if (isFatal(result.reason)) {
-      throw new Error(result.reason)
-    }
-    console.log(`[v0] openrouter STREAM fail [${modelId}] — ${result.reason}`)
-    failures.push(`stream[${shortId(modelId)}]: ${result.reason}`)
-  }
 
-  // ─────────── Fase B · NON-STREAM 1 a 1 ───────────
-  for (const modelId of dedupChain) {
-    const result = await tryNonStream({
-      modelId,
-      system: opts.system,
-      prompt: opts.prompt,
-      temperature,
-      maxTokens,
-    })
-    if (result.kind === "ok") {
-      console.log(`[v0] openrouter NON-STREAM ok — ${modelId}`)
-      return { stream: textToStream(result.text), usedModel: modelId }
+    if (attempt.ok) {
+      console.log(`[v0] openrouter ok — ${slug}`)
+      return { stream: attempt.stream, usedModel: slug }
     }
-    if (isFatal(result.reason)) {
-      throw new Error(result.reason)
-    }
-    console.log(
-      `[v0] openrouter NON-STREAM fail [${modelId}] — ${result.reason}`,
-    )
-    failures.push(`oneshot[${shortId(modelId)}]: ${result.reason}`)
-  }
 
-  // ─────────── Fase C · Micro-fallback do OR (3 por vez) ───────────
-  for (let i = 0; i < dedupChain.length; i += 3) {
-    const trio = dedupChain.slice(i, i + 3)
-    const result = await tryNonStreamGroup({
-      models: trio,
-      system: opts.system,
-      prompt: opts.prompt,
-      temperature,
-      maxTokens,
-    })
-    if (result.kind === "ok") {
-      console.log(`[v0] openrouter GROUP ok — used=${result.usedModel}`)
-      return {
-        stream: textToStream(result.text),
-        usedModel: result.usedModel,
-      }
+    console.log(`[v0] openrouter fail [${slug}] — ${attempt.reason}`)
+    failures.push(`${shortId(slug)}: ${attempt.reason}`)
+
+    if (isFatal(attempt.reason)) {
+      throw new Error(attempt.reason)
     }
-    failures.push(`group[${shortId(trio[0])}+]: ${result.reason}`)
   }
 
   throw new Error(
-    `Todos os modelos gratuitos do OpenRouter estão indisponíveis no momento. Aguarde alguns segundos e tente novamente. Detalhes: ${failures.slice(-6).join(" | ")}`,
+    `Os modelos gratuitos do OpenRouter estão indisponíveis no momento. Aguarde alguns segundos e tente novamente. Detalhes: ${failures.join(" | ")}`,
   )
 }
 
@@ -219,17 +142,10 @@ export function legalTextResponse(
   })
 }
 
-/* ============================ Heurísticas ============================== */
+/* ========================== Heurísticas ================================= */
 
-/**
- * Erros fatais (configuração, autenticação, créditos) devem abortar antes
- * de tentar modelos seguintes — não adianta varrer 14 modelos se a chave
- * é inválida.
- */
 function isFatal(reason: string): boolean {
-  return /\b(401|403|insufficient_quota|invalid_api_key|no auth)\b/i.test(
-    reason,
-  )
+  return /\b(401|403|invalid_api_key|insufficient_quota|no auth)\b/i.test(reason)
 }
 
 function shortId(id: string): string {
@@ -237,348 +153,106 @@ function shortId(id: string): string {
   return slash > -1 ? id.slice(slash + 1) : id
 }
 
-/* ========================= Fase A · STREAM ============================= */
+/* ====================== Tentativa única por modelo ====================== */
 
-type TryOk = {
-  kind: "ok"
-  stream: ReadableStream<Uint8Array>
-}
-type TryFail = { kind: "fail"; reason: string }
-type TryResult = TryOk | TryFail
+type TryOk = { ok: true; stream: ReadableStream<Uint8Array> }
+type TryFail = { ok: false; reason: string }
+type TryRes = TryOk | TryFail
 
-async function tryStreamModel(args: {
-  modelId: string
+async function tryModel(args: {
+  slug: string
   system: string
   prompt: string
   temperature: number
-  maxTokens: number
-}): Promise<TryResult> {
-  let upstream: Response
+  maxOutputTokens: number
+}): Promise<TryRes> {
+  const abort = new AbortController()
+  const timer = setTimeout(() => abort.abort(), FIRST_CHUNK_TIMEOUT_MS + 4_000)
+
   try {
-    upstream = await fetch(OPENROUTER_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${OPENROUTER_API_KEY}`,
-        "Content-Type": "application/json",
-        ...HEADERS_EXTRA,
-      },
-      body: JSON.stringify({
-        model: args.modelId,
-        messages: [
-          { role: "system", content: args.system },
-          { role: "user", content: args.prompt },
-        ],
-        stream: true,
-        temperature: args.temperature,
-        max_tokens: args.maxTokens,
-        reasoning: { exclude: true },
-      }),
+    const result = streamText({
+      model: provider.chat(args.slug) as unknown as LanguageModel,
+      system: args.system,
+      prompt: args.prompt,
+      temperature: args.temperature,
+      maxOutputTokens: args.maxOutputTokens,
+      abortSignal: abort.signal,
     })
-  } catch (err) {
-    return {
-      kind: "fail",
-      reason: `network ${err instanceof Error ? err.message : String(err)}`,
-    }
-  }
 
-  if (!upstream.ok || !upstream.body) {
-    const text = await upstream.text().catch(() => "")
-    return {
-      kind: "fail",
-      reason: `HTTP ${upstream.status}: ${text.slice(0, 180)}`,
-    }
-  }
+    // Espera até o primeiro chunk REAL (com texto) chegar dentro do timeout.
+    const iterator = result.textStream[Symbol.asyncIterator]()
 
-  return await openSseTextStream(upstream.body)
-}
-
-async function openSseTextStream(
-  body: ReadableStream<Uint8Array>,
-): Promise<TryResult> {
-  const events = sseEvents(body)
-  let firstDelta = ""
-  const start = Date.now()
-
-  while (true) {
-    const elapsed = Date.now() - start
-    if (elapsed >= FIRST_TOKEN_TIMEOUT_MS) {
-      try {
-        await events.return?.(undefined as never)
-      } catch {}
-      return { kind: "fail", reason: "timeout 22s sem token" }
-    }
-    const remaining = FIRST_TOKEN_TIMEOUT_MS - elapsed
-
-    type RaceResult =
-      | { kind: "iter"; result: IteratorResult<SseChunk> }
+    const firstChunk = await Promise.race<
+      | { kind: "chunk"; value: IteratorResult<string> }
       | { kind: "timeout" }
-
-    const result = await Promise.race<RaceResult>([
-      events.next().then((r) => ({ kind: "iter", result: r }) as const),
-      new Promise<RaceResult>((resolve) =>
-        setTimeout(() => resolve({ kind: "timeout" }), remaining),
+      | { kind: "error"; err: unknown }
+    >([
+      iterator
+        .next()
+        .then(
+          (value) =>
+            ({ kind: "chunk", value }) as {
+              kind: "chunk"
+              value: IteratorResult<string>
+            },
+        )
+        .catch((err) => ({ kind: "error", err }) as const),
+      new Promise<{ kind: "timeout" }>((resolve) =>
+        setTimeout(
+          () => resolve({ kind: "timeout" as const }),
+          FIRST_CHUNK_TIMEOUT_MS,
+        ),
       ),
     ])
 
-    if (result.kind === "timeout") {
-      try {
-        await events.return?.(undefined as never)
-      } catch {}
-      return { kind: "fail", reason: "timeout 22s sem token" }
+    if (firstChunk.kind === "timeout") {
+      abort.abort()
+      return { ok: false, reason: "timeout 18s sem primeiro token" }
     }
-    if (result.result.done) {
-      try {
-        await events.return?.(undefined as never)
-      } catch {}
-      return { kind: "fail", reason: "stream encerrado vazio" }
-    }
-    const chunk = result.result.value
-    if (chunk.type === "error") {
-      try {
-        await events.return?.(undefined as never)
-      } catch {}
-      return { kind: "fail", reason: `provider ${chunk.message}` }
-    }
-    if (chunk.type === "done") {
-      try {
-        await events.return?.(undefined as never)
-      } catch {}
-      return { kind: "fail", reason: "done sem texto" }
-    }
-    if (chunk.type === "delta") {
-      firstDelta = chunk.text
-      break
-    }
-  }
 
-  const encoder = new TextEncoder()
-  const stream = new ReadableStream<Uint8Array>({
-    async start(controller) {
-      controller.enqueue(encoder.encode(firstDelta))
-      try {
-        for await (const chunk of events) {
-          if (chunk.type === "done") break
-          if (chunk.type === "error") {
-            controller.error(new Error(chunk.message))
-            return
+    if (firstChunk.kind === "error") {
+      abort.abort()
+      const msg =
+        firstChunk.err instanceof Error
+          ? firstChunk.err.message
+          : String(firstChunk.err)
+      return { ok: false, reason: msg.slice(0, 220) }
+    }
+
+    if (firstChunk.value.done) {
+      return { ok: false, reason: "stream encerrado vazio" }
+    }
+
+    const firstText = firstChunk.value.value
+
+    // Constrói um stream que emite o primeiro chunk + restante.
+    const encoder = new TextEncoder()
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        try {
+          if (firstText) controller.enqueue(encoder.encode(firstText))
+          while (true) {
+            const next = await iterator.next()
+            if (next.done) break
+            if (next.value) controller.enqueue(encoder.encode(next.value))
           }
-          if (chunk.type === "delta") {
-            controller.enqueue(encoder.encode(chunk.text))
-          }
+          controller.close()
+        } catch (err) {
+          controller.error(err)
+        } finally {
+          clearTimeout(timer)
         }
-        controller.close()
-      } catch (err) {
-        controller.error(err)
-      }
-    },
-  })
-
-  return { kind: "ok", stream }
-}
-
-/* =========================== Parser SSE puro =========================== */
-
-type SseChunk =
-  | { type: "delta"; text: string }
-  | { type: "done" }
-  | { type: "error"; message: string }
-
-async function* sseEvents(
-  body: ReadableStream<Uint8Array>,
-): AsyncGenerator<SseChunk> {
-  const reader = body.getReader()
-  const decoder = new TextDecoder()
-  let buf = ""
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) {
-        if (buf.trim()) {
-          const events = parseEvent(buf)
-          if (events) for (const e of events) yield e
-        }
-        return
-      }
-      buf += decoder.decode(value, { stream: true })
-      let idx = buf.indexOf("\n\n")
-      while (idx >= 0) {
-        const ev = buf.slice(0, idx)
-        buf = buf.slice(idx + 2)
-        const parsed = parseEvent(ev)
-        if (parsed) for (const e of parsed) yield e
-        idx = buf.indexOf("\n\n")
-      }
-    }
-  } finally {
-    try {
-      reader.releaseLock()
-    } catch {}
-  }
-}
-
-function parseEvent(event: string): SseChunk[] | null {
-  const dataLines = event
-    .split(/\r?\n/)
-    .filter((l) => l.startsWith("data:"))
-    .map((l) => l.slice(5).trimStart())
-  if (!dataLines.length) return null
-  const data = dataLines.join("")
-  if (!data) return null
-  if (data === "[DONE]") return [{ type: "done" }]
-
-  let json: Record<string, unknown>
-  try {
-    json = JSON.parse(data) as Record<string, unknown>
-  } catch {
-    return null
-  }
-
-  const out: SseChunk[] = []
-  const error = (json as { error?: { message?: unknown } }).error
-  if (error?.message) {
-    out.push({ type: "error", message: String(error.message) })
-    return out
-  }
-  const choices = (
-    json as { choices?: Array<{ delta?: { content?: unknown } }> }
-  ).choices
-  const delta = choices?.[0]?.delta?.content
-  if (typeof delta === "string" && delta.length > 0) {
-    out.push({ type: "delta", text: delta })
-  }
-  return out.length ? out : null
-}
-
-/* ========================== Fase B · NON-STREAM ========================== */
-
-async function tryNonStream(args: {
-  modelId: string
-  system: string
-  prompt: string
-  temperature: number
-  maxTokens: number
-}): Promise<
-  { kind: "ok"; text: string } | { kind: "fail"; reason: string }
-> {
-  return await fetchNonStream({
-    body: {
-      model: args.modelId,
-      messages: [
-        { role: "system", content: args.system },
-        { role: "user", content: args.prompt },
-      ],
-      stream: false,
-      temperature: args.temperature,
-      max_tokens: args.maxTokens,
-      reasoning: { exclude: true },
-    },
-  }).then((r) => {
-    if (r.kind === "ok") return { kind: "ok", text: r.text }
-    return r
-  })
-}
-
-/* ====================== Fase C · grupo de até 3 ======================== */
-
-async function tryNonStreamGroup(args: {
-  models: string[]
-  system: string
-  prompt: string
-  temperature: number
-  maxTokens: number
-}): Promise<
-  | { kind: "ok"; text: string; usedModel: string }
-  | { kind: "fail"; reason: string }
-> {
-  return await fetchNonStream({
-    body: {
-      models: args.models.slice(0, 3),
-      messages: [
-        { role: "system", content: args.system },
-        { role: "user", content: args.prompt },
-      ],
-      stream: false,
-      temperature: args.temperature,
-      max_tokens: args.maxTokens,
-      reasoning: { exclude: true },
-    },
-  })
-}
-
-async function fetchNonStream(args: {
-  body: Record<string, unknown>
-}): Promise<
-  | { kind: "ok"; text: string; usedModel: string }
-  | { kind: "fail"; reason: string }
-> {
-  const ctrl = new AbortController()
-  const timer = setTimeout(() => ctrl.abort(), NON_STREAM_TIMEOUT_MS)
-  try {
-    const upstream = await fetch(OPENROUTER_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${OPENROUTER_API_KEY}`,
-        "Content-Type": "application/json",
-        ...HEADERS_EXTRA,
       },
-      body: JSON.stringify(args.body),
-      signal: ctrl.signal,
+      cancel() {
+        abort.abort()
+        clearTimeout(timer)
+      },
     })
 
-    if (!upstream.ok) {
-      const text = await upstream.text().catch(() => "")
-      return {
-        kind: "fail",
-        reason: `HTTP ${upstream.status}: ${text.slice(0, 180)}`,
-      }
-    }
-
-    const json = (await upstream.json()) as Record<string, unknown>
-    const error = (json as { error?: { message?: unknown } }).error
-    if (error?.message) {
-      return { kind: "fail", reason: `provider ${String(error.message)}` }
-    }
-
-    const choices = (
-      json as { choices?: Array<{ message?: { content?: unknown } }> }
-    ).choices
-    const text = choices?.[0]?.message?.content
-    if (typeof text !== "string" || !text.trim()) {
-      return { kind: "fail", reason: "resposta sem texto" }
-    }
-    const usedModel = (json as { model?: unknown }).model
-    return {
-      kind: "ok",
-      text,
-      usedModel: typeof usedModel === "string" ? usedModel : "(unknown)",
-    }
+    return { ok: true, stream }
   } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") {
-      return { kind: "fail", reason: "timeout 90s" }
-    }
-    return {
-      kind: "fail",
-      reason: `network ${err instanceof Error ? err.message : String(err)}`,
-    }
-  } finally {
     clearTimeout(timer)
+    const msg = err instanceof Error ? err.message : String(err)
+    return { ok: false, reason: msg.slice(0, 220) }
   }
-}
-
-/**
- * Emite o texto em chunks pequenos para a UI sentir streaming mesmo na
- * fallback non-stream.
- */
-function textToStream(text: string): ReadableStream<Uint8Array> {
-  const encoder = new TextEncoder()
-  const CHUNK = 80
-  return new ReadableStream<Uint8Array>({
-    async start(controller) {
-      for (let i = 0; i < text.length; i += CHUNK) {
-        controller.enqueue(encoder.encode(text.slice(i, i + CHUNK)))
-        await new Promise((r) => setTimeout(r, 12))
-      }
-      controller.close()
-    },
-  })
 }

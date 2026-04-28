@@ -1,6 +1,6 @@
 import { streamLegalText, legalTextResponse } from "@/lib/ai/openrouter"
 
-export const maxDuration = 60
+export const maxDuration = 90
 
 /**
  * Harvey — Calibrador jurimétrico.

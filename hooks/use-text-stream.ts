@@ -42,8 +42,29 @@ export function useTextStream() {
       })
 
       if (!res.ok || !res.body) {
-        const data = await res.json().catch(() => ({}))
-        throw new Error(data?.error || "Falha ao processar requisição.")
+        // Tenta extrair erro: primeiro como JSON, depois como texto bruto.
+        let detail = ""
+        try {
+          const cloned = res.clone()
+          const data = await cloned.json()
+          if (data && typeof data === "object" && "error" in data) {
+            detail = String((data as { error?: unknown }).error ?? "")
+          }
+        } catch {
+          try {
+            const txt = await res.text()
+            detail = txt.slice(0, 240)
+          } catch {
+            /* ignore */
+          }
+        }
+        const httpInfo = `HTTP ${res.status}`
+        const message = detail
+          ? detail
+          : res.status >= 500
+            ? `Servidor sobrecarregado (${httpInfo}). Aguarde alguns segundos e tente novamente.`
+            : `Falha ao processar requisição (${httpInfo}).`
+        throw new Error(message)
       }
 
       const reader = res.body.getReader()

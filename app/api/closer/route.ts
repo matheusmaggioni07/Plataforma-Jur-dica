@@ -5,7 +5,7 @@ import {
   getPecaById,
 } from "@/lib/ai/peca-catalog"
 
-export const maxDuration = 60
+export const maxDuration = 90
 
 export async function POST(req: Request) {
   try {
