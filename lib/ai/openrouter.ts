@@ -113,6 +113,35 @@ const FALLBACK_CHAIN: Candidate[] = [
   { provider: "openrouter", slug: "google/gemma-3-27b-it:free" },
 ]
 
+/**
+ * Cadeia especializada em geração de código/HTML longo.
+ *
+ *  Para o Architect (geração de sites HTML completos com 800-1500 linhas)
+ *  precisamos de modelos com janela de contexto de saída GRANDE e qualidade
+ *  alta em código. Nemotron e DeepSeek são de longe os mais capazes do tier
+ *  free do OpenRouter para essa tarefa. Groq fica como último recurso porque
+ *  o limite de output do free tier dele costuma cortar HTMLs longos.
+ */
+const HTML_CHAIN: Candidate[] = [
+  { provider: "openrouter", slug: "nvidia/llama-3.1-nemotron-70b-instruct:free" },
+  { provider: "openrouter", slug: "deepseek/deepseek-chat-v3-0324:free" },
+  { provider: "openrouter", slug: "deepseek/deepseek-r1-0528:free" },
+  { provider: "openrouter", slug: "meta-llama/llama-3.3-70b-instruct:free" },
+  { provider: "openrouter", slug: "qwen/qwen-2.5-coder-32b-instruct:free" },
+  { provider: "openrouter", slug: "google/gemma-3-27b-it:free" },
+  { provider: "openrouter", slug: "openrouter/free" },
+  // Groq como último fallback — limite de output menor, mas se OpenRouter
+  // estiver totalmente fora ainda entrega algo.
+  { provider: "groq", slug: "llama-3.3-70b-versatile" },
+]
+
+export const STREAM_CHAINS = {
+  default: FALLBACK_CHAIN,
+  html: HTML_CHAIN,
+} as const
+
+export type StreamChainId = keyof typeof STREAM_CHAINS
+
 /* ============================== API pública ============================== */
 
 export type StreamMode = "writer" | "reasoner" | "chat"
@@ -123,6 +152,8 @@ export interface StreamLegalArgs {
   mode?: StreamMode
   temperature?: number
   maxOutputTokens?: number
+  /** Seleciona uma cadeia especializada — padrão "default". Use "html" para Architect. */
+  chain?: StreamChainId
 }
 
 export interface StreamLegalResult {
@@ -145,8 +176,9 @@ export async function streamLegalText(
 
   const temperature = opts.temperature ?? 0.55
   const maxTokens = opts.maxOutputTokens ?? 4000
+  const chain = STREAM_CHAINS[opts.chain ?? "default"]
 
-  for (const candidate of FALLBACK_CHAIN) {
+  for (const candidate of chain) {
     const lm = resolveModel(candidate)
     if (!lm) continue // sem chave → pula silenciosamente
 
