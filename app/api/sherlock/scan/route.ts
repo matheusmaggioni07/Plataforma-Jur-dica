@@ -3,25 +3,12 @@ import {
   isCnpj,
   isCpf,
   lookupCnpj,
-  type QsaInsight,
   type SherlockCnpjData,
 } from "@/lib/sherlock/brasilapi"
-import { mineOsintForTarget, type OsintHit } from "@/lib/sherlock/osint"
+import { mineOsintForTarget } from "@/lib/sherlock/osint"
+import type { SherlockScanResult } from "@/lib/sherlock/types"
 
 export const maxDuration = 60
-
-export interface SherlockScanResult {
-  target: string
-  kind: "cnpj" | "cpf" | "nome"
-  cnpj_data: SherlockCnpjData | null
-  qsa_insight: QsaInsight | null
-  osint: {
-    hits: OsintHit[]
-    queries: string[]
-    available: boolean
-  }
-  warnings: string[]
-}
 
 export async function POST(req: Request) {
   try {

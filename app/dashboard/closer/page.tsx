@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import {
   Loader2,
@@ -10,6 +10,7 @@ import {
   ChevronDown,
   BookMarked,
   ArrowRight,
+  Search,
 } from "lucide-react"
 import { DashboardTopbar } from "@/components/dashboard/topbar"
 import { PageHeader } from "@/components/dashboard/page-header"
@@ -27,11 +28,57 @@ export default function CloserPage() {
   const [pecaId, setPecaId] = useState<string>(PECA_CATALOG[0].id)
   const [values, setValues] = useState<Record<string, string>>({})
   const [showCatalog, setShowCatalog] = useState(false)
+  const [sherlockHandoff, setSherlockHandoff] = useState<{
+    target: string
+    consumed: boolean
+  } | null>(null)
+  const handoffRef = useRef<string | null>(null)
 
   const peca = useMemo(() => getPecaById(pecaId)!, [pecaId])
   const groups = useMemo(() => groupedCatalog(), [])
 
   const { output, isStreaming, error, run, stop, reset } = useTextStream()
+
+  /**
+   * Handoff Sherlock → Ross: ao montar, lê sessionStorage e mantém o
+   * briefing pronto pra ser injetado no primeiro campo textarea da peça
+   * selecionada. Usamos ref pra preservar o briefing através de trocas
+   * de peça sem reler o storage.
+   */
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    try {
+      const raw = sessionStorage.getItem("bca:ross:handoff")
+      if (!raw) return
+      const parsed = JSON.parse(raw) as {
+        source?: string
+        target?: string
+        context?: string
+      }
+      if (parsed.source === "sherlock" && parsed.context && parsed.target) {
+        handoffRef.current = parsed.context
+        setSherlockHandoff({ target: parsed.target, consumed: false })
+        sessionStorage.removeItem("bca:ross:handoff")
+      }
+    } catch {
+      /* ignore */
+    }
+  }, [])
+
+  /**
+   * Sempre que a peça selecionada mudar e ainda houver briefing pendente,
+   * tenta encaixá-lo no primeiro field textarea (tipicamente "fatos").
+   */
+  useEffect(() => {
+    if (!handoffRef.current || !sherlockHandoff || sherlockHandoff.consumed) return
+    const targetField = peca.fields.find((f) => f.type === "textarea")
+    if (!targetField) return
+    setValues((prev) => {
+      if (prev[targetField.id]?.includes("Inteligência Sherlock")) return prev
+      return { ...prev, [targetField.id]: handoffRef.current as string }
+    })
+    setSherlockHandoff((h) => (h ? { ...h, consumed: true } : h))
+  }, [peca, sherlockHandoff])
 
   /** Handoff Ross → Harvey: salva a peça gerada e navega para o refinador. */
   function sendToHarvey() {
@@ -96,7 +143,28 @@ export default function CloserPage() {
         description="Ross é o redator forense de elite. Você escolhe o tipo exato de peça e ele aplica todo o conhecimento técnico do Direito brasileiro — estrutura, base legal, súmulas, jurisprudência e linguagem própria daquela peça — entregando o documento pronto para protocolar. Depois, refine com o Harvey para calibrar ao juiz do caso."
       />
 
-      <div className="grid gap-5 px-6 py-8 lg:grid-cols-5 lg:px-8">
+      <div className="px-6 py-8 lg:px-8">
+        {sherlockHandoff ? (
+          <div className="glass-card mb-5 flex items-start gap-3 rounded-2xl border border-asset-green/40 bg-asset-green/[0.04] p-4 sm:items-center">
+            <span
+              aria-hidden
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-asset-green/40 bg-asset-green/10 text-asset-green"
+            >
+              <Search className="h-4 w-4" strokeWidth={1.6} />
+            </span>
+            <div className="flex flex-col gap-0.5">
+              <p className="text-[10px] uppercase tracking-[0.22em] text-asset-green">
+                Briefing recebido do Sherlock
+              </p>
+              <p className="text-sm text-foreground">
+                Inteligência sobre{" "}
+                <span className="font-mono">{sherlockHandoff.target}</span>{" "}
+                injetada no campo de fatos. Ajuste a peça e gere a redação.
+              </p>
+            </div>
+          </div>
+        ) : null}
+      <div className="grid gap-5 lg:grid-cols-5">
         {/* Form */}
         <form
           onSubmit={handleSubmit}
@@ -263,6 +331,7 @@ export default function CloserPage() {
             </div>
           ) : null}
         </div>
+      </div>
       </div>
     </>
   )
