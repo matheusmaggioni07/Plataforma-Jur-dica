@@ -1,33 +1,35 @@
 import { streamText, type LanguageModel } from "ai"
 import { createOpenRouter } from "@openrouter/ai-sdk-provider"
+import { createGroq } from "@ai-sdk/groq"
 
 /**
  * ============================================================================
- *  Better Call AI — Camada de IA gratuita (OpenRouter)
+ *  Better Call AI — Camada de IA com cadeia híbrida Groq + OpenRouter
  * ============================================================================
  *
- *  Estratégia mínima e blindada:
+ *  Estratégia de resiliência (abril/2026):
  *
- *    1) `openrouter/free` — meta-router OFICIAL do OpenRouter (lançado em
- *       fev/2026). Ele já escolhe internamente um dos ~30 modelos `:free`
- *       disponíveis, considerando saúde do upstream e capacidades exigidas
- *       pelo prompt (200K de contexto). Esta é a primeira tentativa e
- *       resolve a maioria dos casos.
- *    2) `meta-llama/llama-3.3-70b-instruct:free` — fallback robusto e
- *       universalmente disponível na comunidade OpenRouter.
- *    3) `google/gemma-3-27b-it:free` — fallback final, leve e estável.
+ *    PRIMÁRIA — Groq (free tier, latência <500ms TTFT):
+ *      1) llama-3.3-70b-versatile  — qualidade alta, 70B, 128K contexto
+ *      2) openai/gpt-oss-20b       — alternativa estável e rápida
+ *      3) llama-3.1-8b-instant     — fallback ultra-rápido, 8B
+ *      4) gemma2-9b-it             — fallback final do free tier Groq
  *
- *  Cada tentativa tem timeout de 18s para o primeiro byte do stream;
- *  no pior caso (todas falham), 18s × 3 = 54s — dentro do
- *  `maxDuration = 60` das rotas Next.js.
+ *    SECUNDÁRIA — OpenRouter `:free` (rede de segurança quando Groq estiver
+ *    com rate limit ou indisponível). 3 modelos enxutos.
  *
- *  Toda a infra de SSE parsing, retries e abort fica delegada ao
- *  `streamText` da AI SDK 6 + `@openrouter/ai-sdk-provider`, que são
- *  testados em produção, em vez de um parser caseiro.
+ *  Cada tentativa tem timeout de 18s para o primeiro byte. Como Groq normalmente
+ *  responde em <1s, no caminho feliz a UX é instantânea. A mensagem genérica
+ *  "modelos gratuitos indisponíveis" só aparece se TODOS os 7 modelos falharem
+ *  em sequência — situação extremamente improvável.
+ *
+ *  Mantemos o nome do arquivo (`openrouter.ts`) para preservar todos os
+ *  imports `@/lib/ai/openrouter` espalhados pelo app.
  * ============================================================================
  */
 
 const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY
+const GROQ_API_KEY = process.env.GROQ_API_KEY
 
 const HEADERS_EXTRA = {
   "HTTP-Referer": "https://better-call-ai.vercel.app",
@@ -37,34 +39,108 @@ const HEADERS_EXTRA = {
 /** Tempo máximo aguardando o primeiro chunk de cada modelo. */
 const FIRST_CHUNK_TIMEOUT_MS = 18_000
 
-/* ============================ Provider ================================== */
+/* ============================ Providers ================================== */
 
-const provider = createOpenRouter({
+const openrouter = createOpenRouter({
   apiKey: OPENROUTER_API_KEY ?? "",
   headers: HEADERS_EXTRA,
 })
 
-/** Helper para o Conselho IA (chat com `useChat`). */
-export function model(slug: string) {
-  return provider.chat(slug)
+const groq = GROQ_API_KEY
+  ? createGroq({ apiKey: GROQ_API_KEY })
+  : null
+
+/**
+ * Mapa explícito provider → slug. Usamos um prefixo `groq:` para diferenciar
+ * sem ambiguidade dos slugs do OpenRouter (que sempre contêm `/` e/ou `:free`).
+ */
+type ProviderId = "groq" | "openrouter"
+
+interface Candidate {
+  provider: ProviderId
+  slug: string
+}
+
+/** Resolve um candidate para um LanguageModel da AI SDK. */
+function resolveModel(c: Candidate): LanguageModel | null {
+  if (c.provider === "groq") {
+    return groq ? (groq(c.slug) as unknown as LanguageModel) : null
+  }
+  return OPENROUTER_API_KEY
+    ? (openrouter.chat(c.slug) as unknown as LanguageModel)
+    : null
+}
+
+/**
+ * Helper público para uso direto (Conselho IA via `useChat`).
+ *
+ *  - `model("openrouter/free")`  → roteia para OpenRouter
+ *  - `model("groq:llama-3.3-70b-versatile")` → roteia para Groq
+ *  - Sem prefixo, com `/` ou `:` → OpenRouter (compatibilidade retroativa)
+ */
+export function model(slug: string): LanguageModel {
+  if (slug.startsWith("groq:")) {
+    if (!groq) {
+      throw new Error("GROQ_API_KEY não configurada.")
+    }
+    return groq(slug.slice(5)) as unknown as LanguageModel
+  }
+  if (!OPENROUTER_API_KEY) {
+    throw new Error("OPENROUTER_API_KEY não configurada.")
+  }
+  return openrouter.chat(slug) as unknown as LanguageModel
 }
 
 /**
  * Catálogo público — informativo.
- * Em runtime usamos `openrouter/free` como entrada principal, com fallbacks.
  */
 export const MODELS = {
-  WRITER: "openrouter/free",
-  REASONER: "openrouter/free",
-  CHAT: "openrouter/free",
+  WRITER: "groq:llama-3.3-70b-versatile",
+  REASONER: "groq:llama-3.3-70b-versatile",
+  CHAT: "groq:llama-3.3-70b-versatile",
 } as const
 
-/** Cadeia mínima e enxuta — máximo 3 tentativas. */
-const FALLBACK_CHAIN: string[] = [
-  "openrouter/free",
-  "meta-llama/llama-3.3-70b-instruct:free",
-  "google/gemma-3-27b-it:free",
+/** Cadeia híbrida — 7 tentativas, Groq primeiro. */
+const FALLBACK_CHAIN: Candidate[] = [
+  // Cadeia primária — Groq (rápida e estável)
+  { provider: "groq", slug: "llama-3.3-70b-versatile" },
+  { provider: "groq", slug: "openai/gpt-oss-20b" },
+  { provider: "groq", slug: "llama-3.1-8b-instant" },
+  { provider: "groq", slug: "gemma2-9b-it" },
+  // Cadeia secundária — OpenRouter free (rede de segurança)
+  { provider: "openrouter", slug: "openrouter/free" },
+  { provider: "openrouter", slug: "meta-llama/llama-3.3-70b-instruct:free" },
+  { provider: "openrouter", slug: "google/gemma-3-27b-it:free" },
 ]
+
+/**
+ * Cadeia especializada em geração de código/HTML longo.
+ *
+ *  Para o Architect (geração de sites HTML completos com 800-1500 linhas)
+ *  precisamos de modelos com janela de contexto de saída GRANDE e qualidade
+ *  alta em código. Nemotron e DeepSeek são de longe os mais capazes do tier
+ *  free do OpenRouter para essa tarefa. Groq fica como último recurso porque
+ *  o limite de output do free tier dele costuma cortar HTMLs longos.
+ */
+const HTML_CHAIN: Candidate[] = [
+  { provider: "openrouter", slug: "nvidia/llama-3.1-nemotron-70b-instruct:free" },
+  { provider: "openrouter", slug: "deepseek/deepseek-chat-v3-0324:free" },
+  { provider: "openrouter", slug: "deepseek/deepseek-r1-0528:free" },
+  { provider: "openrouter", slug: "meta-llama/llama-3.3-70b-instruct:free" },
+  { provider: "openrouter", slug: "qwen/qwen-2.5-coder-32b-instruct:free" },
+  { provider: "openrouter", slug: "google/gemma-3-27b-it:free" },
+  { provider: "openrouter", slug: "openrouter/free" },
+  // Groq como último fallback — limite de output menor, mas se OpenRouter
+  // estiver totalmente fora ainda entrega algo.
+  { provider: "groq", slug: "llama-3.3-70b-versatile" },
+]
+
+export const STREAM_CHAINS = {
+  default: FALLBACK_CHAIN,
+  html: HTML_CHAIN,
+} as const
+
+export type StreamChainId = keyof typeof STREAM_CHAINS
 
 /* ============================== API pública ============================== */
 
@@ -76,6 +152,8 @@ export interface StreamLegalArgs {
   mode?: StreamMode
   temperature?: number
   maxOutputTokens?: number
+  /** Seleciona uma cadeia especializada — padrão "default". Use "html" para Architect. */
+  chain?: StreamChainId
 }
 
 export interface StreamLegalResult {
@@ -84,26 +162,30 @@ export interface StreamLegalResult {
 }
 
 /**
- * Tenta gerar texto em streaming usando `openrouter/free` e, em fallback,
- * dois modelos `:free` confiáveis. Retorna o primeiro stream que comece
- * a emitir tokens dentro de FIRST_CHUNK_TIMEOUT_MS.
+ * Tenta gerar texto em streaming usando a cadeia híbrida Groq + OpenRouter.
+ * Retorna o primeiro stream que comece a emitir tokens dentro do timeout.
  */
 export async function streamLegalText(
   opts: StreamLegalArgs,
 ): Promise<StreamLegalResult> {
-  if (!OPENROUTER_API_KEY) {
+  if (!GROQ_API_KEY && !OPENROUTER_API_KEY) {
     throw new Error(
-      "OPENROUTER_API_KEY não configurada. Adicione em Vars no canto superior direito.",
+      "Nenhuma chave de IA configurada. Adicione GROQ_API_KEY ou OPENROUTER_API_KEY em Vars.",
     )
   }
 
   const temperature = opts.temperature ?? 0.55
   const maxTokens = opts.maxOutputTokens ?? 4000
-  const failures: string[] = []
+  const chain = STREAM_CHAINS[opts.chain ?? "default"]
 
-  for (const slug of FALLBACK_CHAIN) {
+  for (const candidate of chain) {
+    const lm = resolveModel(candidate)
+    if (!lm) continue // sem chave → pula silenciosamente
+
     const attempt = await tryModel({
-      slug,
+      languageModel: lm,
+      providerLabel: candidate.provider,
+      slug: candidate.slug,
       system: opts.system,
       prompt: opts.prompt,
       temperature,
@@ -111,20 +193,22 @@ export async function streamLegalText(
     })
 
     if (attempt.ok) {
-      console.log(`[v0] openrouter ok — ${slug}`)
-      return { stream: attempt.stream, usedModel: slug }
+      console.log(`[v0] ai ok — ${candidate.provider}:${candidate.slug}`)
+      return { stream: attempt.stream, usedModel: `${candidate.provider}:${candidate.slug}` }
     }
 
-    console.log(`[v0] openrouter fail [${slug}] — ${attempt.reason}`)
-    failures.push(`${shortId(slug)}: ${attempt.reason}`)
+    console.log(
+      `[v0] ai fail [${candidate.provider}:${candidate.slug}] — ${attempt.reason}`,
+    )
 
     if (isFatal(attempt.reason)) {
       throw new Error(attempt.reason)
     }
   }
 
+  // Mensagem genérica e neutra para o usuário final — não expõe providers.
   throw new Error(
-    `Os modelos gratuitos do OpenRouter estão indisponíveis no momento. Aguarde alguns segundos e tente novamente. Detalhes: ${failures.join(" | ")}`,
+    "Estamos com sobrecarga momentânea. Aguarde alguns segundos e tente novamente.",
   )
 }
 
@@ -148,11 +232,6 @@ function isFatal(reason: string): boolean {
   return /\b(401|403|invalid_api_key|insufficient_quota|no auth)\b/i.test(reason)
 }
 
-function shortId(id: string): string {
-  const slash = id.indexOf("/")
-  return slash > -1 ? id.slice(slash + 1) : id
-}
-
 /* ====================== Tentativa única por modelo ====================== */
 
 type TryOk = { ok: true; stream: ReadableStream<Uint8Array> }
@@ -160,6 +239,8 @@ type TryFail = { ok: false; reason: string }
 type TryRes = TryOk | TryFail
 
 async function tryModel(args: {
+  languageModel: LanguageModel
+  providerLabel: ProviderId
   slug: string
   system: string
   prompt: string
@@ -171,7 +252,7 @@ async function tryModel(args: {
 
   try {
     const result = streamText({
-      model: provider.chat(args.slug) as unknown as LanguageModel,
+      model: args.languageModel,
       system: args.system,
       prompt: args.prompt,
       temperature: args.temperature,
@@ -225,7 +306,6 @@ async function tryModel(args: {
 
     const firstText = firstChunk.value.value
 
-    // Constrói um stream que emite o primeiro chunk + restante.
     const encoder = new TextEncoder()
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {

@@ -1,25 +1,33 @@
 "use client"
 
 import { useState } from "react"
-import { LayoutTemplate, Loader2, Play, RotateCcw, Square } from "lucide-react"
+import { Loader2, Play, RotateCcw, Sparkles, Square } from "lucide-react"
 import { DashboardTopbar } from "@/components/dashboard/topbar"
 import { PageHeader } from "@/components/dashboard/page-header"
-import { ToolOutput } from "@/components/dashboard/tool-output"
 import { useTextStream } from "@/hooks/use-text-stream"
+import { TEMPLATES, type TemplateId } from "@/lib/architect/templates"
+import { TemplateCard } from "@/components/architect/template-card"
+import { SitePreview } from "@/components/architect/site-preview"
 
-const tones = [
+const TONES = [
   "Sóbrio e premium",
   "Combativo e direto",
   "Acadêmico e técnico",
   "Próximo e humanizado",
-]
+] as const
 
 export default function ArchitectPage() {
   const [firmName, setFirmName] = useState("")
   const [areas, setAreas] = useState("")
-  const [tone, setTone] = useState(tones[0])
+  const [tone, setTone] = useState<string>(TONES[0])
   const [audience, setAudience] = useState("")
   const [edge, setEdge] = useState("")
+  const [templateId, setTemplateId] = useState<TemplateId>("boutique-classic")
+  const [includeTeam, setIncludeTeam] = useState(false)
+  const [includeTestimonials, setIncludeTestimonials] = useState(true)
+  const [contactEmail, setContactEmail] = useState("")
+  const [contactPhone, setContactPhone] = useState("")
+  const [contactCity, setContactCity] = useState("")
 
   const { output, isStreaming, error, run, stop, reset } = useTextStream()
 
@@ -27,7 +35,19 @@ export default function ArchitectPage() {
     e.preventDefault()
     run({
       endpoint: "/api/architect",
-      body: { firmName, areas, tone, audience, edge },
+      body: {
+        firmName,
+        areas,
+        tone,
+        audience,
+        edge,
+        templateId,
+        includeTeam,
+        includeTestimonials,
+        contactEmail,
+        contactPhone,
+        contactCity,
+      },
     })
   }
 
@@ -38,6 +58,9 @@ export default function ArchitectPage() {
     setAreas("")
     setAudience("")
     setEdge("")
+    setContactEmail("")
+    setContactPhone("")
+    setContactCity("")
   }
 
   return (
@@ -52,103 +75,168 @@ export default function ArchitectPage() {
             <span className="gold-text italic">elite jurídica</span>.
           </>
         }
-        description="Informe a marca da banca, áreas e diferencial. O Architect entrega tagline, hero, sobre, áreas, pilares, prova social, CTA e SEO em segundos."
+        description="Escolha um template, descreva a banca e o Architect compila um site HTML completo, autocontido e pronto para deploy. Sem build step, sem dependências externas — só fazer upload."
       />
 
-      <div className="grid gap-5 px-6 py-8 lg:grid-cols-5 lg:px-8">
+      <div className="grid gap-5 px-4 py-6 sm:px-6 sm:py-8 lg:grid-cols-12 lg:px-8">
+        {/* ===================== Coluna esquerda — Form ===================== */}
         <form
           onSubmit={handleSubmit}
-          className="glass-card flex flex-col gap-5 rounded-2xl p-6 lg:col-span-2"
+          className="glass-card flex min-w-0 flex-col gap-6 rounded-2xl p-5 sm:p-6 lg:col-span-5 xl:col-span-4"
         >
+          {/* Header do form */}
           <div className="flex items-center gap-3 border-b border-border/60 pb-4">
             <span
               aria-hidden
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-gold/40 bg-gold/10 text-gold"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-gold/40 bg-gold/10 text-gold"
             >
-              <LayoutTemplate className="h-4 w-4" />
+              <Sparkles className="h-4 w-4" />
             </span>
-            <div>
-              <p className="font-serif text-base text-foreground">Geração de site</p>
+            <div className="min-w-0">
+              <p className="font-serif text-base text-foreground">
+                Geração de site
+              </p>
               <p className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-                Copy completa pronta para implementação
+                Nemotron · DeepSeek · Llama 3.3
               </p>
             </div>
           </div>
 
-          <div className="flex flex-col gap-2">
-            <label className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-              Nome do escritório
-            </label>
-            <input
-              type="text"
-              value={firmName}
-              onChange={(e) => setFirmName(e.target.value)}
-              placeholder="Ex.: Goodman & Associados Advocacia"
-              className="h-10 rounded-md border border-border/80 bg-background/60 px-3 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-gold/50"
-            />
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <label className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-              Áreas de atuação
-            </label>
-            <input
-              type="text"
-              value={areas}
-              onChange={(e) => setAreas(e.target.value)}
-              placeholder="Ex.: Empresarial, Tributário, Trabalhista"
-              className="h-10 rounded-md border border-border/80 bg-background/60 px-3 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-gold/50"
-            />
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <label className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-              Tom de voz
-            </label>
-            <select
-              value={tone}
-              onChange={(e) => setTone(e.target.value)}
-              className="h-10 rounded-md border border-border/80 bg-background/60 px-3 text-sm text-foreground outline-none transition-colors focus:border-gold/50"
-            >
-              {tones.map((t) => (
-                <option key={t} value={t} className="bg-background">
-                  {t}
-                </option>
+          {/* ====================== Template selector ====================== */}
+          <fieldset className="flex flex-col gap-3">
+            <legend className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+              [01] Template visual
+            </legend>
+            <div className="grid grid-cols-2 gap-2.5">
+              {TEMPLATES.map((t) => (
+                <TemplateCard
+                  key={t.id}
+                  template={t}
+                  selected={templateId === t.id}
+                  onSelect={() => setTemplateId(t.id)}
+                />
               ))}
-            </select>
+            </div>
+          </fieldset>
+
+          {/* ===================== Identidade da banca ===================== */}
+          <div className="flex flex-col gap-4">
+            <Field label="[02] Nome do escritório">
+              <input
+                type="text"
+                value={firmName}
+                onChange={(e) => setFirmName(e.target.value)}
+                placeholder="Ex.: Maggioni Advogados Associados"
+                required
+                className={inputCls}
+              />
+            </Field>
+
+            <Field label="[03] Áreas de atuação">
+              <input
+                type="text"
+                value={areas}
+                onChange={(e) => setAreas(e.target.value)}
+                placeholder="Ex.: Empresarial, Tributário, Trabalhista"
+                className={inputCls}
+              />
+            </Field>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field label="[04] Tom de voz">
+                <select
+                  value={tone}
+                  onChange={(e) => setTone(e.target.value)}
+                  className={inputCls}
+                >
+                  {TONES.map((t) => (
+                    <option key={t} value={t} className="bg-background">
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+
+              <Field label="[05] Cidade-sede">
+                <input
+                  type="text"
+                  value={contactCity}
+                  onChange={(e) => setContactCity(e.target.value)}
+                  placeholder="Ex.: São Paulo"
+                  className={inputCls}
+                />
+              </Field>
+            </div>
+
+            <Field label="[06] Público-alvo">
+              <input
+                type="text"
+                value={audience}
+                onChange={(e) => setAudience(e.target.value)}
+                placeholder="Ex.: C-level de empresas mid-market"
+                className={inputCls}
+              />
+            </Field>
+
+            <Field label="[07] Diferencial / posicionamento">
+              <textarea
+                value={edge}
+                onChange={(e) => setEdge(e.target.value)}
+                rows={4}
+                placeholder="Ex.: Banca boutique que combina litígio agressivo com consultivo preventivo orientado a dados"
+                className={`${inputCls} resize-none py-2.5 leading-relaxed`}
+              />
+            </Field>
           </div>
 
-          <div className="flex flex-col gap-2">
-            <label className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-              Público-alvo
-            </label>
-            <input
-              type="text"
-              value={audience}
-              onChange={(e) => setAudience(e.target.value)}
-              placeholder="Ex.: C-level de empresas mid-market"
-              className="h-10 rounded-md border border-border/80 bg-background/60 px-3 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-gold/50"
+          {/* ============= Toggles de seções ============= */}
+          <fieldset className="flex flex-col gap-2 rounded-lg border border-border/60 bg-background/30 p-3.5">
+            <legend className="px-1 text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+              [08] Seções extras
+            </legend>
+            <Toggle
+              label="Equipe / sócios"
+              hint="3-4 sócios com fotos, bios curtas e LinkedIn"
+              checked={includeTeam}
+              onChange={setIncludeTeam}
             />
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <label className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-              Diferencial / posicionamento
-            </label>
-            <textarea
-              value={edge}
-              onChange={(e) => setEdge(e.target.value)}
-              rows={4}
-              placeholder="Ex.: Banca que combina litígio agressivo com consultivo preventivo orientado a dados..."
-              className="resize-none rounded-md border border-border/80 bg-background/60 px-3 py-2.5 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-gold/50"
+            <Toggle
+              label="Depoimentos de clientes"
+              hint="2-3 depoimentos verossímeis (sem nomes reais)"
+              checked={includeTestimonials}
+              onChange={setIncludeTestimonials}
             />
-          </div>
+          </fieldset>
 
-          <div className="mt-2 flex flex-wrap items-center gap-2">
+          {/* ============= Contato ============= */}
+          <fieldset className="flex flex-col gap-3">
+            <legend className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+              [09] Contato (opcional)
+            </legend>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <input
+                type="email"
+                value={contactEmail}
+                onChange={(e) => setContactEmail(e.target.value)}
+                placeholder="contato@banca.com.br"
+                className={inputCls}
+              />
+              <input
+                type="tel"
+                value={contactPhone}
+                onChange={(e) => setContactPhone(e.target.value)}
+                placeholder="(11) 3000-0000"
+                className={inputCls}
+              />
+            </div>
+          </fieldset>
+
+          {/* ============= Actions ============= */}
+          <div className="mt-1 flex flex-wrap items-center gap-2">
             <button
               type="submit"
               disabled={isStreaming || !firmName}
-              className="gold-button inline-flex h-10 items-center gap-2 rounded-md px-4 text-xs font-medium tracking-wide text-black disabled:opacity-60"
+              className="gold-button inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-md px-4 text-xs font-medium tracking-wide text-black disabled:opacity-60 sm:flex-none"
             >
               {isStreaming ? (
                 <>
@@ -158,7 +246,7 @@ export default function ArchitectPage() {
               ) : (
                 <>
                   <Play className="h-3.5 w-3.5" />
-                  Gerar site
+                  Construir site
                 </>
               )}
             </button>
@@ -166,7 +254,7 @@ export default function ArchitectPage() {
               <button
                 type="button"
                 onClick={stop}
-                className="inline-flex h-10 items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-4 text-xs uppercase tracking-[0.18em] text-destructive-foreground transition-colors hover:border-destructive/60"
+                className="inline-flex h-11 items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-4 text-xs uppercase tracking-[0.18em] text-destructive-foreground transition-colors hover:border-destructive/60"
               >
                 <Square className="h-3 w-3" /> Parar
               </button>
@@ -174,24 +262,88 @@ export default function ArchitectPage() {
             <button
               type="button"
               onClick={handleReset}
-              className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-gold/40 hover:text-foreground"
+              className="inline-flex h-11 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-gold/40 hover:text-foreground"
             >
               <RotateCcw className="h-3 w-3" /> Limpar
             </button>
           </div>
         </form>
 
-        <div className="lg:col-span-3">
-          <ToolOutput
-            output={output}
+        {/* ===================== Coluna direita — Preview ===================== */}
+        <div className="lg:col-span-7 xl:col-span-8">
+          <SitePreview
+            raw={output}
             isStreaming={isStreaming}
             error={error}
-            emptyTitle="A prancheta aguarda."
-            emptyDescription="Informe a marca e o posicionamento para que o Architect projete o site da sua banca."
-            filename="architect-site.txt"
+            firmName={firmName}
           />
         </div>
       </div>
     </>
+  )
+}
+
+/* ============================== Bits ============================== */
+
+const inputCls =
+  "h-10 w-full rounded-md border border-border/80 bg-background/60 px-3 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-gold/50"
+
+function Field({
+  label,
+  children,
+}: {
+  label: string
+  children: React.ReactNode
+}) {
+  return (
+    <label className="flex flex-col gap-1.5">
+      <span className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+        {label}
+      </span>
+      {children}
+    </label>
+  )
+}
+
+function Toggle({
+  label,
+  hint,
+  checked,
+  onChange,
+}: {
+  label: string
+  hint: string
+  checked: boolean
+  onChange: (v: boolean) => void
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className="group flex items-center justify-between gap-3 rounded-md px-1.5 py-2 text-left transition-colors hover:bg-background/60"
+    >
+      <span className="flex min-w-0 flex-col">
+        <span className="text-sm text-foreground">{label}</span>
+        <span className="text-[11px] leading-tight text-muted-foreground">
+          {hint}
+        </span>
+      </span>
+      <span
+        aria-hidden
+        className={
+          "relative h-5 w-9 shrink-0 rounded-full transition-colors " +
+          (checked ? "bg-gold" : "bg-secondary")
+        }
+      >
+        <span
+          className={
+            "absolute top-0.5 h-4 w-4 rounded-full bg-background shadow-sm transition-all " +
+            (checked ? "left-[18px]" : "left-0.5")
+          }
+        />
+      </span>
+    </button>
   )
 }

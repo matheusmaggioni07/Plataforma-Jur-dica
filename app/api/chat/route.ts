@@ -5,17 +5,22 @@ import { model } from "@/lib/ai/openrouter"
 
 export const maxDuration = 60
 
-/** Slugs `:free` verificados como ativos no OpenRouter (abril/2026).
- *  Primeira tentativa é o meta-router oficial `openrouter/free`, que
- *  já tem fallback automático interno entre os ~30 modelos free. */
+/** Cadeia híbrida Groq + OpenRouter (abril/2026).
+ *
+ *  Groq tem latência <500ms TTFT e estabilidade alta no free tier — primeira
+ *  escolha. OpenRouter `:free` fica como rede de segurança caso Groq esteja
+ *  com rate limit. Slugs com prefixo `groq:` são roteados pelo helper
+ *  `model()` para o provider Groq via @ai-sdk/groq. */
 const CHAT_CHAIN = [
+  // Primária — Groq (instantânea)
+  "groq:llama-3.3-70b-versatile",
+  "groq:openai/gpt-oss-20b",
+  "groq:llama-3.1-8b-instant",
+  "groq:gemma2-9b-it",
+  // Secundária — OpenRouter free (rede de segurança)
   "openrouter/free",
-  "nvidia/nemotron-3-super-120b-a12b:free",
-  "tencent/hy3-preview:free",
-  "google/gemma-4-26b-a4b-it:free",
-  "google/gemma-3-27b-it:free",
-  "google/gemma-3n-e4b-it:free",
   "meta-llama/llama-3.3-70b-instruct:free",
+  "google/gemma-3-27b-it:free",
 ]
 
 export async function POST(req: Request) {
@@ -80,9 +85,11 @@ Regras absolutas:
     }
   }
 
+  console.log(`[v0] chat all models failed: ${errors.join(" | ")}`)
   return Response.json(
     {
-      error: `Todos os modelos do Conselho IA estão indisponíveis. Detalhes: ${errors.join(" | ")}`,
+      error:
+        "Estamos com sobrecarga momentânea. Aguarde alguns segundos e tente novamente.",
     },
     { status: 503 },
   )
