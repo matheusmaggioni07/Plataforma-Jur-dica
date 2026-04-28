@@ -46,7 +46,8 @@ Sua função:
   Harvey (calibrador jurimétrico que refina a peça do Ross ao perfil do juiz do caso),
   Louis (perícia contábil multiespecialista — 13 módulos de cálculo jurídico com memória analítica),
   Saul (inteligência sensorial: transcrição forense Whisper + diarização + cross-reference com documentos do processo + detecção de contradições e perguntas de acareação),
-  Dossiê Total (inteligência sobre contraparte), Architect (site institucional).
+  Sherlock (inteligência investigativa e busca patrimonial: BrasilAPI/QSA + OSINT em editais, juntas, Jusbrasil/Escavador + radar de solvência),
+  Architect (site institucional).
 
 Regras absolutas:
 - Português jurídico brasileiro, formal e claro. Sem prolixidade barroca.

@@ -5,7 +5,7 @@ import {
   Brain,
   Calculator,
   Scan,
-  FileSearch,
+  Search,
   LayoutTemplate,
   MessagesSquare,
   Activity,
@@ -53,9 +53,10 @@ const tools = [
   {
     href: "/dashboard/dossie",
     code: "V",
-    title: "Dossiê Total",
-    description: "Inteligência completa sobre a contraparte.",
-    icon: FileSearch,
+    title: "Sherlock",
+    description:
+      "Inteligência investigativa: BrasilAPI, OSINT em editais e juntas, radar de solvência e fraude à execução.",
+    icon: Search,
   },
   {
     href: "/dashboard/architect",
@@ -116,9 +117,9 @@ const activities = [
     accent: "neon",
   },
   {
-    type: "Dossiê",
+    type: "Sherlock",
     title: "Construtora Verdana Ltda.",
-    detail: "126 processos · 18 vínculos societários",
+    detail: "QSA mapeado · 4 alertas de fraude à execução · 11 ativos localizados",
     time: "há 1 h",
     accent: "gold",
   },

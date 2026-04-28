@@ -1,10 +1,10 @@
 import type { ReactNode } from "react"
 import {
-  ScrollText,
-  Brain,
+  FileSignature,
+  BrainCircuit,
   Calculator,
-  Scan,
-  FileSearch,
+  Mic,
+  Search,
   LayoutTemplate,
 } from "lucide-react"
 
@@ -34,17 +34,17 @@ const features: Feature[] = [
     ],
   },
   {
-    id: "saul",
-    index: "04",
-    icon: Mic,
-    name: "Saul",
-    tagline: "Inteligência sensorial e auditoria de provas",
+    id: "sherlock",
+    index: "05",
+    icon: Search,
+    name: "Sherlock",
+    tagline: "Inteligência investigativa e busca patrimonial",
     description:
-      "Whisper-large-v3 transcreve áudios e vídeos com precisão milimétrica e timestamps; o Saul identifica oradores, cruza o que foi dito com os documentos do processo e devolve mapa de contradições, hesitações, alertas de risco de mentira e perguntas de acareação prontas para a audiência.",
+      "Localiza ativos, bens e rastros financeiros ocultos. BrasilAPI + ReceitaWS para QSA e capital social, OSINT em editais de leilão, JUCESP, Jusbrasil e Escavador, radar de solvência via redes sociais. Transforma execução em precisão cirúrgica.",
     bullets: [
-      "Transcrição forense Whisper + diarização automática",
-      "Cross-reference áudio × documentos do processo",
-      "Mapa de calor com perguntas de acareação geradas",
+      "BrasilAPI + ReceitaWS — QSA e capital social",
+      "OSINT: editais, juntas comerciais, Jusbrasil, Escavador",
+      "Radar de solvência e detecção de fraude à execução",
     ],
   },
   {

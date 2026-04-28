@@ -1,9 +1,9 @@
 import {
-  FileSignature,
-  BrainCircuit,
+  ScrollText,
+  Brain,
   Calculator,
   Mic,
-  ScanSearch,
+  Search,
   LayoutTemplate,
 } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
@@ -12,63 +12,63 @@ type Feature = {
   id: string
   index: string
   icon: LucideIcon
-  name: string
+  title: string
   tagline: string
   description: string
   bullets: string[]
 }
 
-const FEATURES: Feature[] = [
+const features: Feature[] = [
   {
     id: "ross",
-    index: "01",
-    icon: FileSignature,
-    name: "Ross",
+    index: "I",
+    icon: ScrollText,
+    title: "Ross",
     tagline: "Redator forense de elite",
     description:
-      "Cria a peça processual perfeita do tipo escolhido, do zero. Petição inicial, contestação, recurso, agravo — Ross domina cada rito, linguagem e topografia argumentativa. Entrega o texto pronto para você refinar com o Harvey.",
+      "Cria a peça processual perfeita do tipo escolhido, do zero. Mais de 70 modelos calibrados para cada rito brasileiro, prontos para o refino com Harvey.",
     bullets: [
       "Catálogo de mais de 70 peças processuais",
-      "Estrutura, linguagem e citações no padrão pericial",
+      "Estrutura, linguagem e citações em padrão pericial",
       "Pronto para refino jurimétrico com o Harvey",
     ],
   },
   {
     id: "harvey",
-    index: "02",
-    icon: BrainCircuit,
-    name: "Harvey",
-    tagline: "Refinador jurimétrico ao perfil do julgador",
+    index: "II",
+    icon: Brain,
+    title: "Harvey",
+    tagline: "Calibrador jurimétrico ao DNA do julgador",
     description:
-      "Pega a peça do Ross e calibra ao DNA decisório do magistrado: DataJud do CNJ, raspagem de portais de tribunais, doutrina de estimação, súmulas preferidas, taxa de reforma em STJ/STF e produção acadêmica do próprio juiz.",
+      "Pega a peça do Ross e a refina ao perfil do magistrado do caso: DataJud do CNJ, raspagem de tribunais, doutrina de estimação, súmulas favoritas, taxa de reforma em STJ/STF e produção acadêmica do próprio juiz.",
     bullets: [
       "DataJud + raspagem de inteiros teores",
-      "NLP da doutrina e súmulas favoritas do juiz",
+      "NLP de doutrina e súmulas preferidas do juiz",
       "Termômetro de rigor — blindagem contra reforma",
     ],
   },
   {
     id: "louis",
-    index: "03",
+    index: "III",
     icon: Calculator,
-    name: "Louis",
+    title: "Louis",
     tagline: "Perícia contábil multiespecialista",
     description:
-      "13 módulos especializados — Correção, Trabalhista, FGTS, PASEP, RMC/RCC, Superendividamento, Revisional, Dosimetria, Progressão, Aluguel, Pensão, INSS e Divórcio. Cada cálculo entrega memória analítica com fundamentação legal, pronta para protocolar.",
+      "13 módulos especializados — Correção, Trabalhista, FGTS, PASEP, RMC/RCC, Superendividamento, Revisional, Dosimetria, Progressão, Aluguel, Pensão, INSS e Divórcio. Cada cálculo entrega memória analítica com fundamentação legal pronta para protocolar.",
     bullets: [
       "13 calculadoras com fundamentação legal embutida",
-      "Memória analítica ano a ano, auditável",
-      "Auditoria reversa contra cálculos da contraparte",
+      "Memória de cálculo ano a ano, auditável",
+      "Resultados em padrão pericial — resistem a impugnação",
     ],
   },
   {
     id: "saul",
-    index: "04",
+    index: "IV",
     icon: Mic,
-    name: "Saul",
+    title: "Saul",
     tagline: "Inteligência sensorial e auditoria de provas",
     description:
-      "Whisper-large-v3 transcreve áudios e vídeos com precisão milimétrica e timestamps; o Saul identifica oradores, cruza o que foi dito com os documentos do processo e devolve mapa de contradições, hesitações, alertas de risco de mentira e perguntas de acareação.",
+      "Whisper-large-v3 transcreve áudios e vídeos com timestamps; o Saul identifica oradores, cruza o que foi dito com os documentos do processo e devolve mapa de contradições, hesitações, alertas de risco de mentira e perguntas de acareação.",
     bullets: [
       "Transcrição forense Whisper + diarização automática",
       "Cross-reference áudio × documentos do processo",
@@ -76,31 +76,31 @@ const FEATURES: Feature[] = [
     ],
   },
   {
-    id: "dossie-total",
-    index: "05",
-    icon: ScanSearch,
-    name: "Dossiê Total",
-    tagline: "Inteligência sobre a contraparte",
+    id: "sherlock",
+    index: "V",
+    icon: Search,
+    title: "Sherlock",
+    tagline: "Inteligência investigativa e busca patrimonial",
     description:
-      "Consultas legais e busca patrimonial completas sobre a outra parte. Bens, vínculos societários, processos correlatos e histórico — em um único relatório blindado.",
+      "Localiza ativos, bens e rastros financeiros ocultos. Varredura profunda via BrasilAPI (CNPJ, QSA, capital social), cruzamento OSINT em editais de leilão, JUCESP, Jusbrasil/Escavador, e radar de solvência via redes sociais. Transforma a fase de execução em precisão cirúrgica.",
     bullets: [
-      "Cruzamento de bases públicas",
-      "Mapa de relacionamentos",
-      "Alerta de movimentações novas",
+      "BrasilAPI + ReceitaWS — QSA, capital social e situação cadastral",
+      "OSINT: editais de leilão, juntas comerciais, Jusbrasil, Escavador",
+      "Radar de solvência e detecção de fraude à execução",
     ],
   },
   {
     id: "architect",
-    index: "06",
+    index: "VI",
     icon: LayoutTemplate,
-    name: "Architect",
-    tagline: "Site de elite para o escritório",
+    title: "Architect",
+    tagline: "Sites de elite para escritórios",
     description:
-      "Construtor de sites premium para escritórios de advocacia, já entregues otimizados para conversão de clientes, SEO jurídico e captação qualificada.",
+      "Gera sites institucionais já otimizados para conversão de clientes, com design de banca top-tier, performance impecável e copy jurídico calibrado para autoridade.",
     bullets: [
-      "Templates de autoridade",
-      "Captação otimizada",
-      "Conformidade com a OAB",
+      "Templates premium prontos para sua banca",
+      "SEO jurídico e funis de captação integrados",
+      "Implantação em horas, não em meses",
     ],
   },
 ]
@@ -108,35 +108,33 @@ const FEATURES: Feature[] = [
 export function Features() {
   return (
     <section
-      id="plataforma"
-      className="relative scroll-mt-24 px-6 py-32 sm:py-40"
+      id="funcionalidades"
+      aria-label="Funcionalidades da plataforma"
+      className="relative mx-auto w-full max-w-7xl px-6 py-24 lg:px-10 lg:py-32"
     >
-      <div className="mx-auto w-full max-w-7xl">
-        <div className="flex flex-col items-start gap-6 md:flex-row md:items-end md:justify-between">
-          <div className="max-w-2xl">
-            <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-gold">
-              A Plataforma
-            </span>
-            <h2 className="mt-4 text-balance font-serif text-4xl leading-[1.05] tracking-tight text-foreground sm:text-5xl md:text-6xl">
-              Seis instrumentos.{" "}
-              <span className="italic text-muted-foreground">
-                Um único veredito:
-              </span>{" "}
-              <span className="gold-text">vitória.</span>
-            </h2>
-          </div>
-          <p className="max-w-md text-pretty text-sm leading-relaxed text-muted-foreground md:text-right">
-            Cada módulo do Better Call AI foi desenhado para uma fase
-            específica da batalha jurídica. Combinados, transformam o seu
-            escritório em uma máquina de decisões favoráveis.
-          </p>
+      <div className="mb-16 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+        <div className="max-w-xl">
+          <span className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground">
+            02 — O Terminal
+          </span>
+          <h2 className="mt-4 font-serif text-4xl leading-tight tracking-tight text-foreground text-balance md:text-6xl">
+            Seis instrumentos.
+            <br />
+            <span className="italic text-muted-foreground">Um único veredito:</span>{" "}
+            <span className="gold-text italic">vitória.</span>
+          </h2>
         </div>
+        <p className="max-w-md text-pretty text-sm leading-relaxed text-muted-foreground md:text-base">
+          Cada módulo foi forjado para uma fase decisiva da batalha jurídica.
+          Juntos, formam o terminal mais letal já construído para a
+          advocacia brasileira.
+        </p>
+      </div>
 
-        <div className="mt-16 grid gap-px overflow-hidden rounded-2xl border border-border/60 bg-border/60 sm:grid-cols-2 lg:grid-cols-3">
-          {FEATURES.map((f) => (
-            <FeatureCard key={f.id} feature={f} />
-          ))}
-        </div>
+      <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+        {features.map((feature) => (
+          <FeatureCard key={feature.id} feature={feature} />
+        ))}
       </div>
     </section>
   )
@@ -145,47 +143,62 @@ export function Features() {
 function FeatureCard({ feature }: { feature: Feature }) {
   const Icon = feature.icon
   return (
-    <article className="glass-card group relative flex flex-col gap-6 rounded-none border-0 bg-background p-8 sm:p-10">
-      {/* Top row */}
-      <div className="flex items-start justify-between">
-        <div className="flex h-11 w-11 items-center justify-center rounded-md border border-border bg-secondary/60 transition-colors group-hover:border-foreground/30 group-hover:bg-secondary">
-          <Icon
-            className="h-5 w-5 text-foreground/90 transition-colors group-hover:text-gold"
-            strokeWidth={1.4}
-          />
-        </div>
-        <span className="font-mono text-[10px] tracking-[0.2em] text-muted-foreground/70">
-          {feature.index} / 06
+    <article
+      className="glass-card group relative flex h-full flex-col gap-5 overflow-hidden rounded-2xl p-7"
+      aria-labelledby={`feature-${feature.id}-title`}
+    >
+      {/* Index */}
+      <div className="flex items-center justify-between">
+        <span className="font-serif text-xs italic tracking-[0.3em] text-muted-foreground">
+          {feature.index}
+        </span>
+        <span
+          aria-hidden
+          className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-secondary text-foreground transition-colors group-hover:border-foreground group-hover:bg-foreground group-hover:text-background"
+        >
+          <Icon className="h-4 w-4" strokeWidth={1.6} />
         </span>
       </div>
 
-      <div>
-        <h3 className="font-serif text-2xl tracking-tight text-foreground">
-          {feature.name}
+      {/* Title */}
+      <div className="flex flex-col gap-2">
+        <h3
+          id={`feature-${feature.id}-title`}
+          className="font-serif text-2xl tracking-tight text-foreground"
+        >
+          {feature.title}
         </h3>
-        <p className="mt-1 text-[13px] tracking-wide text-gold">
+        <p className="text-[11px] uppercase tracking-[0.18em] text-gold/80">
           {feature.tagline}
         </p>
       </div>
 
+      {/* Description */}
       <p className="text-pretty text-sm leading-relaxed text-muted-foreground">
         {feature.description}
       </p>
 
-      <ul className="mt-auto flex flex-col gap-2 border-t border-border/60 pt-5">
+      {/* Bullets */}
+      <ul className="mt-auto flex flex-col gap-2.5 pt-4">
         {feature.bullets.map((b) => (
           <li
             key={b}
-            className="flex items-center gap-2.5 text-[13px] text-foreground/80"
+            className="flex items-start gap-2.5 text-xs leading-relaxed text-foreground/80"
           >
             <span
               aria-hidden
-              className="h-1 w-1 flex-none rounded-full bg-gold"
+              className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-gold"
             />
-            {b}
+            <span>{b}</span>
           </li>
         ))}
       </ul>
+
+      {/* corner glow */}
+      <span
+        aria-hidden
+        className="pointer-events-none absolute -right-20 -top-20 h-44 w-44 rounded-full bg-[radial-gradient(circle,oklch(0.62_0.11_70_/_0.14)_0%,transparent_70%)] opacity-0 transition-opacity duration-500 group-hover:opacity-100"
+      />
     </article>
   )
 }

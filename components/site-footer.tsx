@@ -12,7 +12,7 @@ const COLUMNS: {
       { label: "Harvey", href: "#plataforma" },
       { label: "Louis", href: "#plataforma" },
       { label: "Saul", href: "#plataforma" },
-      { label: "Dossiê Total", href: "#plataforma" },
+      { label: "Sherlock", href: "#plataforma" },
       { label: "Architect", href: "#plataforma" },
     ],
   },

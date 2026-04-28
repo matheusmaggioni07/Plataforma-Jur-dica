@@ -8,7 +8,7 @@ import {
   Brain,
   Calculator,
   Scan,
-  FileSearch,
+  Search,
   LayoutTemplate,
   MessagesSquare,
   LogOut,
@@ -22,7 +22,7 @@ const items = [
   { href: "/dashboard/julgador", label: "Harvey", icon: Brain, code: "II" },
   { href: "/dashboard/calculo", label: "Louis", icon: Calculator, code: "III" },
   { href: "/dashboard/scanner", label: "Saul", icon: Scan, code: "IV" },
-  { href: "/dashboard/dossie", label: "Dossiê Total", icon: FileSearch, code: "V" },
+  { href: "/dashboard/dossie", label: "Sherlock", icon: Search, code: "V" },
   { href: "/dashboard/architect", label: "Architect", icon: LayoutTemplate, code: "VI" },
   { href: "/dashboard/chat", label: "Conselho IA", icon: MessagesSquare, code: "VII" },
 ]
