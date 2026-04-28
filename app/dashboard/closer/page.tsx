@@ -1,7 +1,16 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { Loader2, Play, RotateCcw, Square, Sparkles, ChevronDown, BookMarked } from "lucide-react"
+import { useRouter } from "next/navigation"
+import {
+  Loader2,
+  RotateCcw,
+  Square,
+  Sparkles,
+  ChevronDown,
+  BookMarked,
+  ArrowRight,
+} from "lucide-react"
 import { DashboardTopbar } from "@/components/dashboard/topbar"
 import { PageHeader } from "@/components/dashboard/page-header"
 import { ToolOutput } from "@/components/dashboard/tool-output"
@@ -14,6 +23,7 @@ import {
 } from "@/lib/ai/peca-catalog"
 
 export default function CloserPage() {
+  const router = useRouter()
   const [pecaId, setPecaId] = useState<string>(PECA_CATALOG[0].id)
   const [values, setValues] = useState<Record<string, string>>({})
   const [showCatalog, setShowCatalog] = useState(false)
@@ -22,6 +32,25 @@ export default function CloserPage() {
   const groups = useMemo(() => groupedCatalog(), [])
 
   const { output, isStreaming, error, run, stop, reset } = useTextStream()
+
+  /** Handoff Ross → Harvey: salva a peça gerada e navega para o refinador. */
+  function sendToHarvey() {
+    if (!output.trim()) return
+    try {
+      sessionStorage.setItem(
+        "bca:harvey:handoff",
+        JSON.stringify({
+          peca: output,
+          pecaLabel: peca.label,
+          pecaId: peca.id,
+          stamp: Date.now(),
+        }),
+      )
+    } catch {
+      /* sessionStorage indisponível: prossegue assim mesmo */
+    }
+    router.push("/dashboard/julgador")
+  }
 
   const requiredMissing = peca.fields.some(
     (f) => f.required && !(values[f.id] ?? "").trim(),
@@ -54,17 +83,17 @@ export default function CloserPage() {
 
   return (
     <>
-      <DashboardTopbar subtitle="Módulo I · The Closer" />
+      <DashboardTopbar subtitle="Módulo I · Ross — Redator forense" />
       <PageHeader
         index="I"
-        eyebrow="The Closer"
+        eyebrow="Ross"
         title={
           <>
-            Peças escritas para{" "}
-            <span className="gold-text italic">quem vai julgar</span>.
+            A peça perfeita,{" "}
+            <span className="gold-text italic">do jeito que o expert escreveria</span>.
           </>
         }
-        description="Selecione o tipo exato de peça. O Closer carrega a estrutura específica daquela peça, calibra estilo ao perfil do julgador e gera o documento pronto para protocolar."
+        description="Ross é o redator forense de elite. Você escolhe o tipo exato de peça e ele aplica todo o conhecimento técnico do Direito brasileiro — estrutura, base legal, súmulas, jurisprudência e linguagem própria daquela peça — entregando o documento pronto para protocolar. Depois, refine com o Harvey para calibrar ao juiz do caso."
       />
 
       <div className="grid gap-5 px-6 py-8 lg:grid-cols-5 lg:px-8">
@@ -197,15 +226,42 @@ export default function CloserPage() {
         </form>
 
         {/* Output */}
-        <div className="lg:col-span-3">
+        <div className="flex flex-col gap-3 lg:col-span-3">
           <ToolOutput
             output={output}
             isStreaming={isStreaming}
             error={error}
-            emptyTitle="A arena aguarda."
-            emptyDescription={`O Closer está calibrado para gerar uma ${peca.label.toLowerCase()}. Preencha os parâmetros à esquerda e clique em Gerar peça.`}
+            emptyTitle="A oficina aguarda."
+            emptyDescription={`Ross está pronto para escrever uma ${peca.label.toLowerCase()}. Preencha os parâmetros à esquerda e clique em Gerar peça.`}
             filename={filename}
           />
+
+          {/* Handoff Ross → Harvey */}
+          {output.trim() && !isStreaming ? (
+            <div className="glass-card flex flex-col items-start gap-3 rounded-2xl border border-gold/30 bg-gold/[0.04] p-5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-1">
+                <span className="text-[10px] uppercase tracking-[0.22em] text-gold/80">
+                  Próxima etapa
+                </span>
+                <p className="text-sm text-foreground">
+                  Peça pronta. Quer calibrar para o juiz do caso?
+                </p>
+                <p className="text-[12px] leading-relaxed text-muted-foreground">
+                  Harvey lê o DNA decisório do magistrado (DataJud, citações,
+                  doutrina de estimação, taxa de reforma) e refina a peça do Ross
+                  para falar a língua exata daquele julgador.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={sendToHarvey}
+                className="gold-button inline-flex h-10 shrink-0 items-center gap-2 rounded-md px-4 text-xs font-medium tracking-wide text-black"
+              >
+                Refinar com Harvey
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ) : null}
         </div>
       </div>
     </>

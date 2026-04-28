@@ -5,11 +5,17 @@ import { model } from "@/lib/ai/openrouter"
 
 export const maxDuration = 60
 
+/** Slugs `:free` verificados como ativos no OpenRouter (abril/2026).
+ *  Primeira tentativa é o meta-router oficial `openrouter/free`, que
+ *  já tem fallback automático interno entre os ~30 modelos free. */
 const CHAT_CHAIN = [
-  "deepseek/deepseek-chat-v3.1:free",
+  "openrouter/free",
+  "nvidia/nemotron-3-super-120b-a12b:free",
+  "tencent/hy3-preview:free",
+  "google/gemma-4-26b-a4b-it:free",
+  "google/gemma-3-27b-it:free",
+  "google/gemma-3n-e4b-it:free",
   "meta-llama/llama-3.3-70b-instruct:free",
-  "qwen/qwen-2.5-72b-instruct:free",
-  "mistralai/mistral-small-3.2-24b-instruct:free",
 ]
 
 export async function POST(req: Request) {
@@ -36,8 +42,9 @@ Sua função:
 - Sugerir teses, citar legislação, súmulas e precedentes (CPC, CLT, CC, CDC, CF, CP, CPP, súmulas TST/STJ/STF) com correção.
 - Indicar caminhos processuais, prazos, recursos cabíveis e estratégias de litígio.
 - Quando solicitado, redigir trechos curtos de peças (cabeçalho, fundamentos, pedidos).
-- Recomendar o uso dos módulos do Terminal quando pertinente: The Closer (peças completas),
-  Mente do Julgador (análise preditiva), Cálculo Letal (cálculos), Scanner de Provas (transcrição),
+- Recomendar o uso dos módulos do Terminal quando pertinente: Ross (redator forense que escreve a peça do zero),
+  Harvey (calibrador jurimétrico que refina a peça do Ross ao perfil do juiz do caso),
+  Cálculo Letal (cálculos), Scanner de Provas (transcrição),
   Dossiê Total (inteligência sobre contraparte), Architect (site institucional).
 
 Regras absolutas:

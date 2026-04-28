@@ -18,8 +18,8 @@ import { createClient } from "@/lib/supabase/client"
 
 const items = [
   { href: "/dashboard", label: "Visão Geral", icon: LayoutDashboard, code: "00" },
-  { href: "/dashboard/closer", label: "The Closer", icon: ScrollText, code: "I" },
-  { href: "/dashboard/julgador", label: "Mente do Julgador", icon: Brain, code: "II" },
+  { href: "/dashboard/closer", label: "Ross", icon: ScrollText, code: "I" },
+  { href: "/dashboard/julgador", label: "Harvey", icon: Brain, code: "II" },
   { href: "/dashboard/calculo", label: "Cálculo Letal", icon: Calculator, code: "III" },
   { href: "/dashboard/scanner", label: "Scanner de Provas", icon: Scan, code: "IV" },
   { href: "/dashboard/dossie", label: "Dossiê Total", icon: FileSearch, code: "V" },

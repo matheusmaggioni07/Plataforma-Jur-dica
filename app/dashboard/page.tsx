@@ -21,15 +21,17 @@ const tools = [
   {
     href: "/dashboard/closer",
     code: "I",
-    title: "The Closer",
-    description: "Geração de peças com mimetismo do julgador.",
+    title: "Ross",
+    description:
+      "Redator forense expert: cria a peça processual perfeita, do tipo escolhido, do zero.",
     icon: ScrollText,
   },
   {
     href: "/dashboard/julgador",
     code: "II",
-    title: "Mente do Julgador",
-    description: "Análise preditiva de magistrados e turmas.",
+    title: "Harvey",
+    description:
+      "Refinador jurimétrico: pega a peça do Ross e a calibra para o juiz específico do caso.",
     icon: Brain,
   },
   {
@@ -98,16 +100,16 @@ const stats = [
 
 const activities = [
   {
-    type: "Peça",
+    type: "Ross",
     title: "Recurso Especial — Súmula 7 STJ",
-    detail: "Calibrado para Min. Nancy Andrighi",
+    detail: "Peça gerada · pronta para refino com Harvey",
     time: "há 2 min",
     accent: "gold",
   },
   {
-    type: "Análise",
-    title: "Juiz Dr. Marcos Vinícius — 4ª Vara Cível SP",
-    detail: "Score: 78% para tese de revisão contratual",
+    type: "Harvey",
+    title: "Min. Nancy Andrighi — STJ, 3ª Turma",
+    detail: "Peça do Ross calibrada · doutrina e citações injetadas",
     time: "há 18 min",
     accent: "neon",
   },

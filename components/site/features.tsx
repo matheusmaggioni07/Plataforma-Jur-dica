@@ -20,31 +20,31 @@ type Feature = {
 
 const features: Feature[] = [
   {
-    id: "the-closer",
+    id: "ross",
     index: "I",
-    title: "The Closer",
-    tagline: "Gerador de peças com mimetismo do julgador",
+    title: "Ross",
+    tagline: "Redator forense expert — peça perfeita do tipo certo",
     description:
-      "Varre a jurisprudência universal e calibra automaticamente o estilo, vícios de linguagem e histórico decisório do juiz ou desembargador do seu caso. A peça nasce escrita para quem vai julgar.",
+      "Ross é o associate brilhante: domina o Direito brasileiro inteiro — Constituição, todos os Códigos, leis especiais, súmulas e jurisprudência consolidada de STF, STJ, TST e tribunais. Você escolhe o tipo exato de peça e ele entrega o documento pronto para protocolar, com técnica de banca top-tier.",
     icon: <ScrollText className="h-5 w-5" aria-hidden />,
     bullets: [
-      "Adapta tom, citações e estrutura ao perfil do julgador",
-      "Recupera precedentes vinculantes ao caso concreto",
-      "Geração em segundos com revisão forense embutida",
+      "Catálogo com dezenas de peças, cada uma com SPEC própria",
+      "Base legal, súmulas e doutrina pertinentes injetadas",
+      "Pronta para refino com o Harvey",
     ],
   },
   {
-    id: "mente-do-julgador",
+    id: "harvey",
     index: "II",
-    title: "Mente do Julgador",
-    tagline: "Análise preditiva de magistrados",
+    title: "Harvey",
+    tagline: "Calibrador jurimétrico — vestida ao DNA do julgador",
     description:
-      "Mapeia como cada magistrado decide casos semelhantes, suas preferências técnicas, tendências doutrinárias e padrões de fundamentação. Você entra na sala sabendo de antemão para onde a balança pende.",
+      "Harvey é o sócio sênior: pega a peça do Ross e a refina ao perfil do magistrado do caso. Cruza DataJud do CNJ, raspagem de portais de tribunais, doutrina de estimação do juiz, súmulas mais citadas, manias processuais, taxa de reforma em STJ/STF e produção acadêmica do próprio julgador. A peça sai escrita para quem vai julgar.",
     icon: <Brain className="h-5 w-5" aria-hidden />,
     bullets: [
-      "Score preditivo de procedência por matéria",
-      "Mapa de teses preferidas e teses rejeitadas",
-      "Histórico cruzado com tribunal e turma",
+      "DataJud do CNJ + raspagem de portais de TJs, TRFs, STJ e STF",
+      "NLP da doutrina de estimação e súmulas preferidas do juiz",
+      "Termômetro de rigor: blindagem contra reforma em instância superior",
     ],
   },
   {

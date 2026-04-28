@@ -8,8 +8,8 @@ const COLUMNS: {
   {
     title: "Plataforma",
     links: [
-      { label: "The Closer", href: "#plataforma" },
-      { label: "Mente do Julgador", href: "#plataforma" },
+      { label: "Ross", href: "#plataforma" },
+      { label: "Harvey", href: "#plataforma" },
       { label: "Cálculo Letal", href: "#plataforma" },
       { label: "Scanner de Provas", href: "#plataforma" },
       { label: "Dossiê Total", href: "#plataforma" },

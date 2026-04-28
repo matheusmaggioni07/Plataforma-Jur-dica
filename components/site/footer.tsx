@@ -1,7 +1,7 @@
 const groups = [
   {
     title: "Plataforma",
-    links: ["The Closer", "Mente do Julgador", "Cálculo Letal", "Scanner", "Dossiê Total", "Architect"],
+    links: ["Ross", "Harvey", "Cálculo Letal", "Scanner", "Dossiê Total", "Architect"],
   },
   {
     title: "Banca",

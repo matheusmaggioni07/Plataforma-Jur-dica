@@ -20,31 +20,31 @@ type Feature = {
 
 const FEATURES: Feature[] = [
   {
-    id: "the-closer",
+    id: "ross",
     index: "01",
     icon: FileSignature,
-    name: "The Closer",
-    tagline: "Gerador de peças cirúrgico",
+    name: "Ross",
+    tagline: "Redator forense expert",
     description:
-      "Varre toda a jurisprudência universal e adapta automaticamente o estilo de escrita ao perfil, manias e histórico de decisões do juiz ou desembargador do seu caso.",
+      "Domina o Direito brasileiro inteiro — Constituição, Códigos, leis especiais, súmulas e jurisprudência consolidada de STF, STJ, TST e tribunais. Gera a peça perfeita do tipo escolhido, pronta para protocolo.",
     bullets: [
-      "Adaptação ao DNA do julgador",
-      "Citação de precedentes verificados",
-      "Estrutura argumentativa otimizada",
+      "Catálogo de peças com SPEC técnica própria",
+      "Base legal, súmulas e doutrina pertinentes",
+      "Saída pronta para juntada — qualidade de banca top-tier",
     ],
   },
   {
-    id: "mente-julgador",
+    id: "harvey",
     index: "02",
     icon: BrainCircuit,
-    name: "Mente do Julgador",
-    tagline: "Análise preditiva de magistrados",
+    name: "Harvey",
+    tagline: "Refinador jurimétrico ao perfil do julgador",
     description:
-      "Revela como o magistrado costuma decidir casos semelhantes, suas preferências técnicas, vieses doutrinários e o caminho mais curto até o sim.",
+      "Pega a peça do Ross e calibra ao DNA decisório do magistrado: DataJud do CNJ, raspagem de portais de tribunais, doutrina de estimação, súmulas preferidas, taxa de reforma em STJ/STF e produção acadêmica do próprio juiz.",
     bullets: [
-      "Score de propensão decisória",
-      "Mapa de teses preferidas",
-      "Histórico de citações e votos",
+      "DataJud + raspagem de inteiros teores",
+      "NLP da doutrina e súmulas favoritas do juiz",
+      "Termômetro de rigor — blindagem contra reforma",
     ],
   },
   {

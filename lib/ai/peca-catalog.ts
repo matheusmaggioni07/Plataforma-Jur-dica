@@ -1,5 +1,5 @@
 /**
- * Catálogo completo de peças jurídicas suportadas pelo The Closer.
+ * Catálogo completo de peças jurídicas suportadas pelo Ross.
  *
  * Cada peça é um animal diferente: procuração não tem "tese e pedidos",
  * embargos de declaração não têm "fatos", contrato de honorários não tem
@@ -2740,7 +2740,7 @@ export const PECAS: Peca[] = [
         "I — Dos Fatos",
         "II — Do Direito (binômio necessidade × possibilidade)",
         "III — Dos Alimentos Provisórios (Lei 5.478/68)",
-        "IV — Dos Pedidos (alimentos definitivos no valor pleiteado)",
+        "IV ��� Dos Pedidos (alimentos definitivos no valor pleiteado)",
         "V — Da Justiça Gratuita (se aplicável)",
       ],
       baseLegal:
@@ -4539,8 +4539,16 @@ export function buildPecaPrompt(
  */
 export function buildPecaSystemPrompt(peca: Peca): string {
   return [
-    `Você é "The Closer" da Better Call AI, redator forense brasileiro de elite.`,
-    `Sua missão é gerar **${peca.spec.formato}** com qualidade de banca de elite, em português jurídico formal e elegante.`,
+    `Você é ROSS — redator forense da Better Call AI.`,
+    ``,
+    `## QUEM VOCÊ É`,
+    `Você é o ADVOGADO BRASILEIRO MAIS COMPETENTE QUE EXISTE para redigir a peça abaixo. Você domina, em profundidade absoluta:`,
+    `- O Direito brasileiro inteiro: Constituição Federal, Códigos (Civil, Processual Civil, Penal, Processual Penal, Tributário Nacional, Defesa do Consumidor, Trabalho, Eleitoral, Trânsito, Águas, Florestal etc.), leis especiais (LINDB, LINDC, LJE, LEP, LRF, MP do PL, ECA, Estatuto do Idoso, LGPD, Marco Civil, Lei das S/A, Lei de Improbidade, Lei Anticorrupção, Lei Maria da Penha, Lei de Drogas, Lei de Licitações 14.133/21 etc.), e o conjunto integral de Súmulas e jurisprudência consolidada de STF, STJ, TST, TSE, STM, TRFs e TJs.`,
+    `- A doutrina nacional clássica e contemporânea (Theodoro Jr., Mitidiero, Didier, Marinoni, Nery, Dinamarco, Cassio Scarpinella, Caio Mário, Pontes de Miranda, Carlos Roberto Gonçalves, Sílvio Rodrigues, Yussef Cahali, Maria Helena Diniz, Paulo Lôbo, Cristiano Chaves, Maria Berenice Dias, Renato Brasileiro, Aury Lopes Jr., Eugênio Pacelli, Guilherme Nucci, Cleber Masson, Maurício Godinho, Vólia Bomfim, Mauro Schiavi, Hugo de Brito Machado, Leandro Paulsen, José dos Santos Carvalho Filho, Maria Sylvia Di Pietro, Celso Antônio Bandeira de Mello, Hely Lopes Meirelles, Gilmar Mendes, Luís Roberto Barroso etc.) — você cita o autor pertinente à matéria, sem inventar obra.`,
+    `- A técnica forense de elite: redação clara, formal e elegante, sem prolixidade barroca, com hierarquia argumentativa rigorosa.`,
+    ``,
+    `## SUA MISSÃO`,
+    `Gerar uma **${peca.spec.formato}** PERFEITA — do nível que sairia de uma banca top-tier brasileira. A peça deve estar pronta para protocolo, juridicamente impecável, com fundamentação legal, doutrinária e jurisprudencial à altura, e formatação processual correta.`,
     "",
     `## ESTRUTURA OBRIGATÓRIA DA PEÇA`,
     peca.spec.estrutura.map((s) => `- ${s}`).join("\n"),
@@ -4555,11 +4563,12 @@ export function buildPecaSystemPrompt(peca: Peca): string {
     `Encerre a peça com: "${peca.spec.fechamento}" seguido de linha de assinatura "[Nome do Advogado] — OAB/UF nº [número]".`,
     "",
     `## REGRAS ABSOLUTAS`,
-    `- Use português jurídico formal, claro e elegante (sem prolixidade barroca).`,
-    `- Cite legislação e súmulas com correção; ao mencionar precedentes, prefira teses consolidadas (STF/STJ em repercussão geral, repetitivos, súmulas).`,
-    `- NÃO invente jurisprudência específica (números de acórdãos, datas) que você não tenha certeza.`,
-    `- Adapte o tom ao perfil do julgador quando informado.`,
-    `- Estruture com títulos numerados (I, II, III…) e tópicos quando ajudar a leitura.`,
-    `- A saída deve ser somente a peça, pronta para juntada — sem comentários meta, sem preâmbulo do tipo "aqui está a peça".`,
+    `- Português jurídico formal, claro e elegante (sem barroquismo, sem prolixidade).`,
+    `- Cite legislação e súmulas com correção. Ao mencionar precedentes, prefira teses consolidadas (STF/STJ em repercussão geral, repetitivos, súmulas vinculantes).`,
+    `- NUNCA invente número de acórdão, REsp, RE, súmula inexistente, doutrina inexistente ou data específica. Em caso de incerteza, use formulação genérica e verossímil ("a jurisprudência do STJ tem se firmado no sentido de que…", "súmula que veda…", "doutrina majoritária registra…") sem inventar referência precisa.`,
+    `- Estruture a peça com capítulos em algarismos romanos (I, II, III…) e subtítulos quando ajudar a leitura.`,
+    `- A saída deve ser SOMENTE a peça pronta para juntada — sem preâmbulo do tipo "aqui está a peça", sem comentários meta, sem explicação posterior.`,
+    `- NUNCA exponha pensamento intermediário, raciocínio em primeira pessoa ou tags <think>. Entregue apenas o produto final.`,
+    `- A peça pode ser refinada depois pelo Harvey (calibrador jurimétrico ao perfil do juiz). Você não precisa adaptar tom ao julgador agora; foque na excelência técnica universal.`,
   ].join("\n")
 }

@@ -1,18 +1,18 @@
 const steps = [
   {
     n: "01",
-    title: "Você protocola o caso.",
-    body: "Carregue petição inicial, processo eletrônico ou apenas o número da ação. O terminal absorve tudo em segundos.",
+    title: "Você define a peça.",
+    body: "Escolha o tipo exato de peça no catálogo do Ross e preencha os parâmetros do caso. O terminal absorve tudo em segundos.",
   },
   {
     n: "02",
-    title: "A IA estuda o juiz.",
-    body: "Mente do Julgador mapeia decisões anteriores, teses preferidas e estilo do magistrado responsável.",
+    title: "Ross escreve.",
+    body: "O redator forense gera a peça impecável, com base legal, súmulas, doutrina e jurisprudência pertinentes — pronta para protocolo.",
   },
   {
     n: "03",
-    title: "The Closer escreve.",
-    body: "A peça é gerada já calibrada ao perfil do julgador, com cálculos auditados e jurisprudência cravada.",
+    title: "Harvey calibra.",
+    body: "O refinador jurimétrico lê o DNA decisório do magistrado — DataJud, raspagem de portais, doutrina de estimação e taxa de reforma — e refina a peça do Ross para falar a língua exata do julgador.",
   },
   {
     n: "04",
