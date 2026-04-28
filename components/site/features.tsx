@@ -210,7 +210,7 @@ function FeatureCard({ feature }: { feature: Feature }) {
       {/* corner glow */}
       <span
         aria-hidden
-        className="pointer-events-none absolute -right-20 -top-20 h-44 w-44 rounded-full bg-[radial-gradient(circle,oklch(0.62_0.25_295_/_0.18)_0%,transparent_70%)] opacity-0 transition-opacity duration-500 group-hover:opacity-100"
+        className="pointer-events-none absolute -right-20 -top-20 h-44 w-44 rounded-full bg-[radial-gradient(circle,oklch(0.62_0.11_70_/_0.14)_0%,transparent_70%)] opacity-0 transition-opacity duration-500 group-hover:opacity-100"
       />
     </article>
   )

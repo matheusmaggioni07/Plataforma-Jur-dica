@@ -13,7 +13,7 @@ export function Hero() {
       {/* ambient radial glow */}
       <div
         aria-hidden
-        className="absolute inset-x-0 top-0 -z-10 h-[700px] bg-[radial-gradient(60%_55%_at_50%_0%,oklch(0.55_0.22_295_/_0.18)_0%,transparent_60%)]"
+        className="absolute inset-x-0 top-0 -z-10 h-[700px] bg-[radial-gradient(60%_55%_at_50%_0%,oklch(0.62_0.11_70_/_0.12)_0%,transparent_60%)]"
       />
       <div
         aria-hidden
@@ -98,7 +98,7 @@ export function Hero() {
           <div className="mt-10 flex flex-col items-center gap-4 sm:flex-row">
             <a
               href="/login"
-              className="gold-button group inline-flex items-center justify-center gap-2 rounded-full px-7 py-3.5 text-sm font-semibold tracking-wide text-background transition-all hover:-translate-y-0.5"
+              className="dark-button group inline-flex items-center justify-center gap-2 rounded-full px-7 py-3.5 text-sm font-semibold tracking-wide transition-all hover:-translate-y-0.5"
             >
               <span>Entrar no Terminal</span>
               <svg

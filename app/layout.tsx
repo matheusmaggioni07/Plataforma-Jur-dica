@@ -1,23 +1,27 @@
 import type { Metadata, Viewport } from "next"
-import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google"
+import { Inter, Fraunces, Geist_Mono } from "next/font/google"
 import { Analytics } from "@vercel/analytics/next"
 import "./globals.css"
 
-const geist = Geist({
+const inter = Inter({
   subsets: ["latin"],
-  variable: "--font-geist",
+  variable: "--font-inter",
+  display: "swap",
+})
+
+const fraunces = Fraunces({
+  subsets: ["latin"],
+  weight: ["300", "400", "500", "600"],
+  style: ["normal", "italic"],
+  variable: "--font-fraunces",
+  display: "swap",
+  axes: ["opsz"],
 })
 
 const geistMono = Geist_Mono({
   subsets: ["latin"],
   variable: "--font-geist-mono",
-})
-
-const instrumentSerif = Instrument_Serif({
-  subsets: ["latin"],
-  weight: "400",
-  style: ["normal", "italic"],
-  variable: "--font-instrument-serif",
+  display: "swap",
 })
 
 export const metadata: Metadata = {
@@ -42,8 +46,8 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  themeColor: "#000000",
-  colorScheme: "dark",
+  themeColor: "#F7F2EA",
+  colorScheme: "light",
 }
 
 export default function RootLayout({
@@ -54,9 +58,9 @@ export default function RootLayout({
   return (
     <html
       lang="pt-BR"
-      className={`${geist.variable} ${geistMono.variable} ${instrumentSerif.variable} bg-background dark`}
+      className={`${inter.variable} ${fraunces.variable} ${geistMono.variable} bg-background`}
     >
-      <body className="font-sans antialiased bg-background text-foreground selection:bg-gold/30">
+      <body className="font-sans antialiased bg-background text-foreground selection:bg-gold/25">
         {children}
         {process.env.NODE_ENV === "production" && <Analytics />}
       </body>

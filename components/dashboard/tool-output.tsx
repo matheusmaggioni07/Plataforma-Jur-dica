@@ -50,9 +50,9 @@ export function ToolOutput({
             className={
               "h-1.5 w-1.5 rounded-full " +
               (isStreaming
-                ? "bg-gold shadow-[0_0_8px_oklch(0.78_0.13_85_/_0.8)] animate-pulse"
+                ? "bg-gold animate-pulse"
                 : hasOutput
-                  ? "bg-neon shadow-[0_0_8px_oklch(0.62_0.25_295_/_0.8)]"
+                  ? "bg-foreground"
                   : "bg-muted-foreground/40")
             }
           />
@@ -69,7 +69,7 @@ export function ToolOutput({
             type="button"
             onClick={copy}
             disabled={!hasOutput || isStreaming}
-            className="inline-flex items-center gap-1.5 rounded-md border border-border/80 bg-secondary/40 px-2.5 py-1.5 text-[10px] uppercase tracking-[0.18em] text-foreground transition-colors hover:border-gold/40 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-[10px] uppercase tracking-[0.18em] text-foreground transition-colors hover:border-foreground/30 hover:bg-secondary disabled:opacity-50"
           >
             {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
             {copied ? "Copiado" : "Copiar"}
@@ -78,7 +78,7 @@ export function ToolOutput({
             type="button"
             onClick={download}
             disabled={!hasOutput || isStreaming}
-            className="inline-flex items-center gap-1.5 rounded-md border border-border/80 bg-secondary/40 px-2.5 py-1.5 text-[10px] uppercase tracking-[0.18em] text-foreground transition-colors hover:border-gold/40 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-[10px] uppercase tracking-[0.18em] text-foreground transition-colors hover:border-foreground/30 hover:bg-secondary disabled:opacity-50"
           >
             <Download className="h-3 w-3" /> Baixar
           </button>
@@ -100,7 +100,7 @@ export function ToolOutput({
           <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
             <span
               aria-hidden
-              className="flex h-12 w-12 items-center justify-center rounded-full border border-gold/30 bg-gold/5 text-gold"
+              className="flex h-12 w-12 items-center justify-center rounded-full border border-foreground/15 bg-foreground/[0.04] text-gold"
             >
               <Sparkles className="h-5 w-5" />
             </span>
@@ -122,8 +122,8 @@ export function ToolOutput({
 
       {/* Streaming bar */}
       {isStreaming ? (
-        <div className="flex items-center gap-2 border-t border-border/60 bg-background/40 px-5 py-2.5 text-[10px] uppercase tracking-[0.22em] text-gold">
-          <Loader2 className="h-3 w-3 animate-spin" />
+        <div className="flex items-center gap-2 border-t border-border bg-secondary/60 px-5 py-2.5 text-[10px] uppercase tracking-[0.22em] text-foreground">
+          <Loader2 className="h-3 w-3 animate-spin text-gold" />
           Inferência em andamento · Streaming token a token
         </div>
       ) : null}

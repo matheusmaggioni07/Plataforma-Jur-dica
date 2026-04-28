@@ -5,15 +5,19 @@ export function CtaFinal() {
       aria-label="Solicitar acesso ao Better Call AI"
       className="relative mx-auto w-full max-w-7xl px-6 py-32 lg:px-10 lg:py-40"
     >
-      <div className="relative overflow-hidden rounded-3xl border border-border/70 bg-card/40 p-10 backdrop-blur-xl md:p-20">
+      <div className="relative overflow-hidden rounded-3xl border border-border bg-card p-10 shadow-[0_30px_80px_-40px_oklch(0_0_0/0.18)] md:p-20">
         {/* glow */}
         <div
           aria-hidden
-          className="absolute inset-0 bg-[radial-gradient(80%_60%_at_50%_0%,oklch(0.78_0.13_85_/_0.18)_0%,transparent_60%)]"
+          className="absolute inset-0 bg-[radial-gradient(80%_60%_at_50%_0%,oklch(0.62_0.11_70_/_0.12)_0%,transparent_60%)]"
         />
         <div
           aria-hidden
-          className="absolute inset-0 bg-[radial-gradient(60%_50%_at_50%_100%,oklch(0.55_0.22_295_/_0.18)_0%,transparent_60%)]"
+          className="absolute inset-0 bg-[radial-gradient(60%_50%_at_50%_100%,oklch(0.74_0.06_70_/_0.10)_0%,transparent_60%)]"
+        />
+        <div
+          aria-hidden
+          className="absolute inset-0 bg-[radial-gradient(60%_50%_at_50%_100%,oklch(0.5_0.1_65_/_0.12)_0%,transparent_60%)]"
         />
         <div className="grain" />
 
@@ -48,11 +52,11 @@ export function CtaFinal() {
               type="email"
               required
               placeholder="seu@escritorio.adv.br"
-              className="h-12 flex-1 rounded-full border border-border/80 bg-background/60 px-5 text-sm text-foreground placeholder:text-muted-foreground/70 backdrop-blur transition-colors focus:border-gold/60 focus:outline-none focus:ring-2 focus:ring-gold/20"
+              className="h-12 flex-1 rounded-full border border-border bg-background px-5 text-sm text-foreground placeholder:text-muted-foreground/70 transition-colors focus:border-foreground/40 focus:outline-none focus:ring-2 focus:ring-foreground/10"
             />
             <button
               type="submit"
-              className="gold-button group inline-flex h-12 items-center justify-center gap-2 rounded-full px-7 text-sm font-semibold tracking-wide text-background transition-all hover:-translate-y-0.5"
+              className="dark-button group inline-flex h-12 items-center justify-center gap-2 rounded-full px-7 text-sm font-semibold tracking-wide transition-all hover:-translate-y-0.5"
             >
               Entrar no Terminal
               <svg

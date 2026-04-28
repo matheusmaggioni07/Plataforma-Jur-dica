@@ -147,7 +147,7 @@ function Waveform() {
   // 22 bars animated via CSS — each with delay
   const bars = Array.from({ length: 22 })
   return (
-    <div className="flex h-9 items-center justify-between gap-[3px] rounded-md border border-border/60 bg-black/40 px-2">
+    <div className="flex h-9 items-center justify-between gap-[3px] rounded-md border border-border bg-secondary px-2">
       {bars.map((_, i) => (
         <span
           key={i}

@@ -175,12 +175,12 @@ export default async function DashboardHomePage() {
                   <span className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
                     {s.label}
                   </span>
-                  <span
-                    aria-hidden
-                    className="flex h-7 w-7 items-center justify-center rounded-md border border-neon/30 bg-neon/5 text-foreground"
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                  </span>
+                    <span
+                      aria-hidden
+                      className="flex h-7 w-7 items-center justify-center rounded-md border border-border bg-secondary text-foreground"
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                    </span>
                 </div>
                 <div className="flex items-end justify-between">
                   <span className="font-serif text-3xl tracking-tight text-foreground">
@@ -219,7 +219,7 @@ export default async function DashboardHomePage() {
                       </span>
                       <span
                         aria-hidden
-                        className="flex h-8 w-8 items-center justify-center rounded-full border border-neon/30 bg-neon/5 text-foreground transition-colors group-hover:border-gold/50 group-hover:text-gold"
+                        className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-secondary text-foreground transition-colors group-hover:border-foreground group-hover:bg-foreground group-hover:text-background"
                       >
                         <Icon className="h-4 w-4" />
                       </span>
@@ -257,16 +257,14 @@ export default async function DashboardHomePage() {
                     <span
                       className={
                         "inline-flex items-center gap-2 text-[10px] uppercase tracking-[0.22em] " +
-                        (a.accent === "gold" ? "text-gold" : "text-neon")
+                        (a.accent === "gold" ? "text-gold" : "text-foreground")
                       }
                     >
                       <span
                         aria-hidden
                         className={
                           "h-1.5 w-1.5 rounded-full " +
-                          (a.accent === "gold"
-                            ? "bg-gold shadow-[0_0_8px_oklch(0.78_0.13_85_/_0.8)]"
-                            : "bg-neon shadow-[0_0_8px_oklch(0.62_0.25_295_/_0.8)]")
+                          (a.accent === "gold" ? "bg-gold" : "bg-foreground")
                         }
                       />
                       {a.type}

@@ -27,26 +27,18 @@ export default async function DashboardLayout({
 
   return (
     <div className="relative min-h-svh w-full bg-background text-foreground">
-      {/* Background ambience */}
+      {/* Background grid — barely-there, gives the cream surface texture */}
       <div
         aria-hidden
-        className="pointer-events-none fixed inset-0 opacity-[0.10]"
+        className="pointer-events-none fixed inset-0 opacity-[0.04]"
         style={{
           backgroundImage:
-            "linear-gradient(oklch(0.18 0 0) 1px, transparent 1px), linear-gradient(90deg, oklch(0.18 0 0) 1px, transparent 1px)",
-          backgroundSize: "64px 64px",
+            "linear-gradient(oklch(0.18 0.005 80) 1px, transparent 1px), linear-gradient(90deg, oklch(0.18 0.005 80) 1px, transparent 1px)",
+          backgroundSize: "72px 72px",
           maskImage:
             "radial-gradient(ellipse 100% 80% at 50% 0%, black 30%, transparent 80%)",
           WebkitBackdropFilter: "none",
         }}
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none fixed -left-40 top-20 h-[400px] w-[400px] rounded-full bg-[radial-gradient(circle,oklch(0.62_0.25_295_/_0.10)_0%,transparent_70%)]"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none fixed right-0 top-1/2 h-[400px] w-[400px] -translate-y-1/2 rounded-full bg-[radial-gradient(circle,oklch(0.78_0.13_85_/_0.06)_0%,transparent_70%)]"
       />
 
       <DashboardSidebar userName={userName} userEmail={userEmail} />

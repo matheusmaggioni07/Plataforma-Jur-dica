@@ -11,16 +11,20 @@ export default function SignupPage() {
     <main className="relative min-h-svh w-full overflow-hidden bg-background text-foreground">
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 opacity-[0.18]"
+        className="pointer-events-none absolute inset-0 opacity-[0.05]"
         style={{
           backgroundImage:
-            "linear-gradient(oklch(0.18 0 0) 1px, transparent 1px), linear-gradient(90deg, oklch(0.18 0 0) 1px, transparent 1px)",
+            "linear-gradient(oklch(0.18 0.005 80) 1px, transparent 1px), linear-gradient(90deg, oklch(0.18 0.005 80) 1px, transparent 1px)",
           backgroundSize: "56px 56px",
           maskImage:
             "radial-gradient(ellipse 80% 60% at 50% 40%, black 30%, transparent 80%)",
           WebkitMaskImage:
             "radial-gradient(ellipse 80% 60% at 50% 40%, black 30%, transparent 80%)",
         }}
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute left-1/3 top-1/3 h-[600px] w-[600px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,oklch(0.62_0.11_70_/_0.10)_0%,transparent_70%)]"
       />
       <div
         aria-hidden
@@ -37,9 +41,9 @@ export default function SignupPage() {
           <Link href="/" className="group flex items-center gap-2.5">
             <span
               aria-hidden
-              className="relative flex h-7 w-7 items-center justify-center rounded-full border border-gold/40 bg-gold/5"
+              className="relative flex h-7 w-7 items-center justify-center rounded-full border border-foreground/15 bg-foreground"
             >
-              <span className="h-1.5 w-1.5 rounded-full bg-gold shadow-[0_0_10px_2px_oklch(0.78_0.13_85_/_0.6)]" />
+              <span className="h-1.5 w-1.5 rounded-full bg-gold-bright" />
             </span>
             <span className="font-serif text-lg tracking-tight text-foreground">
               Better Call <span className="italic text-gold">AI</span>

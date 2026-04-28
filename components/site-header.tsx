@@ -61,7 +61,7 @@ export function SiteHeader() {
           </Link>
           <Link
             href="/signup"
-            className="gold-button inline-flex h-9 items-center rounded-md px-4 text-[13px] font-medium tracking-wide text-black transition-all"
+            className="dark-button inline-flex h-9 items-center rounded-md px-4 text-[13px] font-medium tracking-wide transition-all"
           >
             Criar conta
           </Link>

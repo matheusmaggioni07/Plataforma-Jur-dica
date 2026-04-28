@@ -45,15 +45,15 @@ export function DashboardSidebar({
   }
 
   return (
-    <aside className="hidden w-72 shrink-0 flex-col border-r border-border/60 bg-background/60 backdrop-blur-xl md:flex md:fixed md:inset-y-0 md:left-0 md:z-40">
+    <aside className="hidden w-72 shrink-0 flex-col border-r border-sidebar-border bg-sidebar md:flex md:fixed md:inset-y-0 md:left-0 md:z-40">
       {/* Logo */}
-      <div className="flex h-16 items-center gap-2.5 border-b border-border/60 px-6">
+      <div className="flex h-16 items-center gap-2.5 border-b border-sidebar-border px-6">
         <Link href="/" className="flex items-center gap-2.5">
           <span
             aria-hidden
-            className="relative flex h-7 w-7 items-center justify-center rounded-full border border-gold/40 bg-gold/5"
+            className="relative flex h-7 w-7 items-center justify-center rounded-full border border-foreground/15 bg-foreground"
           >
-            <span className="h-1.5 w-1.5 rounded-full bg-gold shadow-[0_0_10px_2px_oklch(0.78_0.13_85_/_0.6)]" />
+            <span className="h-1.5 w-1.5 rounded-full bg-gold-bright" />
           </span>
           <span className="font-serif text-base tracking-tight text-foreground">
             Better Call <span className="italic text-gold">AI</span>
@@ -83,8 +83,8 @@ export function DashboardSidebar({
                   className={cn(
                     "group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-all",
                     isActive
-                      ? "bg-secondary/80 text-foreground"
-                      : "text-muted-foreground hover:bg-secondary/50 hover:text-foreground",
+                      ? "bg-foreground text-background"
+                      : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
                   )}
                 >
                   <span
@@ -92,8 +92,8 @@ export function DashboardSidebar({
                     className={cn(
                       "flex h-7 w-7 shrink-0 items-center justify-center rounded-md border transition-colors",
                       isActive
-                        ? "border-gold/40 bg-gold/10 text-gold"
-                        : "border-border/60 bg-background/40 text-muted-foreground group-hover:border-neon/30 group-hover:text-foreground",
+                        ? "border-background/25 bg-background/10 text-background"
+                        : "border-sidebar-border bg-card text-muted-foreground group-hover:border-foreground/40 group-hover:text-foreground",
                     )}
                   >
                     <Icon className="h-3.5 w-3.5" />
@@ -102,7 +102,7 @@ export function DashboardSidebar({
                   <span
                     className={cn(
                       "font-serif text-[10px] italic tracking-[0.2em]",
-                      isActive ? "text-gold/80" : "text-muted-foreground/60",
+                      isActive ? "text-background/70" : "text-muted-foreground/60",
                     )}
                   >
                     {item.code}
@@ -115,9 +115,9 @@ export function DashboardSidebar({
       </nav>
 
       {/* User card */}
-      <div className="border-t border-border/60 p-4">
-        <div className="glass-card flex items-center gap-3 rounded-xl p-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-gold/40 bg-gold/10 font-serif text-sm text-gold">
+      <div className="border-t border-sidebar-border p-4">
+        <div className="flex items-center gap-3 rounded-xl border border-sidebar-border bg-card p-3 shadow-[0_1px_2px_0_oklch(0_0_0/0.04)]">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-foreground font-serif text-sm text-background">
             {userName
               .split(" ")
               .filter(Boolean)
@@ -134,7 +134,7 @@ export function DashboardSidebar({
           </div>
           <button
             type="button"
-            className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive-foreground"
+            className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
             aria-label="Sair do terminal"
             onClick={handleLogout}
           >
