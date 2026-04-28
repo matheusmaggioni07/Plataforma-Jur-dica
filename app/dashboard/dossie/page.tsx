@@ -748,6 +748,7 @@ function DossierPanel({
   onExport: () => void
 }) {
   const empty = !dossier.trim() && !isStreaming && !error
+  const waitingFirstChunk = isStreaming && !dossier.trim()
 
   return (
     <section className="rounded-md border border-ink-border bg-ink-elevated/40 p-4">
@@ -774,6 +775,21 @@ function DossierPanel({
           solvência, perfil processual, pontos de alavancagem e diligências
           recomendadas.
         </p>
+      ) : waitingFirstChunk ? (
+        <div className="rounded border border-ink-border bg-ink p-4 font-mono text-[11px] leading-relaxed text-ink-muted">
+          <p className="mb-1 flex items-center gap-2 text-asset-green">
+            <Loader2 className="h-3 w-3 animate-spin" strokeWidth={1.6} />
+            <span>{">"} estabelecendo conexão com modelo de IA…</span>
+          </p>
+          <p>
+            {">"} Os modelos gratuitos do OpenRouter podem levar até 30s para
+            iniciar o stream em horário de pico. O Sherlock tenta até 3 modelos
+            em cadeia até obter resposta.
+          </p>
+          <p className="mt-1 text-ink-muted/70">
+            {">"} cadeia: openrouter/free → llama-3.3-70b → gemma-3-27b
+          </p>
+        </div>
       ) : (
         <div className="relative">
           <pre className="max-h-[480px] overflow-y-auto whitespace-pre-wrap break-words rounded border border-ink-border bg-ink p-4 font-mono text-[11px] leading-relaxed text-ink-foreground">

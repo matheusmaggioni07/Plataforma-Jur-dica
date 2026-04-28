@@ -1,5 +1,5 @@
 import { streamLegalText, legalTextResponse } from "@/lib/ai/openrouter"
-import type { SherlockScanResult } from "../scan/route"
+import type { SherlockScanResult } from "@/lib/sherlock/types"
 
 export const maxDuration = 90
 
