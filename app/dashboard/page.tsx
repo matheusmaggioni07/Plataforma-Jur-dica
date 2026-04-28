@@ -37,8 +37,9 @@ const tools = [
   {
     href: "/dashboard/calculo",
     code: "III",
-    title: "Cálculo Letal",
-    description: "Cálculos jurídicos com índices oficiais.",
+    title: "Louis",
+    description:
+      "Perícia contábil multiespecialista: 13 módulos de cálculo jurídico com memória analítica.",
     icon: Calculator,
   },
   {
@@ -121,9 +122,9 @@ const activities = [
     accent: "gold",
   },
   {
-    type: "Cálculo",
+    type: "Louis",
     title: "Verbas rescisórias — Reclamada Alfa S/A",
-    detail: "Atualizado pela Selic + Súmula 200 TST",
+    detail: "Atualizado pela Selic + Súmula 200 TST · memória analítica",
     time: "há 2 h",
     accent: "neon",
   },

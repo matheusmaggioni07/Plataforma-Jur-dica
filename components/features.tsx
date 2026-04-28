@@ -48,17 +48,17 @@ const FEATURES: Feature[] = [
     ],
   },
   {
-    id: "calculo-letal",
-    index: "03",
-    icon: Calculator,
-    name: "Cálculo Letal",
-    tagline: "Precisão financeira absoluta",
+    id: "louis",
+    index: "III",
+    title: "Louis",
+    tagline: "Perícia contábil multiespecialista",
     description:
-      "Executa qualquer cálculo jurídico — trabalhista, cível, criminal, tributário — com base nas últimas súmulas e índices oficiais. Zero margem para contestação.",
+      "13 módulos especializados — Correção, Trabalhista, FGTS, PASEP, RMC/RCC, Superendividamento, Revisional, Dosimetria, Progressão, Aluguel, Pensão, INSS e Divórcio. Cada cálculo entrega memória analítica com fundamentação legal, pronta para protocolar.",
+    icon: <Calculator className="h-5 w-5" aria-hidden />,
     bullets: [
-      "Atualização automática de índices",
-      "Memória de cálculo auditável",
-      "Exportação em padrão pericial",
+      "13 calculadoras com fundamentação legal embutida",
+      "Memória analítica ano a ano, auditável",
+      "Auditoria reversa contra cálculos da contraparte",
     ],
   },
   {

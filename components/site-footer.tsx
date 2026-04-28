@@ -10,7 +10,7 @@ const COLUMNS: {
     links: [
       { label: "Ross", href: "#plataforma" },
       { label: "Harvey", href: "#plataforma" },
-      { label: "Cálculo Letal", href: "#plataforma" },
+      { label: "Louis", href: "#plataforma" },
       { label: "Scanner de Provas", href: "#plataforma" },
       { label: "Dossiê Total", href: "#plataforma" },
       { label: "Architect", href: "#plataforma" },

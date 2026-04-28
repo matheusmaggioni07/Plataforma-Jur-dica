@@ -1,333 +1,933 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { Calculator, Coins, Percent, RefreshCcw } from "lucide-react"
+import {
+  ArrowLeft,
+  Banknote,
+  Briefcase,
+  Calculator,
+  Coins,
+  FileText,
+  Gavel,
+  HandCoins,
+  Heart,
+  Home,
+  Landmark,
+  Percent,
+  Scale,
+  Sparkles,
+  Users,
+  Wallet,
+} from "lucide-react"
 import { DashboardTopbar } from "@/components/dashboard/topbar"
 import { PageHeader } from "@/components/dashboard/page-header"
+import {
+  calcCorrecao,
+  calcTrabalhista,
+  calcFGTS,
+  calcPASEP,
+  calcRMC,
+  calcSuperendividamento,
+  calcRevisional,
+  calcDosimetria,
+  calcProgressao,
+  calcAluguel,
+  calcPensao,
+  calcINSS,
+  calcDivorcio,
+  type CalcReport,
+} from "@/lib/louis/calc"
+import { INDICES_META, type IndiceCode } from "@/lib/louis/indices"
 
-type Tab = "rescisao" | "atualizacao" | "juros"
+/* ============================ Catálogo de módulos ============================ */
 
-const tabs: { id: Tab; label: string; icon: typeof Calculator }[] = [
-  { id: "rescisao", label: "Verbas Rescisórias", icon: Calculator },
-  { id: "atualizacao", label: "Atualização Monetária", icon: RefreshCcw },
-  { id: "juros", label: "Juros", icon: Percent },
+type ModuloId =
+  | "correcao"
+  | "trabalhista"
+  | "fgts"
+  | "pasep"
+  | "rmc"
+  | "superendividamento"
+  | "revisional"
+  | "dosimetria"
+  | "progressao"
+  | "aluguel"
+  | "pensao"
+  | "inss"
+  | "divorcio"
+
+interface ModuloMeta {
+  id: ModuloId
+  label: string
+  descricao: string
+  icon: typeof Calculator
+  area: "Civil & Contratos" | "Bancário & Financeiro" | "Trabalhista & Previdenciário" | "Criminal & Execução"
+  accent: string // cor de destaque do ícone
+}
+
+const MODULOS: ModuloMeta[] = [
+  {
+    id: "correcao",
+    label: "Correção de valores",
+    descricao: "IPCA, IGP-M, INPC, Selic, TR — atualização monetária com memória ano a ano.",
+    icon: Calculator,
+    area: "Civil & Contratos",
+    accent: "text-emerald-400",
+  },
+  {
+    id: "trabalhista",
+    label: "Trabalhista",
+    descricao: "Verbas rescisórias completas: saldo, 13º, férias, aviso, FGTS.",
+    icon: Briefcase,
+    area: "Trabalhista & Previdenciário",
+    accent: "text-rose-400",
+  },
+  {
+    id: "fgts",
+    label: "FGTS",
+    descricao: "Saldo + tese de revisão pelo IPCA contra TR (ADI 5090).",
+    icon: Wallet,
+    area: "Trabalhista & Previdenciário",
+    accent: "text-amber-400",
+  },
+  {
+    id: "pasep",
+    label: "PASEP",
+    descricao: "Diferenças não creditadas em conta de servidor público (REsp 1874366).",
+    icon: Landmark,
+    area: "Bancário & Financeiro",
+    accent: "text-violet-400",
+  },
+  {
+    id: "rmc",
+    label: "RMC e RCC",
+    descricao: "Reserva de margem consignável: descontos indevidos + repetição em dobro.",
+    icon: Banknote,
+    area: "Bancário & Financeiro",
+    accent: "text-cyan-400",
+  },
+  {
+    id: "superendividamento",
+    label: "Superendividamento",
+    descricao: "Mínimo existencial e plano de pagamento (Lei 14.181/21).",
+    icon: HandCoins,
+    area: "Bancário & Financeiro",
+    accent: "text-orange-400",
+  },
+  {
+    id: "revisional",
+    label: "Revisional",
+    descricao: "Tabela Price vs SAC + identificação de anatocismo.",
+    icon: Percent,
+    area: "Bancário & Financeiro",
+    accent: "text-blue-400",
+  },
+  {
+    id: "dosimetria",
+    label: "Dosimetria da Pena",
+    descricao: "Método trifásico (CP art. 68): pena-base, intermediária e definitiva.",
+    icon: Gavel,
+    area: "Criminal & Execução",
+    accent: "text-yellow-400",
+  },
+  {
+    id: "progressao",
+    label: "Progressão de Regime",
+    descricao: "Datas de progressão e LC pelo Pacote Anticrime (LEP art. 112).",
+    icon: Scale,
+    area: "Criminal & Execução",
+    accent: "text-fuchsia-400",
+  },
+  {
+    id: "aluguel",
+    label: "Aluguel",
+    descricao: "Reajuste anual + atrasados, multa contratual e juros de mora.",
+    icon: Home,
+    area: "Civil & Contratos",
+    accent: "text-sky-400",
+  },
+  {
+    id: "pensao",
+    label: "Pensão",
+    descricao: "Pensão alimentícia + atrasados corrigidos pelo INPC + Súmula 309.",
+    icon: Users,
+    area: "Civil & Contratos",
+    accent: "text-pink-400",
+  },
+  {
+    id: "inss",
+    label: "INSS",
+    descricao: "Atrasados de benefício previdenciário (INPC + Selic, EC 113/21).",
+    icon: Landmark,
+    area: "Trabalhista & Previdenciário",
+    accent: "text-teal-400",
+  },
+  {
+    id: "divorcio",
+    label: "Divórcio",
+    descricao: "Partilha de bens conforme regime + meação líquida.",
+    icon: Heart,
+    area: "Civil & Contratos",
+    accent: "text-red-400",
+  },
 ]
 
-export default function CalculoPage() {
-  const [tab, setTab] = useState<Tab>("rescisao")
+/* ============================ Página principal ============================ */
+
+export default function LouisPage() {
+  const [moduloId, setModuloId] = useState<ModuloId | null>(null)
+
+  const moduloAtivo = useMemo(
+    () => MODULOS.find((m) => m.id === moduloId) ?? null,
+    [moduloId],
+  )
 
   return (
     <>
-      <DashboardTopbar subtitle="Módulo III · Cálculo Letal" />
+      <DashboardTopbar subtitle="Módulo III · Louis — Perícia Contábil" />
       <PageHeader
         index="III"
-        eyebrow="Cálculo letal"
+        eyebrow="Louis"
         title={
           <>
-            Sem planilha. Sem erro.{" "}
-            <span className="gold-text italic">Sem retrabalho.</span>
+            Perícia contábil com{" "}
+            <span className="gold-text italic">precisão de centavos</span>.
           </>
         }
-        description="Calcule verbas rescisórias, atualização monetária e juros com índices oficiais. Tudo auditado, com memória de cálculo pronta para juntada."
+        description="Louis é o calculista forense definitivo. 13 módulos especializados que executam cálculos jurídicos complexos com fundamentação legal e memória analítica pronta para protocolar — sem planilha, sem retrabalho, sem incidente de liquidação."
       />
 
       <div className="px-6 py-8 lg:px-8">
-        {/* Tabs */}
-        <div className="mb-5 flex flex-wrap items-center gap-1 rounded-full border border-border/80 bg-secondary/40 p-1 backdrop-blur w-fit">
-          {tabs.map((t) => {
-            const Icon = t.icon
-            const active = tab === t.id
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setTab(t.id)}
-                className={
-                  "inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs uppercase tracking-[0.18em] transition-all " +
-                  (active
-                    ? "gold-button text-black"
-                    : "text-muted-foreground hover:text-foreground")
-                }
-              >
-                <Icon className="h-3 w-3" />
-                {t.label}
-              </button>
-            )
-          })}
-        </div>
-
-        {tab === "rescisao" ? <RescisaoCalc /> : null}
-        {tab === "atualizacao" ? <AtualizacaoCalc /> : null}
-        {tab === "juros" ? <JurosCalc /> : null}
+        {moduloAtivo ? (
+          <div className="flex flex-col gap-5">
+            <button
+              type="button"
+              onClick={() => setModuloId(null)}
+              className="inline-flex w-fit items-center gap-2 text-xs uppercase tracking-[0.22em] text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <ArrowLeft className="h-3 w-3" />
+              Voltar aos módulos
+            </button>
+            <ModuloRunner modulo={moduloAtivo} />
+          </div>
+        ) : (
+          <ModulosHub onSelect={setModuloId} />
+        )}
       </div>
     </>
   )
 }
 
-/* ---------- Rescisão ---------- */
+/* ============================ Hub de módulos ============================ */
 
-function RescisaoCalc() {
-  const [salary, setSalary] = useState("5000")
-  const [admission, setAdmission] = useState("2020-01-15")
-  const [dismissal, setDismissal] = useState("2025-04-30")
-  const [reason, setReason] = useState<"sem-justa-causa" | "pedido" | "justa-causa">(
-    "sem-justa-causa",
-  )
-  const [fgtsBalance, setFgtsBalance] = useState("12000")
-
-  const result = useMemo(() => {
-    const s = Number(salary) || 0
-    const fgts = Number(fgtsBalance) || 0
-    const adm = new Date(admission)
-    const dis = new Date(dismissal)
-    if (isNaN(adm.getTime()) || isNaN(dis.getTime()) || dis < adm) {
-      return null
+function ModulosHub({ onSelect }: { onSelect: (id: ModuloId) => void }) {
+  const groups = useMemo(() => {
+    const map = new Map<string, ModuloMeta[]>()
+    for (const m of MODULOS) {
+      const arr = map.get(m.area) ?? []
+      arr.push(m)
+      map.set(m.area, arr)
     }
-
-    // tempo trabalhado em meses e dias (simplificado)
-    const totalMonths =
-      (dis.getFullYear() - adm.getFullYear()) * 12 +
-      (dis.getMonth() - adm.getMonth())
-    const monthsInYear = dis.getMonth() + 1 // meses contados no ano vigente para 13º
-    const daysOfYear = dis.getMonth() * 30 + dis.getDate()
-
-    const saldoSalario = (s / 30) * dis.getDate()
-    const decimoTerceiro = (s / 12) * monthsInYear
-    const feriasProporcionais = (s / 12) * monthsInYear
-    const tercoFerias = feriasProporcionais / 3
-
-    const avisoPrevio =
-      reason === "sem-justa-causa"
-        ? s + Math.min(60, Math.floor(totalMonths / 12) * 3)
-        : 0
-
-    const multaFgts = reason === "sem-justa-causa" ? fgts * 0.4 : 0
-
-    const total =
-      saldoSalario +
-      decimoTerceiro +
-      feriasProporcionais +
-      tercoFerias +
-      avisoPrevio +
-      multaFgts
-
-    return {
-      saldoSalario,
-      decimoTerceiro,
-      feriasProporcionais,
-      tercoFerias,
-      avisoPrevio,
-      multaFgts,
-      total,
-      totalMonths,
-      daysOfYear,
-    }
-  }, [salary, admission, dismissal, reason, fgtsBalance])
+    return Array.from(map.entries())
+  }, [])
 
   return (
-    <div className="grid gap-5 lg:grid-cols-5">
-      <div className="glass-card flex flex-col gap-5 rounded-2xl p-6 lg:col-span-2">
-        <NumberField label="Último salário (R$)" value={salary} onChange={setSalary} />
-        <DateField label="Admissão" value={admission} onChange={setAdmission} />
-        <DateField label="Desligamento" value={dismissal} onChange={setDismissal} />
-        <div className="flex flex-col gap-2">
-          <label className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-            Motivo
-          </label>
-          <select
-            value={reason}
-            onChange={(e) => setReason(e.target.value as typeof reason)}
-            className="h-10 rounded-md border border-border/80 bg-background/60 px-3 text-sm text-foreground outline-none transition-colors focus:border-gold/50"
-          >
-            <option value="sem-justa-causa">Dispensa sem justa causa</option>
-            <option value="pedido">Pedido de demissão</option>
-            <option value="justa-causa">Dispensa por justa causa</option>
-          </select>
-        </div>
-        <NumberField
-          label="Saldo de FGTS depositado (R$)"
-          value={fgtsBalance}
-          onChange={setFgtsBalance}
-          help="Necessário para cálculo da multa de 40% (sem justa causa)."
-        />
-      </div>
-
-      <div className="lg:col-span-3">
-        <ResultBox
-          title="Verbas Rescisórias"
-          subtitle="Memória de cálculo (CLT + Súmula 200 TST)"
-          rows={
-            result
-              ? [
-                  ["Saldo de salário", currency(result.saldoSalario)],
-                  ["13º salário proporcional", currency(result.decimoTerceiro)],
-                  ["Férias proporcionais", currency(result.feriasProporcionais)],
-                  ["+ 1/3 constitucional", currency(result.tercoFerias)],
-                  ["Aviso prévio indenizado", currency(result.avisoPrevio)],
-                  ["Multa 40% sobre FGTS", currency(result.multaFgts)],
-                ]
-              : []
-          }
-          total={result ? currency(result.total) : "—"}
-          footnote={
-            result
-              ? `Período: ${result.totalMonths} meses · Dias do ano vigente: ${result.daysOfYear}`
-              : "Preencha os campos para calcular."
-          }
-        />
-      </div>
+    <div className="flex flex-col gap-8">
+      {groups.map(([area, modulos]) => (
+        <section key={area} className="flex flex-col gap-3">
+          <div className="flex items-center gap-3">
+            <span className="text-[10px] uppercase tracking-[0.28em] text-gold/80">
+              {area}
+            </span>
+            <span className="h-px flex-1 bg-border/60" />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {modulos.map((m) => {
+              const Icon = m.icon
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => onSelect(m.id)}
+                  className="glass-card flex flex-col items-start gap-3 rounded-2xl border border-border/60 p-5 text-left transition-all hover:-translate-y-0.5 hover:border-gold/40 hover:shadow-[0_0_0_1px_rgba(212,175,55,0.18)]"
+                >
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-border/80 bg-secondary/40">
+                    <Icon className={"h-4 w-4 " + m.accent} />
+                  </div>
+                  <span className="font-serif text-base tracking-tight text-foreground">
+                    {m.label}
+                  </span>
+                  <span className="text-[12px] leading-relaxed text-muted-foreground">
+                    {m.descricao}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </section>
+      ))}
     </div>
   )
 }
 
-/* ---------- Atualização Monetária ---------- */
+/* ============================ Runner do módulo selecionado ============================ */
 
-function AtualizacaoCalc() {
-  const [value, setValue] = useState("10000")
-  const [from, setFrom] = useState("2022-01-01")
-  const [to, setTo] = useState("2025-04-01")
-  const [index, setIndex] = useState<"selic" | "ipca" | "tr">("selic")
-
-  // Taxas mensais médias estimadas (índices oficiais brasileiros, demonstrativos).
-  const monthlyRates: Record<string, number> = {
-    selic: 0.0095, // ~12% a.a. (médio recente)
-    ipca: 0.0044, // ~5,4% a.a.
-    tr: 0.0008, // ~1% a.a.
-  }
-
-  const result = useMemo(() => {
-    const v = Number(value) || 0
-    const f = new Date(from)
-    const t = new Date(to)
-    if (isNaN(f.getTime()) || isNaN(t.getTime()) || t < f) return null
-    const months =
-      (t.getFullYear() - f.getFullYear()) * 12 +
-      (t.getMonth() - f.getMonth())
-    const rate = monthlyRates[index]
-    const factor = Math.pow(1 + rate, months)
-    const updated = v * factor
-    const correction = updated - v
-    return { months, factor, updated, correction, rate }
-  }, [value, from, to, index])
-
+function ModuloRunner({ modulo }: { modulo: ModuloMeta }) {
   return (
     <div className="grid gap-5 lg:grid-cols-5">
-      <div className="glass-card flex flex-col gap-5 rounded-2xl p-6 lg:col-span-2">
-        <NumberField label="Valor original (R$)" value={value} onChange={setValue} />
-        <DateField label="Data inicial" value={from} onChange={setFrom} />
-        <DateField label="Data final" value={to} onChange={setTo} />
-        <div className="flex flex-col gap-2">
-          <label className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-            Índice
-          </label>
-          <select
-            value={index}
-            onChange={(e) => setIndex(e.target.value as typeof index)}
-            className="h-10 rounded-md border border-border/80 bg-background/60 px-3 text-sm text-foreground outline-none transition-colors focus:border-gold/50"
-          >
-            <option value="selic">Selic (~12% a.a.)</option>
-            <option value="ipca">IPCA (~5,4% a.a.)</option>
-            <option value="tr">TR (~1% a.a.)</option>
-          </select>
-          <span className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
-            Taxas demonstrativas — produção usa séries oficiais BCB.
-          </span>
-        </div>
-      </div>
-
-      <div className="lg:col-span-3">
-        <ResultBox
-          title="Atualização Monetária"
-          subtitle="Capitalização composta mensal"
-          rows={
-            result
-              ? [
-                  ["Valor original", currency(Number(value))],
-                  ["Período", `${result.months} meses`],
-                  ["Fator de atualização", result.factor.toFixed(6)],
-                  ["Correção acumulada", currency(result.correction)],
-                ]
-              : []
-          }
-          total={result ? currency(result.updated) : "—"}
-          footnote={
-            result
-              ? `Taxa mensal aplicada: ${(result.rate * 100).toFixed(4)}%`
-              : "Preencha os campos para calcular."
-          }
-        />
-      </div>
+      {modulo.id === "correcao" ? <CorrecaoForm /> : null}
+      {modulo.id === "trabalhista" ? <TrabalhistaForm /> : null}
+      {modulo.id === "fgts" ? <FGTSForm /> : null}
+      {modulo.id === "pasep" ? <PASEPForm /> : null}
+      {modulo.id === "rmc" ? <RMCForm /> : null}
+      {modulo.id === "superendividamento" ? <SuperendForm /> : null}
+      {modulo.id === "revisional" ? <RevisionalForm /> : null}
+      {modulo.id === "dosimetria" ? <DosimetriaForm /> : null}
+      {modulo.id === "progressao" ? <ProgressaoForm /> : null}
+      {modulo.id === "aluguel" ? <AluguelForm /> : null}
+      {modulo.id === "pensao" ? <PensaoForm /> : null}
+      {modulo.id === "inss" ? <INSSForm /> : null}
+      {modulo.id === "divorcio" ? <DivorcioForm /> : null}
     </div>
   )
 }
 
-/* ---------- Juros ---------- */
+/* ============================ Formulários por módulo ============================ */
 
-function JurosCalc() {
-  const [principal, setPrincipal] = useState("10000")
-  const [ratePct, setRatePct] = useState("1")
-  const [months, setMonths] = useState("12")
-  const [mode, setMode] = useState<"simples" | "compostos">("compostos")
+function CorrecaoForm() {
+  const [valor, setValor] = useState("10000")
+  const [inicio, setInicio] = useState("2022-01-01")
+  const [fim, setFim] = useState("2026-04-01")
+  const [indice, setIndice] = useState<IndiceCode>("ipca")
 
-  const result = useMemo(() => {
-    const p = Number(principal) || 0
-    const r = (Number(ratePct) || 0) / 100
-    const n = Number(months) || 0
-    if (mode === "simples") {
-      const interest = p * r * n
-      return { interest, total: p + interest, factor: 1 + r * n }
-    }
-    const factor = Math.pow(1 + r, n)
-    const total = p * factor
-    return { interest: total - p, total, factor }
-  }, [principal, ratePct, months, mode])
+  const result = useMemo(
+    () =>
+      calcCorrecao({
+        valor: Number(valor) || 0,
+        inicio,
+        fim,
+        indice,
+      }),
+    [valor, inicio, fim, indice],
+  )
 
   return (
-    <div className="grid gap-5 lg:grid-cols-5">
-      <div className="glass-card flex flex-col gap-5 rounded-2xl p-6 lg:col-span-2">
-        <NumberField label="Capital (R$)" value={principal} onChange={setPrincipal} />
-        <NumberField
-          label="Taxa mensal (%)"
-          value={ratePct}
-          onChange={setRatePct}
-          step="0.01"
+    <>
+      <FormCard title="Parâmetros">
+        <NumberField label="Valor original (R$)" value={valor} onChange={setValor} />
+        <DateField label="Data inicial" value={inicio} onChange={setInicio} />
+        <DateField label="Data final" value={fim} onChange={setFim} />
+        <SelectField
+          label="Índice oficial"
+          value={indice}
+          onChange={(v) => setIndice(v as IndiceCode)}
+          options={Object.values(INDICES_META).map((m) => ({
+            value: m.code,
+            label: m.label,
+          }))}
         />
-        <NumberField label="Período (meses)" value={months} onChange={setMonths} />
-        <div className="flex flex-col gap-2">
-          <label className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-            Regime
-          </label>
-          <select
-            value={mode}
-            onChange={(e) => setMode(e.target.value as typeof mode)}
-            className="h-10 rounded-md border border-border/80 bg-background/60 px-3 text-sm text-foreground outline-none transition-colors focus:border-gold/50"
-          >
-            <option value="compostos">Juros compostos</option>
-            <option value="simples">Juros simples</option>
-          </select>
-        </div>
-      </div>
+      </FormCard>
+      <ResultCard report={result} title="Correção de Valores" />
+    </>
+  )
+}
 
-      <div className="lg:col-span-3">
-        <ResultBox
-          title="Juros"
-          subtitle={mode === "compostos" ? "Capitalização composta" : "Capitalização simples"}
-          rows={[
-            ["Capital", currency(Number(principal))],
-            ["Taxa", `${ratePct}% ao mês`],
-            ["Período", `${months} meses`],
-            ["Fator", result.factor.toFixed(6)],
-            ["Juros acumulados", currency(result.interest)],
+function TrabalhistaForm() {
+  const [salario, setSalario] = useState("3500")
+  const [admissao, setAdmissao] = useState("2020-03-01")
+  const [desligamento, setDesligamento] = useState("2026-03-01")
+  const [motivo, setMotivo] = useState<
+    "sem_justa_causa" | "pedido_demissao" | "justa_causa" | "rescisao_indireta" | "acordo_484A"
+  >("sem_justa_causa")
+  const [saldoFGTS, setSaldoFGTS] = useState("18000")
+  const [feriasVencidas, setFeriasVencidas] = useState(false)
+  const [avisoTrabalhado, setAvisoTrabalhado] = useState(false)
+
+  const result = useMemo(
+    () =>
+      calcTrabalhista({
+        salario: Number(salario) || 0,
+        admissao,
+        desligamento,
+        motivo,
+        saldoFGTS: Number(saldoFGTS) || 0,
+        feriasVencidas,
+        avisoTrabalhado,
+      }),
+    [salario, admissao, desligamento, motivo, saldoFGTS, feriasVencidas, avisoTrabalhado],
+  )
+
+  return (
+    <>
+      <FormCard title="Parâmetros">
+        <NumberField label="Último salário (R$)" value={salario} onChange={setSalario} />
+        <DateField label="Admissão" value={admissao} onChange={setAdmissao} />
+        <DateField label="Desligamento" value={desligamento} onChange={setDesligamento} />
+        <SelectField
+          label="Motivo do desligamento"
+          value={motivo}
+          onChange={(v) => setMotivo(v as typeof motivo)}
+          options={[
+            { value: "sem_justa_causa", label: "Dispensa sem justa causa" },
+            { value: "pedido_demissao", label: "Pedido de demissão" },
+            { value: "justa_causa", label: "Dispensa por justa causa" },
+            { value: "rescisao_indireta", label: "Rescisão indireta (CLT 483)" },
+            { value: "acordo_484A", label: "Acordo (CLT 484-A)" },
           ]}
-          total={currency(result.total)}
-          footnote="Cálculo client-side · Auditoria reversa disponível"
         />
+        <NumberField
+          label="Saldo de FGTS (R$)"
+          value={saldoFGTS}
+          onChange={setSaldoFGTS}
+          help="Base para multa de 40% (sem justa causa) ou 20% (acordo)."
+        />
+        <CheckboxField
+          label="Existem férias vencidas e não gozadas"
+          checked={feriasVencidas}
+          onChange={setFeriasVencidas}
+        />
+        <CheckboxField
+          label="Aviso prévio trabalhado (não indenizar)"
+          checked={avisoTrabalhado}
+          onChange={setAvisoTrabalhado}
+        />
+      </FormCard>
+      <ResultCard report={result} title="Verbas Rescisórias" />
+    </>
+  )
+}
+
+function FGTSForm() {
+  const [salario, setSalario] = useState("3500")
+  const [admissao, setAdmissao] = useState("2015-01-01")
+  const [fim, setFim] = useState("2026-04-01")
+  const [saldo, setSaldo] = useState("38000")
+  const [tese, setTese] = useState(true)
+
+  const result = useMemo(
+    () =>
+      calcFGTS({
+        salarioMedio: Number(salario) || 0,
+        admissao,
+        fim,
+        saldoAtual: Number(saldo) || 0,
+        aplicarTeseIPCA: tese,
+      }),
+    [salario, admissao, fim, saldo, tese],
+  )
+
+  return (
+    <>
+      <FormCard title="Parâmetros">
+        <NumberField label="Salário médio (R$)" value={salario} onChange={setSalario} />
+        <DateField label="Admissão" value={admissao} onChange={setAdmissao} />
+        <DateField label="Data final" value={fim} onChange={setFim} />
+        <NumberField label="Saldo atual informado pela CEF (R$)" value={saldo} onChange={setSaldo} />
+        <CheckboxField label="Aplicar tese de revisão pelo IPCA (ADI 5090)" checked={tese} onChange={setTese} />
+      </FormCard>
+      <ResultCard report={result} title="FGTS — Saldo e Tese Revisional" />
+    </>
+  )
+}
+
+function PASEPForm() {
+  const [saldo, setSaldo] = useState("12000")
+  const [inicio, setInicio] = useState("1985-01-01")
+  const [fim, setFim] = useState("1988-10-04")
+
+  const result = useMemo(
+    () =>
+      calcPASEP({
+        saldoInformado: Number(saldo) || 0,
+        inicioVinculo: inicio,
+        fimVinculo: fim,
+      }),
+    [saldo, inicio, fim],
+  )
+
+  return (
+    <>
+      <FormCard title="Parâmetros">
+        <NumberField label="Saldo informado pelo BB (R$)" value={saldo} onChange={setSaldo} />
+        <DateField label="Início do vínculo público" value={inicio} onChange={setInicio} />
+        <DateField label="Fim da contribuição PASEP" value={fim} onChange={setFim} help="Em regra: 04/10/1988" />
+      </FormCard>
+      <ResultCard report={result} title="PASEP — Diferenças" />
+    </>
+  )
+}
+
+function RMCForm() {
+  const [beneficio, setBeneficio] = useState("2500")
+  const [desconto, setDesconto] = useState("125")
+  const [meses, setMeses] = useState("36")
+  const [pagouCartao, setPagouCartao] = useState(false)
+
+  const result = useMemo(
+    () =>
+      calcRMC({
+        beneficio: Number(beneficio) || 0,
+        descontoMensal: Number(desconto) || 0,
+        mesesDesconto: Number(meses) || 0,
+        jaPagouCartao: pagouCartao,
+      }),
+    [beneficio, desconto, meses, pagouCartao],
+  )
+
+  return (
+    <>
+      <FormCard title="Parâmetros">
+        <NumberField label="Valor do benefício (R$)" value={beneficio} onChange={setBeneficio} />
+        <NumberField label="Desconto mensal indevido (R$)" value={desconto} onChange={setDesconto} />
+        <NumberField label="Meses de desconto" value={meses} onChange={setMeses} step="1" />
+        <CheckboxField label="Cartão consignado já quitado" checked={pagouCartao} onChange={setPagouCartao} />
+      </FormCard>
+      <ResultCard report={result} title="RMC e RCC — Restituição" />
+    </>
+  )
+}
+
+function SuperendForm() {
+  const [renda, setRenda] = useState("3000")
+  const [dividas, setDividas] = useState("80000")
+  const [credores, setCredores] = useState("4")
+
+  const result = useMemo(
+    () =>
+      calcSuperendividamento({
+        rendaLiquida: Number(renda) || 0,
+        totalDividas: Number(dividas) || 0,
+        numCredores: Number(credores) || 1,
+      }),
+    [renda, dividas, credores],
+  )
+
+  return (
+    <>
+      <FormCard title="Parâmetros">
+        <NumberField label="Renda líquida mensal (R$)" value={renda} onChange={setRenda} />
+        <NumberField label="Total de dívidas (R$)" value={dividas} onChange={setDividas} />
+        <NumberField label="Número de credores" value={credores} onChange={setCredores} step="1" />
+      </FormCard>
+      <ResultCard report={result} title="Superendividamento — Plano" />
+    </>
+  )
+}
+
+function RevisionalForm() {
+  const [valor, setValor] = useState("50000")
+  const [taxa, setTaxa] = useState("2.5")
+  const [prazo, setPrazo] = useState("60")
+  const [parcela, setParcela] = useState("1500")
+  const [sistema, setSistema] = useState<"price" | "sac">("price")
+
+  const result = useMemo(
+    () =>
+      calcRevisional({
+        valorContratado: Number(valor) || 0,
+        taxaMensalContratada: Number(taxa) || 0,
+        prazoMeses: Number(prazo) || 1,
+        parcelaPagaInformada: Number(parcela) || 0,
+        sistema,
+      }),
+    [valor, taxa, prazo, parcela, sistema],
+  )
+
+  return (
+    <>
+      <FormCard title="Parâmetros">
+        <NumberField label="Valor contratado (R$)" value={valor} onChange={setValor} />
+        <NumberField label="Taxa mensal contratada (%)" value={taxa} onChange={setTaxa} step="0.01" />
+        <NumberField label="Prazo (meses)" value={prazo} onChange={setPrazo} step="1" />
+        <NumberField label="Parcela cobrada (R$)" value={parcela} onChange={setParcela} />
+        <SelectField
+          label="Sistema declarado"
+          value={sistema}
+          onChange={(v) => setSistema(v as "price" | "sac")}
+          options={[
+            { value: "price", label: "Tabela Price (francês)" },
+            { value: "sac", label: "SAC (constante)" },
+          ]}
+        />
+      </FormCard>
+      <ResultCard report={result} title="Revisional — Anatocismo" />
+    </>
+  )
+}
+
+function DosimetriaForm() {
+  const [min, setMin] = useState("4")
+  const [max, setMax] = useState("10")
+  const [judiciais, setJudiciais] = useState("2")
+  const [agr, setAgr] = useState("1")
+  const [aten, setAten] = useState("0")
+  const [aumento, setAumento] = useState("0.333") // 1/3
+  const [diminuicao, setDiminuicao] = useState("0")
+
+  const result = useMemo(
+    () =>
+      calcDosimetria({
+        penaMinAnos: Number(min) || 0,
+        penaMaxAnos: Number(max) || 0,
+        circunstanciasJudiciaisDesfavoraveis: Number(judiciais) || 0,
+        agravantes: Number(agr) || 0,
+        atenuantes: Number(aten) || 0,
+        causasAumento: Number(aumento) > 0 ? [Number(aumento)] : [],
+        causasDiminuicao: Number(diminuicao) > 0 ? [Number(diminuicao)] : [],
+      }),
+    [min, max, judiciais, agr, aten, aumento, diminuicao],
+  )
+
+  return (
+    <>
+      <FormCard title="Parâmetros">
+        <NumberField label="Pena mínima (anos)" value={min} onChange={setMin} step="0.1" />
+        <NumberField label="Pena máxima (anos)" value={max} onChange={setMax} step="0.1" />
+        <NumberField
+          label="Circunstâncias judiciais desfavoráveis (0–8)"
+          value={judiciais}
+          onChange={setJudiciais}
+          step="1"
+          help="CP art. 59 — culpabilidade, antecedentes, conduta social etc."
+        />
+        <NumberField label="Agravantes" value={agr} onChange={setAgr} step="1" />
+        <NumberField label="Atenuantes" value={aten} onChange={setAten} step="1" />
+        <NumberField
+          label="Causa de aumento (fração — ex.: 0.333 = 1/3)"
+          value={aumento}
+          onChange={setAumento}
+          step="0.001"
+        />
+        <NumberField
+          label="Causa de diminuição (fração — ex.: 0.5 = 1/2)"
+          value={diminuicao}
+          onChange={setDiminuicao}
+          step="0.001"
+        />
+      </FormCard>
+      <ResultCard report={result} title="Dosimetria — Método Trifásico" />
+    </>
+  )
+}
+
+function ProgressaoForm() {
+  const [pena, setPena] = useState("10")
+  const [inicio, setInicio] = useState("2024-01-01")
+  const [tipo, setTipo] = useState<
+    "comum" | "violento" | "hediondo" | "hediondo_morte"
+  >("comum")
+  const [reincidente, setReincidente] = useState(false)
+  const [reincidenciaEsp, setReincidenciaEsp] = useState(false)
+  const [bons, setBons] = useState(true)
+
+  const result = useMemo(
+    () =>
+      calcProgressao({
+        penaTotalAnos: Number(pena) || 0,
+        inicioCumprimento: inicio,
+        tipoCrime: tipo,
+        reincidente,
+        reincidenciaEspecifica: reincidenciaEsp,
+        bonsAntecedentes: bons,
+      }),
+    [pena, inicio, tipo, reincidente, reincidenciaEsp, bons],
+  )
+
+  return (
+    <>
+      <FormCard title="Parâmetros">
+        <NumberField label="Pena total (anos)" value={pena} onChange={setPena} step="0.1" />
+        <DateField label="Início do cumprimento" value={inicio} onChange={setInicio} />
+        <SelectField
+          label="Tipo de crime"
+          value={tipo}
+          onChange={(v) => setTipo(v as typeof tipo)}
+          options={[
+            { value: "comum", label: "Comum (sem violência)" },
+            { value: "violento", label: "Com violência ou grave ameaça" },
+            { value: "hediondo", label: "Hediondo (sem morte)" },
+            { value: "hediondo_morte", label: "Hediondo com resultado morte" },
+          ]}
+        />
+        <CheckboxField label="Reincidente" checked={reincidente} onChange={setReincidente} />
+        <CheckboxField
+          label="Reincidência específica (em hediondo)"
+          checked={reincidenciaEsp}
+          onChange={setReincidenciaEsp}
+        />
+        <CheckboxField label="Bons antecedentes" checked={bons} onChange={setBons} />
+      </FormCard>
+      <ResultCard report={result} title="Progressão de Regime" />
+    </>
+  )
+}
+
+function AluguelForm() {
+  const [valor, setValor] = useState("2500")
+  const [inicio, setInicio] = useState("2024-04-01")
+  const [reajuste, setReajuste] = useState("2026-04-01")
+  const [indice, setIndice] = useState<IndiceCode>("igpm")
+  const [meses, setMeses] = useState("3")
+  const [multa, setMulta] = useState("10")
+
+  const result = useMemo(
+    () =>
+      calcAluguel({
+        valorAtual: Number(valor) || 0,
+        inicioContrato: inicio,
+        dataReajuste: reajuste,
+        indice,
+        mesesAtraso: Number(meses) || 0,
+        multaContratual: Number(multa) || 0,
+      }),
+    [valor, inicio, reajuste, indice, meses, multa],
+  )
+
+  return (
+    <>
+      <FormCard title="Parâmetros">
+        <NumberField label="Aluguel atual (R$)" value={valor} onChange={setValor} />
+        <DateField label="Início do contrato" value={inicio} onChange={setInicio} />
+        <DateField label="Data do reajuste" value={reajuste} onChange={setReajuste} />
+        <SelectField
+          label="Índice contratual"
+          value={indice}
+          onChange={(v) => setIndice(v as IndiceCode)}
+          options={Object.values(INDICES_META).map((m) => ({ value: m.code, label: m.label }))}
+        />
+        <NumberField label="Meses em atraso" value={meses} onChange={setMeses} step="1" />
+        <NumberField label="Multa contratual (%)" value={multa} onChange={setMulta} step="0.5" />
+      </FormCard>
+      <ResultCard report={result} title="Aluguel — Reajuste e Atrasados" />
+    </>
+  )
+}
+
+function PensaoForm() {
+  const [renda, setRenda] = useState("5000")
+  const [perc, setPerc] = useState("30")
+  const [filhos, setFilhos] = useState("2")
+  const [meses, setMeses] = useState("6")
+  const [inicio, setInicio] = useState("2025-10-01")
+
+  const result = useMemo(
+    () =>
+      calcPensao({
+        rendaAlimentante: Number(renda) || 0,
+        percentual: Number(perc) || 0,
+        filhos: Number(filhos) || 1,
+        mesesAtraso: Number(meses) || 0,
+        inicioVigencia: inicio,
+      }),
+    [renda, perc, filhos, meses, inicio],
+  )
+
+  return (
+    <>
+      <FormCard title="Parâmetros">
+        <NumberField label="Renda do alimentante (R$)" value={renda} onChange={setRenda} />
+        <NumberField label="Percentual fixado (%)" value={perc} onChange={setPerc} step="0.5" />
+        <NumberField label="Número de filhos" value={filhos} onChange={setFilhos} step="1" />
+        <NumberField label="Meses em atraso" value={meses} onChange={setMeses} step="1" />
+        <DateField label="Início da vigência da pensão" value={inicio} onChange={setInicio} />
+      </FormCard>
+      <ResultCard report={result} title="Pensão — Atrasados" />
+    </>
+  )
+}
+
+function INSSForm() {
+  const [valor, setValor] = useState("3500")
+  const [dib, setDib] = useState("2022-06-01")
+  const [conc, setConc] = useState("2026-04-01")
+  const [comTeto, setComTeto] = useState(true)
+
+  const result = useMemo(
+    () =>
+      calcINSS({
+        valorBeneficio: Number(valor) || 0,
+        dib,
+        dataConcessao: conc,
+        comTeto,
+      }),
+    [valor, dib, conc, comTeto],
+  )
+
+  return (
+    <>
+      <FormCard title="Parâmetros">
+        <NumberField label="Valor da RMI (R$)" value={valor} onChange={setValor} />
+        <DateField label="DIB — Data Início Benefício" value={dib} onChange={setDib} />
+        <DateField label="Data de concessão (sentença)" value={conc} onChange={setConc} />
+        <CheckboxField label="Aplicar teto do INSS" checked={comTeto} onChange={setComTeto} />
+      </FormCard>
+      <ResultCard report={result} title="INSS — Atrasados" />
+    </>
+  )
+}
+
+function DivorcioForm() {
+  const [regime, setRegime] = useState<
+    "comunhao_parcial" | "comunhao_universal" | "separacao_total" | "participacao_aquestos"
+  >("comunhao_parcial")
+  const [comuns, setComuns] = useState("500000")
+  const [parA, setParA] = useState("50000")
+  const [parB, setParB] = useState("30000")
+  const [dividas, setDividas] = useState("80000")
+  const [casamento, setCasamento] = useState("2010-06-15")
+  const [separacao, setSeparacao] = useState("2026-01-01")
+
+  const result = useMemo(
+    () =>
+      calcDivorcio({
+        regime,
+        bensComuns: Number(comuns) || 0,
+        bensParticularesA: Number(parA) || 0,
+        bensParticularesB: Number(parB) || 0,
+        dividasComuns: Number(dividas) || 0,
+        dataCasamento: casamento,
+        dataSeparacao: separacao,
+      }),
+    [regime, comuns, parA, parB, dividas, casamento, separacao],
+  )
+
+  return (
+    <>
+      <FormCard title="Parâmetros">
+        <SelectField
+          label="Regime de bens"
+          value={regime}
+          onChange={(v) => setRegime(v as typeof regime)}
+          options={[
+            { value: "comunhao_parcial", label: "Comunhão parcial" },
+            { value: "comunhao_universal", label: "Comunhão universal" },
+            { value: "separacao_total", label: "Separação total" },
+            { value: "participacao_aquestos", label: "Participação nos aquestos" },
+          ]}
+        />
+        <NumberField label="Bens comuns (R$)" value={comuns} onChange={setComuns} />
+        <NumberField label="Particulares de A (R$)" value={parA} onChange={setParA} />
+        <NumberField label="Particulares de B (R$)" value={parB} onChange={setParB} />
+        <NumberField label="Dívidas comuns (R$)" value={dividas} onChange={setDividas} />
+        <DateField label="Data do casamento" value={casamento} onChange={setCasamento} />
+        <DateField label="Data da separação de fato" value={separacao} onChange={setSeparacao} />
+      </FormCard>
+      <ResultCard report={result} title="Divórcio — Partilha" />
+    </>
+  )
+}
+
+/* ============================ Componentes compartilhados ============================ */
+
+function FormCard({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="glass-card flex flex-col gap-5 rounded-2xl p-6 lg:col-span-2">
+      <div className="flex items-center gap-2">
+        <Sparkles className="h-3.5 w-3.5 text-gold" />
+        <span className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+          {title}
+        </span>
       </div>
+      {children}
     </div>
   )
 }
 
-/* ---------- Shared UI ---------- */
+function ResultCard({ report, title }: { report: CalcReport; title: string }) {
+  const totalLabel = report.totalLabel ?? "Total"
+  const totalText =
+    typeof report.total === "number"
+      ? Number.isFinite(report.total)
+        ? report.total.toLocaleString("pt-BR", {
+            style: "currency",
+            currency: "BRL",
+            minimumFractionDigits: 2,
+          })
+        : "—"
+      : "—"
+
+  return (
+    <div className="lg:col-span-3">
+      <div className="glass-card flex h-full min-h-[460px] flex-col overflow-hidden rounded-2xl">
+        <header className="flex items-center justify-between border-b border-border/60 px-5 py-3">
+          <div className="flex items-center gap-2">
+            <Coins className="h-3.5 w-3.5 text-gold" />
+            <span className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+              Memória de cálculo · Louis
+            </span>
+          </div>
+          <span className="font-serif text-sm tracking-tight text-foreground">{title}</span>
+        </header>
+
+        <div className="flex-1 overflow-y-auto p-6">
+          {report.rows.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Preencha os parâmetros para gerar a memória.</p>
+          ) : (
+            <ul className="flex flex-col divide-y divide-border/60">
+              {report.rows.map((r, idx) => (
+                <li
+                  key={`${r.label}-${idx}`}
+                  className="flex items-start justify-between gap-4 py-2.5"
+                >
+                  <div className="flex min-w-0 flex-col">
+                    <span className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
+                      {r.label}
+                    </span>
+                    {r.hint ? (
+                      <span className="mt-0.5 text-[11px] text-muted-foreground/80">
+                        {r.hint}
+                      </span>
+                    ) : null}
+                  </div>
+                  <span className="shrink-0 text-right font-mono text-sm text-foreground">
+                    {r.value}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {report.fundamento.length > 0 ? (
+            <section className="mt-6 flex flex-col gap-2 rounded-xl border border-border/60 bg-secondary/20 p-4">
+              <div className="flex items-center gap-2">
+                <FileText className="h-3.5 w-3.5 text-gold" />
+                <span className="text-[10px] uppercase tracking-[0.22em] text-gold/80">
+                  Fundamentação legal
+                </span>
+              </div>
+              <ul className="flex flex-col gap-1.5">
+                {report.fundamento.map((f, idx) => (
+                  <li
+                    key={idx}
+                    className="text-[12px] leading-relaxed text-muted-foreground"
+                  >
+                    {f}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+        </div>
+
+        <footer className="border-t border-border/60 bg-background/40 px-6 py-4">
+          <div className="flex items-end justify-between gap-3">
+            <div className="flex flex-col">
+              <span className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+                {totalLabel}
+              </span>
+              <span className="font-serif text-3xl tracking-tight gold-text">{totalText}</span>
+            </div>
+            {report.footnote ? (
+              <span className="max-w-[60%] text-right text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+                {report.footnote}
+              </span>
+            ) : null}
+          </div>
+        </footer>
+      </div>
+    </div>
+  )
+}
 
 function NumberField({
   label,
@@ -355,9 +955,7 @@ function NumberField({
         onChange={(e) => onChange(e.target.value)}
         className="h-10 rounded-md border border-border/80 bg-background/60 px-3 font-mono text-sm text-foreground outline-none transition-colors focus:border-gold/50"
       />
-      {help ? (
-        <span className="text-[10px] text-muted-foreground">{help}</span>
-      ) : null}
+      {help ? <span className="text-[10px] text-muted-foreground">{help}</span> : null}
     </div>
   )
 }
@@ -366,10 +964,12 @@ function DateField({
   label,
   value,
   onChange,
+  help,
 }: {
   label: string
   value: string
   onChange: (v: string) => void
+  help?: string
 }) {
   return (
     <div className="flex flex-col gap-2">
@@ -382,73 +982,60 @@ function DateField({
         onChange={(e) => onChange(e.target.value)}
         className="h-10 rounded-md border border-border/80 bg-background/60 px-3 font-mono text-sm text-foreground outline-none transition-colors focus:border-gold/50"
       />
+      {help ? <span className="text-[10px] text-muted-foreground">{help}</span> : null}
     </div>
   )
 }
 
-function ResultBox({
-  title,
-  subtitle,
-  rows,
-  total,
-  footnote,
+function SelectField({
+  label,
+  value,
+  onChange,
+  options,
 }: {
-  title: string
-  subtitle: string
-  rows: [string, string][]
-  total: string
-  footnote: string
+  label: string
+  value: string
+  onChange: (v: string) => void
+  options: { value: string; label: string }[]
 }) {
   return (
-    <div className="glass-card flex h-full min-h-[460px] flex-col overflow-hidden rounded-2xl">
-      <div className="flex items-center justify-between border-b border-border/60 px-5 py-3">
-        <div className="flex items-center gap-2">
-          <Coins className="h-3.5 w-3.5 text-gold" />
-          <span className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-            {subtitle}
-          </span>
-        </div>
-        <span className="font-serif text-sm tracking-tight text-foreground">{title}</span>
-      </div>
-
-      <div className="flex-1 overflow-y-auto p-6">
-        {rows.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{footnote}</p>
-        ) : (
-          <ul className="flex flex-col divide-y divide-border/60">
-            {rows.map(([k, v]) => (
-              <li key={k} className="flex items-center justify-between py-2.5">
-                <span className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
-                  {k}
-                </span>
-                <span className="font-mono text-sm text-foreground">{v}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      <div className="border-t border-border/60 bg-background/40 px-6 py-4">
-        <div className="flex items-end justify-between">
-          <div className="flex flex-col">
-            <span className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-              Total
-            </span>
-            <span className="font-serif text-3xl tracking-tight gold-text">{total}</span>
-          </div>
-          <span className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
-            {footnote}
-          </span>
-        </div>
-      </div>
+    <div className="flex flex-col gap-2">
+      <label className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+        {label}
+      </label>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="h-10 rounded-md border border-border/80 bg-background/60 px-3 text-sm text-foreground outline-none transition-colors focus:border-gold/50"
+      >
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
     </div>
   )
 }
 
-function currency(n: number) {
-  return n.toLocaleString("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-    minimumFractionDigits: 2,
-  })
+function CheckboxField({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string
+  checked: boolean
+  onChange: (v: boolean) => void
+}) {
+  return (
+    <label className="flex cursor-pointer items-center gap-3">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="h-4 w-4 rounded border-border/80 bg-background/60 text-gold focus:ring-gold/40"
+      />
+      <span className="text-xs text-muted-foreground">{label}</span>
+    </label>
+  )
 }
