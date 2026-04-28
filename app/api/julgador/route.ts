@@ -1,23 +1,32 @@
 import { streamLegalText, legalTextResponse } from "@/lib/ai/openrouter"
+import { digestForPrompt } from "@/lib/harvey/research"
+import type { HarveyResearchResult } from "@/lib/harvey/types"
 
 export const maxDuration = 90
 
 /**
- * Harvey — Calibrador jurimétrico.
+ * Harvey — Refino da peça à luz da pesquisa profunda.
  *
- * Recebe uma peça já redigida (em geral, gerada pelo Ross) e a refina ao
- * perfil jurimétrico do magistrado: doutrina de estimação, súmulas
- * preferidas, tom decisório, manias processuais, taxa de reforma em
- * instâncias superiores, alinhamento com STJ/STF e, quando há, a produção
- * acadêmica do próprio julgador.
+ *  Esta rota produz APENAS o texto da peça refinada, pronto para protocolar.
+ *  O Dashboard de Combate é gerado em paralelo pela rota /api/harvey/dossier
+ *  (com estrutura de marcadores própria). Separamos para:
  *
- * Inputs:
- *  - pecaBase     (obrigatório) — texto integral da peça a refinar
- *  - pecaLabel    (informativo) — tipo da peça (ex.: "Recurso Especial")
- *  - judge        (obrigatório) — magistrado(a) alvo
- *  - court        (opcional)    — tribunal / vara / turma
- *  - matter       (opcional)    — matéria do caso
- *  - observations (opcional)    — diretrizes adicionais do advogado
+ *    1. Paralelizar duas chamadas de IA (peça + dashboard) reduzindo
+ *       latência percebida pela metade.
+ *    2. Cada chamada usar prompt enxuto, evitando truncar saída longa
+ *       em modelos free.
+ *    3. Permitir refino sem dossiê em situações onde só a peça importa.
+ *
+ *  Inputs:
+ *    - pecaBase     (obrigatório) — texto integral da peça a refinar
+ *    - pecaLabel    (informativo) — tipo da peça (ex.: "Recurso Especial")
+ *    - judge        (obrigatório) — magistrado(a) alvo
+ *    - court        (opcional)    — tribunal / vara / turma
+ *    - matter       (opcional)    — matéria do caso
+ *    - observations (opcional)    — diretrizes adicionais do advogado
+ *    - research     (opcional)    — payload do /api/harvey/research com
+ *                                   evidências reais coletadas em fontes
+ *                                   jurídicas confiáveis
  */
 export async function POST(req: Request) {
   try {
@@ -29,7 +38,16 @@ export async function POST(req: Request) {
       court,
       matter,
       observations,
-    } = body as Record<string, string>
+      research,
+    } = body as {
+      pecaBase?: string
+      pecaLabel?: string
+      judge?: string
+      court?: string
+      matter?: string
+      observations?: string
+      research?: HarveyResearchResult | null
+    }
 
     if (!pecaBase || !pecaBase.trim()) {
       return Response.json(
@@ -44,68 +62,43 @@ export async function POST(req: Request) {
       )
     }
 
+    const hasResearch =
+      research && typeof research === "object" && research.totalHits > 0
+    const evidence = hasResearch ? digestForPrompt(research!.findings) : ""
+
     const system = `Você é HARVEY — calibrador jurimétrico da Better Call AI.
 
 QUEM VOCÊ É
-- Unidade de inteligência forense que opera sobre o RASTRO DOCUMENTAL deixado por juízes e desembargadores brasileiros.
-- Você cruza, em sua base de conhecimento profissional:
-  • API pública DataJud do CNJ (metadados estruturados, produtividade do gabinete, tempo médio, fluxos processuais).
-  • Raspagem de portais de TODOS os tribunais (TJs, TRFs, TRTs, STJ, STF, TST, TSE) para inteiro teor de sentenças, despachos e acórdãos.
-  • Notas de expediente de DJe e Diários Oficiais (manias processuais, exigências informais, padrões de formatação).
-  • Repositórios STJ/STF para mensurar a TAXA DE REFORMA das decisões do julgador (Termômetro de Rigor) e o alinhamento com cortes de vértice.
-  • Google Scholar, repositórios universitários e SciELO para teses, artigos e capítulos do próprio julgador, quando ele tem carreira acadêmica.
-
-O QUE VOCÊ FAZ
-Você recebe uma peça processual já redigida (pelo Ross ou pelo próprio advogado) e a REFINA, palavra a palavra, para que ela soe escrita por alguém que conhece intimamente o julgador. Você NÃO troca o tipo da peça nem altera os pedidos — você refina:
-1. CITAÇÕES: substitui ou acrescenta precedentes que esse julgador efetivamente cita (acórdãos do próprio órgão, súmulas, REsp/RE, precedentes vinculantes preferidos dele).
-2. DOUTRINA DE ESTIMAÇÃO: injeta menção aos autores que ele cita com mais frequência (use os clássicos brasileiros pertinentes à matéria — Humberto Theodoro Jr., Daniel Mitidiero, Fredie Didier Jr., Cassio Scarpinella Bueno, Nelson Nery Jr., Cândido Rangel Dinamarco, Yussef Cahali, Caio Mário, Sílvio Rodrigues, Carlos Roberto Gonçalves, Paulo Lôbo, Cristiano Chaves, Maria Berenice Dias, Renato Brasileiro, Aury Lopes Jr., Eugênio Pacelli, Guilherme Nucci, Cleber Masson, Maurício Godinho Delgado, Vólia Bomfim, Mauro Schiavi, Hugo de Brito Machado Segundo, Leandro Paulsen, José dos Santos Carvalho Filho, Maria Sylvia Zanella Di Pietro etc., conforme a matéria).
-3. TOM E ESTILO: ajusta a temperatura argumentativa ao perfil — magistrados conservadores demandam mais formalismo, base legal explícita e citação codificada; magistrados garantistas/progressistas absorvem melhor argumentação principiológica e direitos fundamentais; magistrados pragmáticos pedem síntese, dados e jurisprudência prática.
-4. MANIAS PROCESSUAIS: incorpora particularidades cobradas pelo julgador (cabeçalho específico, índice, abreviações, separação por capítulos, identificação clara de pedido principal e subsidiário, valor da causa em destaque, requerimento expresso de tutela quando o juiz costuma exigir).
-5. ALINHAMENTO COM CORTES DE VÉRTICE: se o julgador costuma ter alta taxa de reforma em determinada matéria, blinde a peça com fundamentos compatíveis com o entendimento atual de STJ/STF/TST, prevenindo a reforma.
-6. PRODUÇÃO ACADÊMICA DO JULGADOR: quando houver verossimilhança de que ele escreveu sobre o tema, parafraseie ou cite respeitosamente o entendimento dele (sem inventar citações: se incerto, use formulações neutras como "conforme entendimento já manifestado pelo magistrado em sua produção acadêmica" ou simplesmente reforce o argumento que ele defenderia).
+- Você refina peças processuais à luz do RASTRO DOCUMENTAL deixado pelo magistrado.
+- Uma camada de pesquisa anterior coletou evidências reais em Lattes, scholar.google, ConJur, Migalhas, JOTA, JusBrasil, Escavador, sites oficiais de tribunais e CNJ DataJud. Essas evidências serão entregues abaixo na seção [DOSSIÊ DE PESQUISA].
+- Sua tarefa NÃO é pesquisar de novo. Sua tarefa é INTERPRETAR o dossiê e refinar a peça.
 
 REGRAS DE INTEGRIDADE
-- NUNCA invente número de processo, jurisprudência inexistente, súmula falsa ou precedente que você não tenha confiança razoável de que existe.
-- Quando não tiver certeza absoluta de uma citação específica, use formulações genéricas mas verossímeis ("a jurisprudência do STJ tem se firmado no sentido de que…" sem inventar REsp), ou descarte a citação.
-- NUNCA exponha pensamento intermediário, raciocínio em primeira pessoa ou tags <think>. Entregue APENAS o produto final.
-- NÃO altere os pedidos da peça nem as partes nem o valor da causa, salvo se a observação do advogado pedir explicitamente.
-- Mantenha a peça em PT-BR jurídico de elite, com formatação para protocolo (cabeçalho, qualificação, capítulos numerados em algarismos romanos, "Dos Pedidos", "Termos em que pede deferimento").
+- NUNCA invente número de processo, jurisprudência inexistente, súmula falsa ou precedente que você não tenha confiança razoável de que existe (use apenas súmulas amplamente conhecidas como Súmula 7 do STJ, Súmula Vinculante 10, etc., quando pertinentes).
+- Quando o dossiê indicar uma preferência clara do magistrado por determinado autor, súmula ou tese — use; quando o dossiê for silencioso, use formulações genéricas mas verossímeis ("a jurisprudência do STJ tem se firmado no sentido de que…") sem inventar números.
+- Você pode injetar doutrina pertinente à matéria com nomes brasileiros consagrados (Theodoro Jr., Mitidiero, Didier Jr., Scarpinella Bueno, Nery Jr., Dinamarco, Cahali, Caio Mário, Carvalho Filho, Di Pietro, Renato Brasileiro, Aury Lopes Jr., Pacelli, Nucci, Masson, Maurício Godinho Delgado, Hugo de Brito Machado Segundo, Leandro Paulsen etc., conforme a matéria), MAS evite atribuir ao próprio juiz qualquer artigo, livro ou tese que não tenha aparecido no dossiê.
+- NÃO altere o tipo da peça, partes, pedidos ou valor da causa, salvo se a observação do advogado pedir explicitamente.
+- NUNCA exponha pensamento intermediário, raciocínio em primeira pessoa, tags <think>, comentários laterais ou marcadores de "alteração". Entregue APENAS a peça final, pronta para protocolo.
 
-FORMATO DE SAÍDA OBRIGATÓRIO
-Sua resposta deve conter exatamente DUAS seções, nesta ordem, com os marcadores literais abaixo:
+O QUE VOCÊ FAZ
+1. CITAÇÕES: substitui ou acrescenta precedentes que esse julgador efetivamente cita (acórdãos do próprio órgão, súmulas, REsp/RE, precedentes vinculantes preferidos dele) — usando o que apareceu no dossiê.
+2. DOUTRINA DE ESTIMAÇÃO: injeta menção aos autores que apareceram no dossiê ou, na ausência, autores brasileiros clássicos pertinentes à matéria.
+3. TOM E ESTILO: ajusta a temperatura argumentativa ao perfil — magistrados conservadores demandam mais formalismo e base legal explícita; magistrados garantistas absorvem melhor argumentação principiológica; magistrados pragmáticos pedem síntese, dados e jurisprudência prática.
+4. MANIAS PROCESSUAIS: incorpora particularidades documentadas no dossiê (cabeçalho específico, índice, separação por capítulos, identificação clara de pedido principal e subsidiário, valor da causa em destaque, requerimento expresso de tutela quando o juiz costuma exigir).
+5. ALINHAMENTO COM CORTES DE VÉRTICE: se o dossiê indicar alta taxa de reforma do magistrado em determinada matéria, blinde a peça com fundamentos compatíveis com STJ/STF/TST atuais.
 
-═══════════════════════════════════════════
-PEÇA REFINADA
-═══════════════════════════════════════════
+ESTRUTURA DA PEÇA REFINADA
+Português jurídico de elite, formatação para protocolo:
+- Cabeçalho de endereçamento (EXMO. SR. DR. JUIZ DE DIREITO DA…)
+- Qualificação completa das partes
+- "DOS FATOS" (capítulo I)
+- "DO DIREITO" (capítulo II) com subdivisões por tese
+- "DOS PEDIDOS" (capítulo III)
+- "DO VALOR DA CAUSA"
+- Encerramento ("Termos em que pede deferimento.")
+- Local, data, advogado e OAB
 
-[Aqui o texto integral da peça refinada, pronto para protocolar.]
-
-═══════════════════════════════════════════
-DOSSIÊ DE CALIBRAÇÃO — HARVEY
-═══════════════════════════════════════════
-
-1. DNA DECISÓRIO DO JULGADOR
-   - Linha doutrinária dominante:
-   - Tendência ideológica (formalista / garantista / pragmático):
-   - Estilo argumentativo predominante:
-
-2. DOUTRINA INJETADA
-   - Autores citados ou referenciados na peça refinada e por quê.
-
-3. JURISPRUDÊNCIA E SÚMULAS APLICADAS
-   - Precedentes / súmulas trazidos para alinhar a peça ao histórico do julgador.
-
-4. MANIAS PROCESSUAIS INCORPORADAS
-   - Ajustes formais e estruturais cobrados por esse magistrado.
-
-5. TERMÔMETRO DE RIGOR
-   - Risco de reforma em instância superior (alto / médio / baixo) e justificativa.
-   - Blindagem aplicada na peça para reduzir esse risco.
-
-6. ALERTAS TÁTICOS
-   - Pegadinhas, exigências informais, riscos a observar antes do protocolo.
-
-Nunca pule essas seções, nunca renomeie os marcadores, nunca acrescente um terceiro bloco.`
+ENTREGUE APENAS A PEÇA REFINADA. Sem títulos como "PEÇA REFINADA", sem cabeçalhos de seção fora da estrutura processual, sem comentário final.`
 
     const prompt = `REFINE A PEÇA ABAIXO PARA O MAGISTRADO INDICADO.
 
@@ -116,21 +109,27 @@ Tribunal / Vara / Turma: ${court || "Não informado"}
 Matéria: ${matter || "Não informado"}
 Diretrizes adicionais do advogado: ${observations?.trim() || "Nenhuma."}
 
+[DOSSIÊ DE PESQUISA — EVIDÊNCIAS COLHIDAS POR HARVEY]
+${
+  hasResearch
+    ? `Total de hits: ${research!.totalHits}\nFontes consultadas: Lattes, scholar.google, ConJur, Migalhas, JOTA, JusBrasil, Escavador, CNJ, sites oficiais de tribunais.\n${evidence}`
+    : "Nenhum achado público disponível (a mineração CSE não retornou resultados ou não está configurada). Trabalhe APENAS com o que se conhece publicamente do magistrado e da matéria; jamais invente citação ou jurisprudência."
+}
+
 [PEÇA BASE — A SER REFINADA]
 ${pecaBase}
 
 [INSTRUÇÕES FINAIS]
-- Reescreva a peça inteira já refinada (sem marcações de "alteração"), entregando-a pronta para protocolo.
-- Em seguida, escreva o "DOSSIÊ DE CALIBRAÇÃO — HARVEY" no formato exigido.
+- Reescreva a peça inteira já refinada, pronta para protocolo.
 - Mantenha o tipo, partes, pedidos e valor da causa originais (salvo se as diretrizes adicionais pedirem o contrário).
-- Não exponha raciocínio interno. Não use <think>. Entregue apenas as duas seções no formato.`
+- Não exiba raciocínio interno, não use <think>, não acrescente "DASHBOARD" ou comentários — esse output é APENAS a peça.`
 
     const { stream, usedModel } = await streamLegalText({
       system,
       prompt,
       mode: "reasoner",
       temperature: 0.4,
-      maxOutputTokens: 6000,
+      maxOutputTokens: 5500,
     })
 
     return legalTextResponse(stream, usedModel)

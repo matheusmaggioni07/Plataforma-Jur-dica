@@ -15,12 +15,6 @@ const TONES = [
   "Próximo e humanizado",
 ] as const
 
-interface ArchitectResponse {
-  html: string
-  usedModel: string
-  templateLabel: string
-}
-
 export default function ArchitectPage() {
   const [firmName, setFirmName] = useState("")
   const [areas, setAreas] = useState("")
@@ -37,16 +31,13 @@ export default function ArchitectPage() {
   const [html, setHtml] = useState("")
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [usedModel, setUsedModel] = useState<string | null>(null)
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (!firmName.trim() || !areas.trim()) {
-      setError("Informe o nome da banca e pelo menos uma área de atuação.")
-      return
-    }
-    setError(null)
+    if (!firmName.trim()) return
+
     setLoading(true)
+    setError(null)
     setHtml("")
 
     try {
@@ -68,22 +59,27 @@ export default function ArchitectPage() {
         }),
       })
 
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}))
-        throw new Error(data?.error || `Erro ${res.status} ao gerar site`)
+      const data = await res.json().catch(() => null)
+
+      if (!res.ok || !data?.html) {
+        throw new Error(
+          data?.error ||
+            "Não foi possível compilar o site. Tente novamente em alguns segundos.",
+        )
       }
 
-      const data = (await res.json()) as ArchitectResponse
       setHtml(data.html)
-      setUsedModel(data.usedModel)
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro inesperado")
+      const msg = err instanceof Error ? err.message : String(err)
+      setError(msg)
     } finally {
       setLoading(false)
     }
   }
 
   function handleReset() {
+    setHtml("")
+    setError(null)
     setFirmName("")
     setAreas("")
     setAudience("")
@@ -91,12 +87,7 @@ export default function ArchitectPage() {
     setContactEmail("")
     setContactPhone("")
     setContactCity("")
-    setHtml("")
-    setError(null)
-    setUsedModel(null)
   }
-
-  const selectedTemplate = TEMPLATES.find((t) => t.id === templateId)!
 
   return (
     <>
@@ -110,7 +101,7 @@ export default function ArchitectPage() {
             <span className="gold-text italic">elite jurídica</span>.
           </>
         }
-        description="Skeletons premium codificados à mão + IA escrevendo a copy. Layout, animações, tipografia e responsividade garantidos. Resultado em ~15s, autocontido, pronto para deploy."
+        description="Escolha um template profissional, descreva a banca e o Architect compila um site institucional completo, autocontido e pronto para deploy. Layouts esculpidos por designers — copy editorial gerada pela IA."
       />
 
       <div className="grid gap-5 px-4 py-6 sm:px-6 sm:py-8 lg:grid-cols-12 lg:px-8">
@@ -132,7 +123,7 @@ export default function ArchitectPage() {
                 Geração de site
               </p>
               <p className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-                Skeleton premium · IA injeta conteúdo
+                Skeleton premium · Copy editorial IA
               </p>
             </div>
           </div>
@@ -152,11 +143,6 @@ export default function ArchitectPage() {
                 />
               ))}
             </div>
-            <p className="text-[10px] leading-relaxed text-muted-foreground">
-              <span className="text-foreground">{selectedTemplate.label}</span>
-              {" — "}
-              {selectedTemplate.vibe}
-            </p>
           </fieldset>
 
           {/* ===================== Identidade da banca ===================== */}
@@ -169,7 +155,6 @@ export default function ArchitectPage() {
                 placeholder="Ex.: Maggioni Advogados Associados"
                 required
                 className={inputCls}
-                maxLength={80}
               />
             </Field>
 
@@ -180,8 +165,6 @@ export default function ArchitectPage() {
                 onChange={(e) => setAreas(e.target.value)}
                 placeholder="Ex.: Empresarial, Tributário, Trabalhista"
                 className={inputCls}
-                maxLength={200}
-                required
               />
             </Field>
 
@@ -207,7 +190,6 @@ export default function ArchitectPage() {
                   onChange={(e) => setContactCity(e.target.value)}
                   placeholder="Ex.: São Paulo"
                   className={inputCls}
-                  maxLength={60}
                 />
               </Field>
             </div>
@@ -219,7 +201,6 @@ export default function ArchitectPage() {
                 onChange={(e) => setAudience(e.target.value)}
                 placeholder="Ex.: C-level de empresas mid-market"
                 className={inputCls}
-                maxLength={120}
               />
             </Field>
 
@@ -230,7 +211,6 @@ export default function ArchitectPage() {
                 rows={4}
                 placeholder="Ex.: Banca boutique que combina litígio agressivo com consultivo preventivo orientado a dados"
                 className={`${inputCls} resize-none py-2.5 leading-relaxed`}
-                maxLength={500}
               />
             </Field>
           </div>
@@ -266,7 +246,6 @@ export default function ArchitectPage() {
                 onChange={(e) => setContactEmail(e.target.value)}
                 placeholder="contato@banca.com.br"
                 className={inputCls}
-                maxLength={120}
               />
               <input
                 type="tel"
@@ -274,16 +253,9 @@ export default function ArchitectPage() {
                 onChange={(e) => setContactPhone(e.target.value)}
                 placeholder="(11) 3000-0000"
                 className={inputCls}
-                maxLength={30}
               />
             </div>
           </fieldset>
-
-          {error ? (
-            <p className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-[11px] leading-relaxed text-destructive-foreground">
-              {error}
-            </p>
-          ) : null}
 
           {/* ============= Actions ============= */}
           <div className="mt-1 flex flex-wrap items-center gap-2">
@@ -313,12 +285,6 @@ export default function ArchitectPage() {
               <RotateCcw className="h-3 w-3" /> Limpar
             </button>
           </div>
-
-          {usedModel ? (
-            <p className="text-[10px] leading-relaxed text-muted-foreground">
-              IA: <span className="text-foreground">{prettyModel(usedModel)}</span>
-            </p>
-          ) : null}
         </form>
 
         {/* ===================== Coluna direita — Preview ===================== */}
@@ -398,11 +364,4 @@ function Toggle({
       </span>
     </button>
   )
-}
-
-function prettyModel(used: string) {
-  // "openrouter:nvidia/llama-3.1-nemotron-70b-instruct:free" -> "nemotron-70b"
-  const slug = used.split(":").slice(1).join(":")
-  const last = slug.split("/").pop() || slug
-  return last.replace(/:free$/, "").replace(/-instruct$/, "")
 }
