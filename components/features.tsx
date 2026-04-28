@@ -20,31 +20,17 @@ type Feature = {
 
 const FEATURES: Feature[] = [
   {
-    id: "louis",
-    index: "III",
-    title: "Louis",
-    tagline: "Perícia contábil multiespecialista",
+    id: "ross",
+    index: "01",
+    icon: FileSignature,
+    name: "Ross",
+    tagline: "Redator forense de elite",
     description:
-      "13 módulos especializados de cálculo jurídico — Correção, Trabalhista, FGTS, PASEP, RMC/RCC, Superendividamento, Revisional, Dosimetria, Progressão, Aluguel, Pensão, INSS e Divórcio. Cada cálculo entrega memória analítica com fundamentação legal pronta para protocolar.",
-    icon: <Calculator className="h-5 w-5" aria-hidden />,
+      "Cria a peça processual perfeita do tipo escolhido, do zero. Petição inicial, contestação, recurso, agravo — Ross domina cada rito, linguagem e topografia argumentativa. Entrega o texto pronto para você refinar com o Harvey.",
     bullets: [
-      "13 calculadoras com fundamentação legal embutida",
-      "Memória de cálculo ano a ano, auditável",
-      "Resultados em padrão pericial — resistem a impugnação",
-    ],
-  },
-  {
-    id: "saul",
-    index: "IV",
-    title: "Saul",
-    tagline: "Inteligência sensorial e auditoria de provas",
-    description:
-      "Whisper-large-v3 transcreve áudios e vídeos com precisão milimétrica e timestamps; o Saul identifica oradores, cruza o que foi dito com os documentos do processo e devolve mapa de contradições, hesitações, alertas de risco de mentira e perguntas de acareação prontas para a audiência.",
-    icon: <Mic className="h-5 w-5" aria-hidden />,
-    bullets: [
-      "Transcrição forense Whisper + diarização automática",
-      "Cross-reference áudio × documentos do processo",
-      "Mapa de calor: hesitações, contradições e perguntas de acareação",
+      "Catálogo de mais de 70 peças processuais",
+      "Estrutura, linguagem e citações no padrão pericial",
+      "Pronto para refino jurimétrico com o Harvey",
     ],
   },
   {
@@ -63,12 +49,12 @@ const FEATURES: Feature[] = [
   },
   {
     id: "louis",
-    index: "III",
-    title: "Louis",
+    index: "03",
+    icon: Calculator,
+    name: "Louis",
     tagline: "Perícia contábil multiespecialista",
     description:
       "13 módulos especializados — Correção, Trabalhista, FGTS, PASEP, RMC/RCC, Superendividamento, Revisional, Dosimetria, Progressão, Aluguel, Pensão, INSS e Divórcio. Cada cálculo entrega memória analítica com fundamentação legal, pronta para protocolar.",
-    icon: <Calculator className="h-5 w-5" aria-hidden />,
     bullets: [
       "13 calculadoras com fundamentação legal embutida",
       "Memória analítica ano a ano, auditável",
@@ -76,17 +62,17 @@ const FEATURES: Feature[] = [
     ],
   },
   {
-    id: "scanner-provas",
+    id: "saul",
     index: "04",
     icon: Mic,
-    name: "Scanner de Provas e Áudio",
-    tagline: "Transcrição forense em tempo real",
+    name: "Saul",
+    tagline: "Inteligência sensorial e auditoria de provas",
     description:
-      "Transcreve audiências enquanto acontecem e identifica contradições, omissões e padrões suspeitos nos depoimentos. O que escapou ao seu ouvido, não escapa à IA.",
+      "Whisper-large-v3 transcreve áudios e vídeos com precisão milimétrica e timestamps; o Saul identifica oradores, cruza o que foi dito com os documentos do processo e devolve mapa de contradições, hesitações, alertas de risco de mentira e perguntas de acareação.",
     bullets: [
-      "Diarização por interlocutor",
-      "Detecção de contradições",
-      "Linha do tempo do depoimento",
+      "Transcrição forense Whisper + diarização automática",
+      "Cross-reference áudio × documentos do processo",
+      "Mapa de calor com perguntas de acareação geradas",
     ],
   },
   {
@@ -162,7 +148,7 @@ function FeatureCard({ feature }: { feature: Feature }) {
     <article className="glass-card group relative flex flex-col gap-6 rounded-none border-0 bg-background p-8 sm:p-10">
       {/* Top row */}
       <div className="flex items-start justify-between">
-        <div className="flex h-11 w-11 items-center justify-center rounded-md border border-border bg-secondary/60 transition-colors group-hover:border-neon/40 group-hover:bg-secondary">
+        <div className="flex h-11 w-11 items-center justify-center rounded-md border border-border bg-secondary/60 transition-colors group-hover:border-foreground/30 group-hover:bg-secondary">
           <Icon
             className="h-5 w-5 text-foreground/90 transition-colors group-hover:text-gold"
             strokeWidth={1.4}
@@ -177,7 +163,7 @@ function FeatureCard({ feature }: { feature: Feature }) {
         <h3 className="font-serif text-2xl tracking-tight text-foreground">
           {feature.name}
         </h3>
-        <p className="mt-1 text-[13px] tracking-wide text-gold/90">
+        <p className="mt-1 text-[13px] tracking-wide text-gold">
           {feature.tagline}
         </p>
       </div>
