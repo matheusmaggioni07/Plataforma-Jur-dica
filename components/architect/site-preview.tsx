@@ -13,21 +13,30 @@ import {
   Smartphone,
   Tablet,
 } from "lucide-react"
-import {
-  extractHtml,
-  extractTitle,
-  getSiteStats,
-  isPreviewable,
-} from "@/lib/architect/extract-html"
 
 type Viewport = "desktop" | "tablet" | "mobile"
 type Mode = "preview" | "code"
 
 interface Props {
-  raw: string
-  isStreaming: boolean
+  /** HTML já completo e renderizado pelo skeleton no servidor. */
+  html: string
+  loading: boolean
   error: string | null
   firmName: string
+}
+
+/* Estatísticas computadas a partir do HTML completo */
+function getSiteStats(html: string) {
+  const lines = html ? html.split("\n").length : 0
+  const kb = html ? (new Blob([html]).size / 1024).toFixed(1) : "0"
+  const sectionMatches = html.match(/<section\b/gi)
+  const sections = sectionMatches?.length ?? 0
+  return { lines, kb, sections }
+}
+
+function extractTitle(html: string, fallback: string) {
+  const m = html.match(/<title>([^<]+)<\/title>/i)
+  return m?.[1]?.trim() || fallback
 }
 
 const VIEWPORTS: Record<
@@ -39,17 +48,15 @@ const VIEWPORTS: Record<
   mobile: { label: "Mobile", icon: Smartphone, width: "390px" },
 }
 
-export function SitePreview({ raw, isStreaming, error, firmName }: Props) {
+export function SitePreview({ html, loading, error, firmName }: Props) {
   const [viewport, setViewport] = useState<Viewport>("desktop")
   const [mode, setMode] = useState<Mode>("preview")
   const [copied, setCopied] = useState(false)
 
-  const html = useMemo(() => extractHtml(raw), [raw])
   const stats = useMemo(() => getSiteStats(html), [html])
-  const previewable = isPreviewable(html)
 
-  const empty = !raw && !isStreaming && !error
-  const earlyStream = isStreaming && !previewable
+  const empty = !html && !loading && !error
+  const building = loading && !html
 
   function handleCopy() {
     if (!html) return
@@ -149,7 +156,7 @@ export function SitePreview({ raw, isStreaming, error, firmName }: Props) {
 
         {/* Stats (lado direito) */}
         <div className="ml-auto flex flex-wrap items-center gap-2 text-[10px] uppercase tracking-[0.16em] text-muted-foreground sm:gap-3">
-          {isStreaming ? (
+          {loading ? (
             <span className="inline-flex items-center gap-1.5 text-gold">
               <Loader2 className="h-3 w-3 animate-spin" />
               <span>Construindo</span>
@@ -220,7 +227,7 @@ export function SitePreview({ raw, isStreaming, error, firmName }: Props) {
           <EmptyState />
         ) : error ? (
           <ErrorState error={error} />
-        ) : earlyStream ? (
+        ) : building ? (
           <BuildingState title={extractTitle(html, firmName || "Seu site")} />
         ) : mode === "preview" ? (
           <div className="flex h-full w-full items-start justify-center overflow-auto p-3 sm:p-4">
@@ -277,14 +284,15 @@ function BuildingState({ title }: { title: string }) {
       </div>
       <div className="flex flex-col gap-1">
         <span className="text-[10px] uppercase tracking-[0.32em] text-gold">
-          Compilando estrutura
+          Compilando posicionamento
         </span>
         <p className="font-serif text-lg tracking-tight text-foreground">
           Esculpindo {title}…
         </p>
         <p className="max-w-sm text-pretty text-xs leading-relaxed text-muted-foreground">
-          O modelo está escrevendo HTML, configurando Tailwind, posicionando
-          tipografia e amarrando a SEO. Pode levar até 60s para sites longos.
+          A IA está redigindo a copy editorial — tagline, hero, descrições de
+          área, depoimentos — enquanto o skeleton premium cuida do design.
+          Cerca de 15s.
         </p>
       </div>
     </div>

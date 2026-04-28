@@ -10,11 +10,15 @@ interface Props {
 }
 
 /**
- * Mini-preview visual de cada template — uma "thumbnail" abstrata que comunica
- * a paleta e o tom (display serif vs sans, contraste claro/escuro, accent).
+ * Mini-preview visual de cada template — comunica a paleta dominante e o
+ * arquétipo (boutique, litigation, tech, tradicional) via swatch + microcopy.
+ *
+ * O HTML profissional vive nos skeletons (`lib/architect/skeletons/*`); aqui
+ * só representamos o "cartão de visita" do template no seletor.
  */
 export function TemplateCard({ template, selected, onSelect }: Props) {
-  const p = template.palette
+  // Paleta de fundo derivada do swatch para cada arquétipo
+  const archetypeBg = ARCHETYPE_BG[template.id]
 
   return (
     <button
@@ -28,54 +32,42 @@ export function TemplateCard({ template, selected, onSelect }: Props) {
       }
       aria-pressed={selected}
     >
-      {/* Mini-preview canvas */}
+      {/* Mini-preview canvas — paleta do template */}
       <div
         className="relative h-24 w-full overflow-hidden"
-        style={{ backgroundColor: p.surface }}
+        style={archetypeBg}
       >
-        {/* Faixa de "header" */}
-        <div
-          className="absolute left-3 right-3 top-3 flex items-center justify-between"
-          style={{ color: p.ink }}
-        >
+        {/* Header faixa */}
+        <div className="absolute left-3 right-3 top-3 flex items-center justify-between">
           <span
             className="text-[8px] font-semibold tracking-[0.18em]"
-            style={{
-              fontFamily: `'${template.fonts.display}', serif`,
-            }}
+            style={{ color: archetypeBg.color, fontFamily: "Georgia, serif" }}
           >
             {template.label.split(" ")[0].toUpperCase()}
           </span>
           <span
             className="h-1 w-6 rounded-full"
-            style={{ backgroundColor: p.primary, opacity: 0.7 }}
+            style={{ backgroundColor: template.swatch, opacity: 0.85 }}
           />
         </div>
 
-        {/* Hero "tipográfico" */}
+        {/* Hero tipográfico */}
         <div
           className="absolute bottom-3 left-3 right-3"
-          style={{
-            color: p.ink,
-            fontFamily: `'${template.fonts.display}', serif`,
-          }}
+          style={{ color: archetypeBg.color, fontFamily: "Georgia, serif" }}
         >
           <div className="text-[15px] leading-none">
             Excelência
-            <span
-              className="italic"
-              style={{ color: p.primary }}
-            >
+            <span className="italic" style={{ color: template.swatch }}>
               .
             </span>
           </div>
           <div
             className="mt-1 h-0.5 w-8"
-            style={{ backgroundColor: p.primary }}
+            style={{ backgroundColor: template.swatch }}
           />
         </div>
 
-        {/* Selected check */}
         {selected ? (
           <span
             className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-gold text-black"
@@ -104,4 +96,18 @@ export function TemplateCard({ template, selected, onSelect }: Props) {
       </div>
     </button>
   )
+}
+
+/**
+ * Background hex puro para cada arquétipo — tem que casar visualmente com o
+ * skeleton equivalente (`lib/architect/skeletons/*`).
+ */
+const ARCHETYPE_BG: Record<
+  ArchitectTemplate["id"],
+  { backgroundColor: string; color: string }
+> = {
+  "boutique-classic": { backgroundColor: "#F5EFE6", color: "#1A1714" },
+  "litigation-power": { backgroundColor: "#0A0A0B", color: "#F4F1EC" },
+  "tech-forward": { backgroundColor: "#FAFAFA", color: "#0F172A" },
+  "traditional-authority": { backgroundColor: "#F4EFE5", color: "#1B2A4E" },
 }

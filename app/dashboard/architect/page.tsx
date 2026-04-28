@@ -1,10 +1,9 @@
 "use client"
 
 import { useState } from "react"
-import { Loader2, Play, RotateCcw, Sparkles, Square } from "lucide-react"
+import { Loader2, Play, RotateCcw, Sparkles } from "lucide-react"
 import { DashboardTopbar } from "@/components/dashboard/topbar"
 import { PageHeader } from "@/components/dashboard/page-header"
-import { useTextStream } from "@/hooks/use-text-stream"
 import { TEMPLATES, type TemplateId } from "@/lib/architect/templates"
 import { TemplateCard } from "@/components/architect/template-card"
 import { SitePreview } from "@/components/architect/site-preview"
@@ -15,6 +14,12 @@ const TONES = [
   "Acadêmico e técnico",
   "Próximo e humanizado",
 ] as const
+
+interface ArchitectResponse {
+  html: string
+  usedModel: string
+  templateLabel: string
+}
 
 export default function ArchitectPage() {
   const [firmName, setFirmName] = useState("")
@@ -29,31 +34,56 @@ export default function ArchitectPage() {
   const [contactPhone, setContactPhone] = useState("")
   const [contactCity, setContactCity] = useState("")
 
-  const { output, isStreaming, error, run, stop, reset } = useTextStream()
+  const [html, setHtml] = useState("")
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [usedModel, setUsedModel] = useState<string | null>(null)
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    run({
-      endpoint: "/api/architect",
-      body: {
-        firmName,
-        areas,
-        tone,
-        audience,
-        edge,
-        templateId,
-        includeTeam,
-        includeTestimonials,
-        contactEmail,
-        contactPhone,
-        contactCity,
-      },
-    })
+    if (!firmName.trim() || !areas.trim()) {
+      setError("Informe o nome da banca e pelo menos uma área de atuação.")
+      return
+    }
+    setError(null)
+    setLoading(true)
+    setHtml("")
+
+    try {
+      const res = await fetch("/api/architect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          firmName,
+          areas,
+          tone,
+          audience,
+          edge,
+          templateId,
+          includeTeam,
+          includeTestimonials,
+          contactEmail,
+          contactPhone,
+          contactCity,
+        }),
+      })
+
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        throw new Error(data?.error || `Erro ${res.status} ao gerar site`)
+      }
+
+      const data = (await res.json()) as ArchitectResponse
+      setHtml(data.html)
+      setUsedModel(data.usedModel)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro inesperado")
+    } finally {
+      setLoading(false)
+    }
   }
 
   function handleReset() {
-    stop()
-    reset()
     setFirmName("")
     setAreas("")
     setAudience("")
@@ -61,7 +91,12 @@ export default function ArchitectPage() {
     setContactEmail("")
     setContactPhone("")
     setContactCity("")
+    setHtml("")
+    setError(null)
+    setUsedModel(null)
   }
+
+  const selectedTemplate = TEMPLATES.find((t) => t.id === templateId)!
 
   return (
     <>
@@ -75,7 +110,7 @@ export default function ArchitectPage() {
             <span className="gold-text italic">elite jurídica</span>.
           </>
         }
-        description="Escolha um template, descreva a banca e o Architect compila um site HTML completo, autocontido e pronto para deploy. Sem build step, sem dependências externas — só fazer upload."
+        description="Skeletons premium codificados à mão + IA escrevendo a copy. Layout, animações, tipografia e responsividade garantidos. Resultado em ~15s, autocontido, pronto para deploy."
       />
 
       <div className="grid gap-5 px-4 py-6 sm:px-6 sm:py-8 lg:grid-cols-12 lg:px-8">
@@ -97,7 +132,7 @@ export default function ArchitectPage() {
                 Geração de site
               </p>
               <p className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-                Nemotron · DeepSeek · Llama 3.3
+                Skeleton premium · IA injeta conteúdo
               </p>
             </div>
           </div>
@@ -117,6 +152,11 @@ export default function ArchitectPage() {
                 />
               ))}
             </div>
+            <p className="text-[10px] leading-relaxed text-muted-foreground">
+              <span className="text-foreground">{selectedTemplate.label}</span>
+              {" — "}
+              {selectedTemplate.vibe}
+            </p>
           </fieldset>
 
           {/* ===================== Identidade da banca ===================== */}
@@ -129,6 +169,7 @@ export default function ArchitectPage() {
                 placeholder="Ex.: Maggioni Advogados Associados"
                 required
                 className={inputCls}
+                maxLength={80}
               />
             </Field>
 
@@ -139,6 +180,8 @@ export default function ArchitectPage() {
                 onChange={(e) => setAreas(e.target.value)}
                 placeholder="Ex.: Empresarial, Tributário, Trabalhista"
                 className={inputCls}
+                maxLength={200}
+                required
               />
             </Field>
 
@@ -164,6 +207,7 @@ export default function ArchitectPage() {
                   onChange={(e) => setContactCity(e.target.value)}
                   placeholder="Ex.: São Paulo"
                   className={inputCls}
+                  maxLength={60}
                 />
               </Field>
             </div>
@@ -175,6 +219,7 @@ export default function ArchitectPage() {
                 onChange={(e) => setAudience(e.target.value)}
                 placeholder="Ex.: C-level de empresas mid-market"
                 className={inputCls}
+                maxLength={120}
               />
             </Field>
 
@@ -185,6 +230,7 @@ export default function ArchitectPage() {
                 rows={4}
                 placeholder="Ex.: Banca boutique que combina litígio agressivo com consultivo preventivo orientado a dados"
                 className={`${inputCls} resize-none py-2.5 leading-relaxed`}
+                maxLength={500}
               />
             </Field>
           </div>
@@ -196,7 +242,7 @@ export default function ArchitectPage() {
             </legend>
             <Toggle
               label="Equipe / sócios"
-              hint="3-4 sócios com fotos, bios curtas e LinkedIn"
+              hint="3-4 sócios com bios curtas e LinkedIn"
               checked={includeTeam}
               onChange={setIncludeTeam}
             />
@@ -220,6 +266,7 @@ export default function ArchitectPage() {
                 onChange={(e) => setContactEmail(e.target.value)}
                 placeholder="contato@banca.com.br"
                 className={inputCls}
+                maxLength={120}
               />
               <input
                 type="tel"
@@ -227,18 +274,25 @@ export default function ArchitectPage() {
                 onChange={(e) => setContactPhone(e.target.value)}
                 placeholder="(11) 3000-0000"
                 className={inputCls}
+                maxLength={30}
               />
             </div>
           </fieldset>
+
+          {error ? (
+            <p className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-[11px] leading-relaxed text-destructive-foreground">
+              {error}
+            </p>
+          ) : null}
 
           {/* ============= Actions ============= */}
           <div className="mt-1 flex flex-wrap items-center gap-2">
             <button
               type="submit"
-              disabled={isStreaming || !firmName}
+              disabled={loading || !firmName}
               className="gold-button inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-md px-4 text-xs font-medium tracking-wide text-black disabled:opacity-60 sm:flex-none"
             >
-              {isStreaming ? (
+              {loading ? (
                 <>
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   Construindo…
@@ -250,30 +304,28 @@ export default function ArchitectPage() {
                 </>
               )}
             </button>
-            {isStreaming ? (
-              <button
-                type="button"
-                onClick={stop}
-                className="inline-flex h-11 items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-4 text-xs uppercase tracking-[0.18em] text-destructive-foreground transition-colors hover:border-destructive/60"
-              >
-                <Square className="h-3 w-3" /> Parar
-              </button>
-            ) : null}
             <button
               type="button"
               onClick={handleReset}
-              className="inline-flex h-11 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-gold/40 hover:text-foreground"
+              disabled={loading}
+              className="inline-flex h-11 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-gold/40 hover:text-foreground disabled:opacity-60"
             >
               <RotateCcw className="h-3 w-3" /> Limpar
             </button>
           </div>
+
+          {usedModel ? (
+            <p className="text-[10px] leading-relaxed text-muted-foreground">
+              IA: <span className="text-foreground">{prettyModel(usedModel)}</span>
+            </p>
+          ) : null}
         </form>
 
         {/* ===================== Coluna direita — Preview ===================== */}
         <div className="lg:col-span-7 xl:col-span-8">
           <SitePreview
-            raw={output}
-            isStreaming={isStreaming}
+            html={html}
+            loading={loading}
             error={error}
             firmName={firmName}
           />
@@ -346,4 +398,11 @@ function Toggle({
       </span>
     </button>
   )
+}
+
+function prettyModel(used: string) {
+  // "openrouter:nvidia/llama-3.1-nemotron-70b-instruct:free" -> "nemotron-70b"
+  const slug = used.split(":").slice(1).join(":")
+  const last = slug.split("/").pop() || slug
+  return last.replace(/:free$/, "").replace(/-instruct$/, "")
 }
