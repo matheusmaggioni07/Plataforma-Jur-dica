@@ -1,27 +1,9 @@
-import { streamText, convertToModelMessages, type UIMessage } from "ai"
+import { type UIMessage } from "ai"
 import { createClient } from "@/lib/supabase/server"
 import { displayNameFromUser } from "@/lib/user-display"
-import { model } from "@/lib/ai/openrouter"
+import { streamChatWithFallback } from "@/lib/ai/openrouter"
 
 export const maxDuration = 60
-
-/** Cadeia híbrida Groq + OpenRouter (abril/2026).
- *
- *  Groq tem latência <500ms TTFT e estabilidade alta no free tier — primeira
- *  escolha. OpenRouter `:free` fica como rede de segurança caso Groq esteja
- *  com rate limit. Slugs com prefixo `groq:` são roteados pelo helper
- *  `model()` para o provider Groq via @ai-sdk/groq. */
-const CHAT_CHAIN = [
-  // Primária — Groq (instantânea)
-  "groq:llama-3.3-70b-versatile",
-  "groq:openai/gpt-oss-20b",
-  "groq:llama-3.1-8b-instant",
-  "groq:gemma2-9b-it",
-  // Secundária — OpenRouter free (rede de segurança)
-  "openrouter/free",
-  "meta-llama/llama-3.3-70b-instruct:free",
-  "google/gemma-3-27b-it:free",
-]
 
 export async function POST(req: Request) {
   const supabase = await createClient()
@@ -62,35 +44,24 @@ Regras absolutas:
 - Nunca prometa resultado certo. Linguagem probabilística e estratégica.
 - Use marcadores e listas curtas quando ajudar a clareza.`
 
-  const modelMessages = await convertToModelMessages(messages)
-
-  const errors: string[] = []
-  for (const slug of CHAT_CHAIN) {
-    try {
-      const result = streamText({
-        model: model(slug),
-        system,
-        messages: modelMessages,
-        temperature: 0.5,
-        onError({ error }) {
-          console.log(`[v0] chat onError [${slug}]:`, error)
-        },
-      })
-      console.log(`[v0] chat streaming via ${slug}`)
-      return result.toUIMessageStreamResponse()
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      console.log(`[v0] chat model ${slug} failed:`, msg)
-      errors.push(`${slug}: ${msg}`)
-    }
+  try {
+    const { response } = await streamChatWithFallback({
+      system,
+      messages,
+      temperature: 0.5,
+      chain: "chat",
+    })
+    return response
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    console.log(`[v0] chat all models exhausted: ${msg}`)
+    // Mensagem genérica — nunca expõe erro técnico ao usuário.
+    return Response.json(
+      {
+        error:
+          "Estamos com sobrecarga momentânea. Aguarde alguns segundos e tente novamente.",
+      },
+      { status: 503 },
+    )
   }
-
-  console.log(`[v0] chat all models failed: ${errors.join(" | ")}`)
-  return Response.json(
-    {
-      error:
-        "Estamos com sobrecarga momentânea. Aguarde alguns segundos e tente novamente.",
-    },
-    { status: 503 },
-  )
 }
