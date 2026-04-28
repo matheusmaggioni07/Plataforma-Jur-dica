@@ -40,7 +40,7 @@ const FEATURES: Feature[] = [
     tagline: "Inteligência sensorial e auditoria de provas",
     description:
       "Whisper-large-v3 transcreve áudios e vídeos com precisão milimétrica e timestamps; o Saul identifica oradores, cruza o que foi dito com os documentos do processo e devolve mapa de contradições, hesitações, alertas de risco de mentira e perguntas de acareação prontas para a audiência.",
-    icon: <Scan className="h-5 w-5" aria-hidden />,
+    icon: <Mic className="h-5 w-5" aria-hidden />,
     bullets: [
       "Transcrição forense Whisper + diarização automática",
       "Cross-reference áudio × documentos do processo",
