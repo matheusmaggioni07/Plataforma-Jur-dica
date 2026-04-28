@@ -43,7 +43,7 @@ export default async function DashboardLayout({
 
       <DashboardSidebar userName={userName} userEmail={userEmail} />
 
-      <div className="relative md:pl-72">{children}</div>
+      <div className="relative overflow-x-clip md:pl-72">{children}</div>
     </div>
   )
 }

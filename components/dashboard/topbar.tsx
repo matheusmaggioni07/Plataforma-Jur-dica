@@ -2,16 +2,23 @@
 
 import { Bell, Search, Sparkles } from "lucide-react"
 
+/**
+ * Topbar das páginas internas.
+ *
+ * Renderizado APENAS em desktop (≥md). Em mobile, o header equivalente é
+ * fornecido pelo `DashboardSidebar` (logo + hamburger + sino), que já cobre
+ * navegação e notificações no celular sem desperdiçar viewport.
+ */
 export function DashboardTopbar({ subtitle }: { subtitle?: string }) {
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border bg-background/80 px-6 backdrop-blur-xl lg:px-8">
-      <div className="flex items-center gap-3">
-        <span className="hidden text-[10px] uppercase tracking-[0.3em] text-muted-foreground sm:inline">
+    <header className="sticky top-0 z-30 hidden h-16 items-center justify-between gap-4 border-b border-border bg-background/80 px-6 backdrop-blur-xl md:flex lg:px-8">
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="truncate text-[10px] uppercase tracking-[0.3em] text-muted-foreground">
           {subtitle ?? "Terminal · Sessão ativa"}
         </span>
       </div>
 
-      <div className="flex items-center gap-3">
+      <div className="flex shrink-0 items-center gap-3">
         <div className="relative hidden items-center md:flex">
           <Search className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-muted-foreground" />
           <input
@@ -34,7 +41,7 @@ export function DashboardTopbar({ subtitle }: { subtitle?: string }) {
           />
         </button>
 
-        <span className="hidden items-center gap-2 rounded-full border border-foreground/10 bg-foreground/[0.04] px-3 py-1.5 text-[10px] uppercase tracking-[0.22em] text-foreground sm:inline-flex">
+        <span className="hidden items-center gap-2 rounded-full border border-foreground/10 bg-foreground/[0.04] px-3 py-1.5 text-[10px] uppercase tracking-[0.22em] text-foreground lg:inline-flex">
           <Sparkles className="h-3 w-3 text-gold" />
           Plano Letal
         </span>
