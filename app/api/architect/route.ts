@@ -1,3 +1,4 @@
+import { after } from "next/server"
 import { generateLegalJson } from "@/lib/ai/openrouter"
 import {
   buildSystemPrompt,
@@ -9,6 +10,7 @@ import {
 import { renderSite } from "@/lib/architect/skeletons"
 import type { SiteContent } from "@/lib/architect/types"
 import { logActivity, savePeca } from "@/lib/activity/logger"
+import { createClient } from "@/lib/supabase/server"
 
 export const maxDuration = 60
 
@@ -18,6 +20,14 @@ interface ArchitectBody extends Partial<ArchitectInput> {
 
 export async function POST(req: Request) {
   try {
+    // Captura user.id ENQUANTO os cookies estão vivos. O log via after()
+    // pode rodar depois da Response, então usamos admin client passando o id.
+    const supabase = await createClient()
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+    const userId = user?.id ?? null
+
     const body = (await req.json().catch(() => ({}))) as ArchitectBody
 
     if (!body.firmName) {
@@ -57,10 +67,13 @@ export async function POST(req: Request) {
     const safeContent = sanitizeContent(data, input)
     const html = renderSite(input.templateId, safeContent)
 
-    // Registra atividade e arquiva o HTML gerado (fire-and-forget, não bloqueia)
-    void (async () => {
+    // Registra atividade e arquiva o HTML gerado APÓS a Response — `after()`
+    // do Next 16 garante que o Vercel mantenha a função viva até o trabalho
+    // terminar. O logger usa admin client (não depende de cookies).
+    after(async () => {
       try {
         const { id } = await logActivity({
+          userId,
           module: "architect",
           kind: "site_built",
           title: input.firmName,
@@ -73,6 +86,7 @@ export async function POST(req: Request) {
           },
         })
         await savePeca({
+          userId,
           module: "architect",
           eventId: id ?? null,
           pecaType: "site",
@@ -80,10 +94,13 @@ export async function POST(req: Request) {
           content: html,
           meta: { templateId: input.templateId, content: safeContent, usedModel },
         })
-      } catch {
-        /* swallow */
+      } catch (err) {
+        console.log(
+          "[v0] architect log/save erro:",
+          err instanceof Error ? err.message : String(err),
+        )
       }
-    })()
+    })
 
     return Response.json(
       { html, usedModel, content: safeContent },

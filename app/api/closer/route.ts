@@ -5,11 +5,21 @@ import {
   getPecaById,
 } from "@/lib/ai/peca-catalog"
 import { instrumentTextStream } from "@/lib/activity/instrument-stream"
+import { createClient } from "@/lib/supabase/server"
 
 export const maxDuration = 90
 
 export async function POST(req: Request) {
   try {
+    // Captura o user.id ENQUANTO os cookies ainda estão vivos no request
+    // scope. Usamos esse id na instrumentação do stream — o log é gravado
+    // via admin client (service-role) e NÃO depende de cookies no flush.
+    const supabase = await createClient()
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+    const userId = user?.id ?? null
+
     const body = await req.json().catch(() => ({}))
     const { pecaId, values } = body as {
       pecaId?: string
@@ -65,6 +75,7 @@ export async function POST(req: Request) {
 
     const instrumented = instrumentTextStream(stream, {
       activity: {
+        userId,
         module: "ross",
         kind: "peca_generated",
         title: pecaTitle,
@@ -77,6 +88,7 @@ export async function POST(req: Request) {
         },
       },
       savePecaAs: {
+        userId,
         module: "ross",
         pecaType: pecaId,
         title: pecaTitle,

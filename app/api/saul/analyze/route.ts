@@ -8,7 +8,9 @@
  * Modelo: llama-3.3-70b-versatile (Groq, plano gratuito).
  */
 
+import { after } from "next/server"
 import { logActivity } from "@/lib/activity/logger"
+import { createClient } from "@/lib/supabase/server"
 
 export const runtime = "nodejs"
 export const maxDuration = 90
@@ -99,6 +101,13 @@ export async function POST(req: Request) {
       { status: 500 },
     )
   }
+
+  // Captura user.id antes de qualquer trabalho assíncrono pesado.
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  const userId = user?.id ?? null
 
   let body: { transcript?: string; documents?: Doc[]; context?: string }
   try {
@@ -223,26 +232,34 @@ export async function POST(req: Request) {
 
     const ctxLabel = context.slice(0, 80) || "Audiência analisada"
 
-    void (async () => {
-      await logActivity({
-        module: "saul",
-        kind: "audience_analyzed",
-        title: ctxLabel,
-        detail: detailParts.join(" · "),
-        meta: {
-          contradictions,
-          hesitations,
-          lieAlerts: lies,
-          docs: documents.length,
-          transcriptChars: transcript.length,
-        },
-        notify: {
-          title: `Saul concluiu a análise tática`,
+    after(async () => {
+      try {
+        await logActivity({
+          userId,
+          module: "saul",
+          kind: "audience_analyzed",
+          title: ctxLabel,
           detail: detailParts.join(" · "),
-          link: "/dashboard/scanner",
-        },
-      })
-    })()
+          meta: {
+            contradictions,
+            hesitations,
+            lieAlerts: lies,
+            docs: documents.length,
+            transcriptChars: transcript.length,
+          },
+          notify: {
+            title: `Saul concluiu a análise tática`,
+            detail: detailParts.join(" · "),
+            link: "/dashboard/scanner",
+          },
+        })
+      } catch (err) {
+        console.log(
+          "[v0] saul analyze log erro:",
+          err instanceof Error ? err.message : String(err),
+        )
+      }
+    })
 
     return Response.json(parsed)
   } catch {

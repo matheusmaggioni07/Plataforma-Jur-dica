@@ -2,6 +2,7 @@ import { streamLegalText, legalTextResponse } from "@/lib/ai/openrouter"
 import { digestForPrompt } from "@/lib/harvey/research"
 import type { HarveyResearchResult } from "@/lib/harvey/types"
 import { instrumentTextStream } from "@/lib/activity/instrument-stream"
+import { createClient } from "@/lib/supabase/server"
 
 export const maxDuration = 90
 
@@ -31,6 +32,14 @@ export const maxDuration = 90
  */
 export async function POST(req: Request) {
   try {
+    // Captura user.id antes do streaming — o log usa admin client e não
+    // depende de cookies no flush.
+    const supabase = await createClient()
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+    const userId = user?.id ?? null
+
     const body = await req.json().catch(() => ({}))
     const {
       pecaBase,
@@ -137,6 +146,7 @@ ${pecaBase}
     const detail = `${judge.trim()} · ${court?.trim() || matter?.trim() || "calibração jurimétrica"}`
     const instrumented = instrumentTextStream(stream, {
       activity: {
+        userId,
         module: "harvey",
         kind: "peca_refined",
         title: `${titleLabel} — ${judge.trim()}`,
@@ -155,6 +165,7 @@ ${pecaBase}
         },
       },
       savePecaAs: {
+        userId,
         module: "harvey",
         pecaType: pecaLabel || null,
         title: `${titleLabel} — ${judge.trim()}`,

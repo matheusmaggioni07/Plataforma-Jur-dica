@@ -22,6 +22,7 @@ import { streamLegalText, legalTextResponse } from "@/lib/ai/openrouter"
 import { digestForPrompt } from "@/lib/harvey/research"
 import { HARVEY_DIMENSIONS, type HarveyResearchResult } from "@/lib/harvey/types"
 import { instrumentTextStream } from "@/lib/activity/instrument-stream"
+import { createClient } from "@/lib/supabase/server"
 
 export const maxDuration = 90
 
@@ -34,6 +35,13 @@ interface DossierBody {
 }
 
 export async function POST(req: Request) {
+  // Captura user.id antes do streaming.
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  const userId = user?.id ?? null
+
   let body: DossierBody = {}
   try {
     body = (await req.json()) as DossierBody
@@ -153,6 +161,7 @@ ${evidence || "Nenhuma evidência pública robusta foi capturada nesta varredura
     })
     const instrumented = instrumentTextStream(stream, {
       activity: {
+        userId,
         module: "harvey",
         kind: "judge_profiled",
         title: judge,
