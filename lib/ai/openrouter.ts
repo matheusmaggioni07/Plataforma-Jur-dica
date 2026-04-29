@@ -95,7 +95,7 @@ export function model(slug: string): LanguageModel {
 }
 
 export const MODELS = {
-  WRITER: "nvidia/nemotron-3-super:free",
+  WRITER: "nvidia/nemotron-3-super-120b-a12b:free",
   REASONER: "openai/gpt-oss-120b:free",
   CHAT: "z-ai/glm-4.5-air:free",
 } as const
@@ -149,64 +149,94 @@ function isFatal(reason: string): boolean {
   return /\b(401|403|invalid_api_key|insufficient_quota|no auth)\b/i.test(reason)
 }
 
+/**
+ * Detecta erros de modelo inválido/descontinuado/mal formado.
+ * Não é rate-limit nem é fatal de auth — é específico do slug.
+ * Quando dispara, marcamos cooldown LONGO (12h) para esse slug, pois
+ * tentar de novo imediatamente vai falhar igual e desperdiçar tentativas
+ * de fallback.
+ */
+function isInvalidModelError(reason: string): boolean {
+  return /\b(400|404|model.?not.?found|not_found_error|no endpoints found|not a valid model|unknown model|deprecated|unsupported model|invalid.?model)\b/i.test(
+    reason,
+  )
+}
+
 /* ============================== Cadeias =================================== */
 
 /**
+ * Catálogo (abril/2026) — slugs validados via OpenRouter API:
+ *   - tencent/hy3-preview:free                          (1.28T tokens — #1 weekly · programming #2)
+ *   - nvidia/nemotron-3-super-120b-a12b:free            (728B tokens · 120B MoE · 1M ctx)
+ *   - openai/gpt-oss-120b:free                          (102B tokens · 117B MoE · reasoning configurável)
+ *   - openai/gpt-oss-20b:free                           (22.9B tokens · 21B MoE · low-latency)
+ *   - z-ai/glm-4.5-air:free                             (78.1B tokens · hybrid thinking mode)
+ *   - google/gemma-4-31b-it:free                        (18.3B tokens · 30.7B · 256K ctx · 140 idiomas)
+ *   - google/gemma-4-26b-a4b-it:free                    (9.26B tokens · MoE 25.2B/3.8B ativos)
+ *   - nvidia/nemotron-nano-9b-v2:free                   (15.6B tokens · 128K ctx · reasoning toggle)
+ *   - nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free (4B tokens · multimodal · 256K ctx)
+ *   - deepseek/deepseek-chat-v3-0324:free               (proven · alta qualidade PT-BR)
+ *   - deepseek/deepseek-r1:free                         (proven · reasoning chain-of-thought)
+ *   - meta-llama/llama-3.3-70b-instruct:free            (proven · histórico estável)
+ *
+ * NÃO incluímos:
+ *   - "openrouter/free" — não é slug API, só roteador Web
+ *   - "inclusionai/ling-2.6-1t:free" — anunciado para remoção em 30/abr/2026
+ *   - slugs inventados (gemma-4-31b sem `:it`, minimax/m2.5 sem confirmação, etc.)
+ */
+
+/**
  * `default` — peças longas e reasoning forte (Ross / Harvey / Sherlock).
- * Lideram modelos com reasoning de ponta e janela de contexto ampla.
- * Sem Groq aqui: ele fica reservado ao Saul.
+ * Lideram modelos com reasoning SOTA e contexto ampla.
  */
 const DEFAULT_CHAIN: Candidate[] = [
-  // ── Top tier reasoning (abril/2026) ────────────────────────────────────
-  { provider: "openrouter", slug: "nvidia/nemotron-3-super:free" },        // 120B MoE · 1M ctx · #1 weekly
-  { provider: "openrouter", slug: "openai/gpt-oss-120b:free" },            // 117B MoE · reasoning configurável
-  { provider: "openrouter", slug: "z-ai/glm-4.5-air:free" },               // hybrid thinking mode · agent-centric
-  { provider: "openrouter", slug: "minimax/minimax-m2.5:free" },           // SOTA · 197K ctx
-  { provider: "openrouter", slug: "google/gemma-4-31b:free" },             // 30.7B · 256K ctx · multilingual 140+
-  // ── Reasoning estabilizado (fallbacks confiáveis) ──────────────────────
+  // ── Top tier reasoning (abril/2026, ranked by real usage) ──────────────
+  { provider: "openrouter", slug: "tencent/hy3-preview:free" },                       // #1 weekly — MoE agentic, programming #2
+  { provider: "openrouter", slug: "nvidia/nemotron-3-super-120b-a12b:free" },         // 120B MoE · 1M ctx
+  { provider: "openrouter", slug: "openai/gpt-oss-120b:free" },                       // 117B MoE · reasoning configurável
+  { provider: "openrouter", slug: "z-ai/glm-4.5-air:free" },                          // hybrid thinking mode
+  { provider: "openrouter", slug: "deepseek/deepseek-r1:free" },                      // chain-of-thought
+  // ── Proven em PT-BR (alta confiabilidade) ──────────────────────────────
   { provider: "openrouter", slug: "deepseek/deepseek-chat-v3-0324:free" },
-  { provider: "openrouter", slug: "nvidia/llama-3.1-nemotron-70b-instruct:free" },
+  { provider: "openrouter", slug: "google/gemma-4-31b-it:free" },
   { provider: "openrouter", slug: "meta-llama/llama-3.3-70b-instruct:free" },
-  // ── Auto-router como rede final ────────────────────────────────────────
-  { provider: "openrouter", slug: "openrouter/free" },
+  // ── Compactos como rede final ──────────────────────────────────────────
+  { provider: "openrouter", slug: "nvidia/nemotron-nano-9b-v2:free" },
+  { provider: "openrouter", slug: "openai/gpt-oss-20b:free" },
 ]
 
 /**
- * `chat` — Conselho IA, alta frequência. Prioriza modelos rápidos com
- * thinking mode opcional. Cada `:free` tem cota independente.
+ * `chat` — Conselho IA, alta frequência. Prioriza low-latency.
  */
 const CHAT_CHAIN: Candidate[] = [
   // ── Rápidos e sólidos ──────────────────────────────────────────────────
-  { provider: "openrouter", slug: "z-ai/glm-4.5-air:free" },               // baixa latência · agente
-  { provider: "openrouter", slug: "openai/gpt-oss-20b:free" },             // 21B MoE · single-GPU · low latency
-  { provider: "openrouter", slug: "google/gemma-4-31b:free" },             // novo (abr/2026)
-  { provider: "openrouter", slug: "minimax/minimax-m2.5:free" },
-  // ── Top tier (se os rápidos cairem) ────────────────────────────────────
-  { provider: "openrouter", slug: "nvidia/nemotron-3-super:free" },
+  { provider: "openrouter", slug: "z-ai/glm-4.5-air:free" },                          // hybrid thinking · agent-centric
+  { provider: "openrouter", slug: "openai/gpt-oss-20b:free" },                        // 21B MoE · single-GPU low-latency
+  { provider: "openrouter", slug: "nvidia/nemotron-nano-9b-v2:free" },                // 9B compact · 128K ctx
+  { provider: "openrouter", slug: "google/gemma-4-26b-a4b-it:free" },                 // MoE 3.8B ativos
+  // ── Top tier se os rápidos cairem ──────────────────────────────────────
+  { provider: "openrouter", slug: "tencent/hy3-preview:free" },
   { provider: "openrouter", slug: "openai/gpt-oss-120b:free" },
+  { provider: "openrouter", slug: "z-ai/glm-4.5-air:free" },
   // ── Fallbacks proven ───────────────────────────────────────────────────
-  { provider: "openrouter", slug: "meta-llama/llama-3.3-70b-instruct:free" },
+  { provider: "openrouter", slug: "google/gemma-4-31b-it:free" },
   { provider: "openrouter", slug: "deepseek/deepseek-chat-v3-0324:free" },
-  { provider: "openrouter", slug: "google/gemma-3-27b-it:free" },
-  { provider: "openrouter", slug: "qwen/qwen-2.5-7b-instruct:free" },
-  { provider: "openrouter", slug: "mistralai/mistral-7b-instruct:free" },
-  // ── Auto-router ────────────────────────────────────────────────────────
-  { provider: "openrouter", slug: "openrouter/free" },
+  { provider: "openrouter", slug: "meta-llama/llama-3.3-70b-instruct:free" },
 ]
 
 /**
- * `html` — Architect (HTML longo + JSON estruturado). Prioriza modelos
- * com contexto grande e output extenso, com expertise em código.
+ * `html` — Architect (HTML longo + JSON estruturado).
+ * Prioriza contexto/output grande e structured output confiável.
  */
 const HTML_CHAIN: Candidate[] = [
-  { provider: "openrouter", slug: "nvidia/nemotron-3-super:free" },        // 1M ctx, ideal pra HTML longo
-  { provider: "openrouter", slug: "openai/gpt-oss-120b:free" },            // structured output forte
-  { provider: "openrouter", slug: "z-ai/glm-4.5-air:free" },
-  { provider: "openrouter", slug: "qwen/qwen-2.5-coder-32b-instruct:free" }, // coder dedicado
-  { provider: "openrouter", slug: "nvidia/llama-3.1-nemotron-70b-instruct:free" },
-  { provider: "openrouter", slug: "deepseek/deepseek-chat-v3-0324:free" },
+  { provider: "openrouter", slug: "openai/gpt-oss-120b:free" },                       // structured output nativo
+  { provider: "openrouter", slug: "tencent/hy3-preview:free" },                       // programming #2 · 262K ctx
+  { provider: "openrouter", slug: "nvidia/nemotron-3-super-120b-a12b:free" },         // 1M ctx — HTML longo cabe
+  { provider: "openrouter", slug: "z-ai/glm-4.5-air:free" },                          // agent + tool calling
+  { provider: "openrouter", slug: "deepseek/deepseek-chat-v3-0324:free" },            // proven em JSON em PT-BR
+  { provider: "openrouter", slug: "google/gemma-4-31b-it:free" },                     // structured output + 256K
   { provider: "openrouter", slug: "meta-llama/llama-3.3-70b-instruct:free" },
-  { provider: "openrouter", slug: "openrouter/free" },
+  { provider: "openrouter", slug: "openai/gpt-oss-20b:free" },
 ]
 
 export const STREAM_CHAINS = {
@@ -287,6 +317,11 @@ export async function streamLegalText(
 
     console.log(`[v0] ai fail [${labelOf(candidate)}] — ${attempt.reason}`)
 
+    // Slug inválido/depreciado — cooldown longo (12h) para não retentar.
+    if (isInvalidModelError(attempt.reason)) {
+      markCooldown(labelOf(candidate), 12 * 60 * 60 * 1000)
+    }
+
     if (isFatal(attempt.reason)) {
       // Não revela ao cliente — usa mensagem genérica.
       break
@@ -361,6 +396,9 @@ export async function streamChatWithFallback(
       console.log(
         `[v0] chat probe fail [${labelOf(candidate)}] — ${probe.reason}`,
       )
+      if (isInvalidModelError(probe.reason)) {
+        markCooldown(labelOf(candidate), 12 * 60 * 60 * 1000)
+      }
       continue
     }
 
@@ -487,6 +525,8 @@ export async function generateLegalJson<T = unknown>(
       console.log(`[v0] ai json fail [${labelOf(candidate)}]:`, msg.slice(0, 160))
       if (isRateLimitError(msg)) {
         markCooldown(labelOf(candidate), parseRetryAfterMs(msg))
+      } else if (isInvalidModelError(msg)) {
+        markCooldown(labelOf(candidate), 12 * 60 * 60 * 1000)
       }
     }
   }

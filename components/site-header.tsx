@@ -5,12 +5,17 @@ import { useEffect, useState } from "react"
 import { cn } from "@/lib/utils"
 
 /**
- * Header editorial estilo harvey.ai:
- *  - Wordmark tipográfico ("Specter") sem ícone — só letra serifada.
- *  - Nav inline em sans com tracking levemente expandido.
- *  - CTAs: "Entrar" texto + "Solicitar demonstração" botão escuro.
- *  - Filete de utility-bar acima (anuncia agentes / produto).
- *  - Cresce backdrop-blur on scroll, sem mudar altura.
+ * Header editorial estilo harvey.ai homepage 2026:
+ *  - Wordmark "Specter" serifado, sem ícone.
+ *  - Nav inline com tracking levemente expandido.
+ *  - CTAs: "Entrar" texto + "Solicitar demonstração" botão sólido.
+ *  - Utility bar superior fina anunciando a chegada da plataforma.
+ *
+ * Modos visuais:
+ *   - over-hero: fundo transparente, texto branco — usado enquanto
+ *     o usuário ainda está sobre o vídeo escuro do Hero.
+ *   - on-cream: fundo cream com blur e texto ink — quando rola e o
+ *     vídeo sai de cena.
  */
 
 const NAV = [
@@ -25,21 +30,36 @@ export function SiteHeader() {
   const [scrolled, setScrolled] = useState(false)
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 12)
-    onScroll()
-    window.addEventListener("scroll", onScroll, { passive: true })
-    return () => window.removeEventListener("scroll", onScroll)
+    // Threshold ~ 70% da viewport: enquanto o vídeo do Hero ainda
+    // ocupar a maior parte da tela, mantemos o header em modo escuro.
+    const compute = () => {
+      const threshold = Math.max(window.innerHeight * 0.7, 360)
+      setScrolled(window.scrollY > threshold)
+    }
+    compute()
+    window.addEventListener("scroll", compute, { passive: true })
+    window.addEventListener("resize", compute)
+    return () => {
+      window.removeEventListener("scroll", compute)
+      window.removeEventListener("resize", compute)
+    }
   }, [])
 
   return (
     <>
-      {/* Utility bar — discreta como a do harvey.ai */}
-      <div className="fixed inset-x-0 top-0 z-[60] hidden h-9 items-center justify-center gap-3 border-b border-foreground/10 bg-foreground text-[12px] text-background sm:flex">
-        <span>Specter chega ao Brasil para os escritórios mais exigentes.</span>
-        <Link
-          href="#manifesto"
-          className="underline-offset-4 hover:underline"
-        >
+      {/* Utility bar — discreta, no topo */}
+      <div
+        className={cn(
+          "fixed inset-x-0 top-0 z-[60] hidden h-9 items-center justify-center gap-3 border-b text-[12px] transition-colors duration-300 sm:flex",
+          scrolled
+            ? "border-foreground/10 bg-foreground text-background"
+            : "border-white/15 bg-black/45 text-white backdrop-blur-sm",
+        )}
+      >
+        <span>
+          Specter chega ao Brasil para os escritórios mais exigentes.
+        </span>
+        <Link href="#manifesto" className="underline-offset-4 hover:underline">
           Saiba mais
         </Link>
       </div>
@@ -49,14 +69,19 @@ export function SiteHeader() {
           "fixed inset-x-0 z-50 transition-all duration-300 sm:top-9",
           "top-0",
           scrolled
-            ? "border-b border-border/60 bg-background/85 backdrop-blur-xl"
-            : "border-b border-transparent bg-background/0",
+            ? "border-b border-border/60 bg-background/85 text-foreground backdrop-blur-xl"
+            : "border-b border-transparent bg-transparent text-white",
         )}
       >
         <div className="mx-auto flex h-16 w-full max-w-[1320px] items-center justify-between px-6 lg:px-10">
           {/* Wordmark */}
           <Link href="/" aria-label="Specter — início" className="group">
-            <span className="font-serif text-[26px] leading-none tracking-tight text-foreground">
+            <span
+              className={cn(
+                "font-serif text-[26px] leading-none tracking-tight transition-colors duration-300",
+                scrolled ? "text-foreground" : "text-white",
+              )}
+            >
               Specter
             </span>
           </Link>
@@ -67,7 +92,12 @@ export function SiteHeader() {
               <a
                 key={item.href}
                 href={item.href}
-                className="text-[13.5px] tracking-[0.005em] text-foreground/75 transition-colors hover:text-foreground"
+                className={cn(
+                  "text-[13.5px] tracking-[0.005em] transition-colors duration-200",
+                  scrolled
+                    ? "text-foreground/75 hover:text-foreground"
+                    : "text-white/80 hover:text-white",
+                )}
               >
                 {item.label}
               </a>
@@ -78,13 +108,23 @@ export function SiteHeader() {
           <div className="flex items-center gap-5">
             <Link
               href="/login"
-              className="hidden text-[13.5px] tracking-[0.005em] text-foreground/75 transition-colors hover:text-foreground sm:inline"
+              className={cn(
+                "hidden text-[13.5px] tracking-[0.005em] transition-colors duration-200 sm:inline",
+                scrolled
+                  ? "text-foreground/75 hover:text-foreground"
+                  : "text-white/80 hover:text-white",
+              )}
             >
               Entrar
             </Link>
             <Link
               href="/signup"
-              className="dark-button inline-flex h-9 items-center rounded-md px-4 text-[12.5px] font-medium tracking-[0.01em]"
+              className={cn(
+                "inline-flex h-9 items-center rounded-md px-4 text-[12.5px] font-medium tracking-[0.01em] transition-[transform,filter,background-color,color] duration-200",
+                scrolled
+                  ? "bg-foreground text-background hover:brightness-110"
+                  : "bg-white text-ink hover:scale-[1.02]",
+              )}
             >
               Solicitar demonstração
             </Link>

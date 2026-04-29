@@ -88,6 +88,8 @@ export interface HarveyHit {
   snippet: string
   source: string
   dimension: HarveyDimensionId
+  /** Provedor que entregou esse hit. Auditoria + filtro pós-coleta. */
+  provider?: "google_cse" | "duckduckgo" | "wikipedia"
 }
 
 /** Resultado completo da pesquisa profunda — devolvido pelo SSE no fim. */

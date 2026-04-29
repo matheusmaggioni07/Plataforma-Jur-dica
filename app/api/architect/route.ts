@@ -50,7 +50,7 @@ export async function POST(req: Request) {
       prompt,
       temperature: 0.65,
       maxOutputTokens: 3800,
-      chain: "default",
+      chain: "html",
     })
 
     // Aplica fallbacks defensivos para o caso do modelo omitir campos.
