@@ -1,26 +1,35 @@
 /**
  * Harvey — Pesquisa profunda e direcionada sobre o magistrado.
  *
- *  Diferente do OSINT do Sherlock (que vasculha "qualquer coisa pública"),
- *  o Harvey faz mineração jurídica CIRÚRGICA. A engine opera em DOIS PASSES
- *  por dimensão para maximizar coleta sem comprometer curadoria:
+ *  ARQUITETURA EM 4 PASSES (cada dimensão executa todos):
  *
- *    Pass 1 — Queries RESTRITAS com `site:` em fontes confiáveis. Quando
- *             o provedor é Google CSE com modo "search the entire web",
- *             entrega resultados cirúrgicos. Quando o provedor é DDG,
- *             também respeita o operator `site:`.
+ *    PASS 0 — FONTES DIRETAS (sources.ts)
+ *      Acesso DIRETO a bases públicas brasileiras gratuitas:
+ *      DataJud CNJ (API oficial), JusBrasil (HTML público), Lattes CNPq
+ *      (busca pública), Escavador (perfis públicos). Não dependem de
+ *      search engine — sempre funcionam, mesmo se Google CSE estourou
+ *      cota. Esse é o "ground truth" que garante baseline mínimo.
  *
- *    Pass 2 — Queries ABERTAS (sem `site:`) usadas APENAS se o pass 1 deu
- *             zero. Os hits resultantes passam por whitelist de domínios
- *             para preservar a curadoria — só sobrevive o que vier de
- *             fonte jurídica reconhecida.
+ *    PASS 1 — QUERIES RESTRITAS (`site:` em fontes confiáveis)
+ *      Cascata multi-engine: CSE → Brave → SearXNG → Qwant → DDG →
+ *      Bing → Wikipedia. Para no primeiro engine que devolver hits.
  *
- *  Cada dimensão internamente paraleliza queries. Cada query roda em
- *  cascata Google CSE → DuckDuckGo HTML → Wikipedia, parando no primeiro
- *  provedor que entregar hits. Falha em uma dimensão não derruba as outras.
+ *    PASS 2 — QUERIES ABERTAS (sem `site:`, com whitelist pós-coleta)
+ *      Só roda se Pass 0 + Pass 1 zeraram. Filtra hits pelo whitelist
+ *      de domínios jurídicos para preservar a curadoria.
  *
- *  Garantia anti-invenção: nenhum hit é sintetizado. Tudo vem de provedor
- *  real, com URL real, snippet real. Zero hallucination.
+ *    PASS 3 — CONTEXTO ESTRUTURAL
+ *      Garante baseline informativo MESMO quando tudo zerou: deriva
+ *      contexto institucional a partir do tribunal/órgão/matéria
+ *      informados pelo advogado. Hits CLARAMENTE marcados como
+ *      "contexto estrutural — não é evidência específica" para a IA
+ *      usar como pano de fundo, não como ground truth.
+ *
+ *  Garantia anti-invenção: nenhum hit é sintetizado pela IA. Tudo vem
+ *  de fonte real (search engine OU base pública direta) com URL real,
+ *  EXCETO os hits do Pass 3 que são EXPLICITAMENTE rotulados como
+ *  contexto estrutural — a IA é instruída a tratá-los como pano de
+ *  fundo institucional, nunca como ground truth.
  */
 
 import type { HarveyDimensionId, HarveyHit } from "./types"
@@ -28,17 +37,14 @@ import {
   availableProviders,
   cascadeSearch,
   isCSEAvailable,
+  isBraveAvailable,
   type RawHit,
   type SearchProvider,
 } from "./providers"
+import { fetchDirectSources, buildStructuralContext } from "./sources"
 
 /* ============================ Whitelist ============================== */
 
-/**
- * Domínios que sempre são considerados "fonte jurídica confiável" para o
- * Harvey. Usados para filtrar hits do pass 2 (queries abertas), evitando
- * que portais genéricos contaminem a inteligência.
- */
 const WHITELIST = new Set<string>([
   // Oficiais
   "cnj.jus.br",
@@ -88,15 +94,11 @@ const WHITELIST = new Set<string>([
   "pt.wikipedia.org",
 ])
 
-/** Aceita qualquer subdomínio cuja raiz esteja na whitelist + qualquer .jus.br. */
 function isWhitelisted(domain: string): boolean {
   const d = domain.toLowerCase().replace(/^www\./, "")
   if (WHITELIST.has(d)) return true
-  // Qualquer tribunal: regex `*.jus.br` é seguro de aceitar.
   if (d.endsWith(".jus.br")) return true
-  // Aceita variações `.scholar.google.*`
   if (d.endsWith("scholar.google.com")) return true
-  // Sufixos das whitelisted (ex.: `noticias.cnj.jus.br`)
   for (const allowed of WHITELIST) {
     if (d === allowed || d.endsWith("." + allowed)) return true
   }
@@ -105,9 +107,6 @@ function isWhitelisted(domain: string): boolean {
 
 /* ============================ Construção de queries ============================ */
 
-/**
- * Queries CIRÚRGICAS por dimensão (pass 1 — com `site:`).
- */
 function buildRestrictedQueries(
   judge: string,
   court: string | null,
@@ -144,10 +143,6 @@ function buildRestrictedQueries(
   }
 }
 
-/**
- * Queries ABERTAS por dimensão (pass 2 — sem `site:`). Usadas só se o pass 1
- * zerou. Os hits passam por whitelist de domínios depois.
- */
 function buildOpenQueries(
   judge: string,
   court: string | null,
@@ -187,11 +182,11 @@ interface DimensionResult {
   hits: HarveyHit[]
   queries: string[]
   rateLimited: SearchProvider[]
-  /**
-   * Indica que o pass 2 (open + whitelist) foi acionado. Sinaliza que os
-   * provedores principais não devolveram hits restritos — útil para audit.
-   */
   fellBackToOpen: boolean
+  /** Fontes diretas (Pass 0) que entregaram hits. */
+  directSourcesUsed: string[]
+  /** Indica se o pass 3 (contexto estrutural) foi acionado. */
+  usedStructuralContext: boolean
 }
 
 async function runQueriesAndCollect(
@@ -223,8 +218,11 @@ function dedupe(hits: RawHit[]): RawHit[] {
 }
 
 /**
- * Executa uma dimensão completa: pass restrito → se zerar, pass aberto
- * com filtro whitelist. Mantém auditoria de queries e rate-limit.
+ * Executa uma dimensão completa em 4 passes:
+ *   Pass 0: fontes diretas (DataJud, JusBrasil, Lattes, Escavador) — em paralelo
+ *   Pass 1: queries restritas (`site:`) via cascata multi-engine — em paralelo
+ *   Pass 2: queries abertas + whitelist (só se 0+1 zeraram)
+ *   Pass 3: contexto estrutural (apenas se TUDO zerou)
  */
 export async function searchDimension(
   dimension: HarveyDimensionId,
@@ -238,25 +236,50 @@ export async function searchDimension(
   const queries: string[] = [...restricted]
   const rateLimited = new Set<SearchProvider>()
   let fellBackToOpen = false
+  let usedStructuralContext = false
 
-  // Pass 1 — restritas
-  let { hits, rateLimited: r1 } = await runQueriesAndCollect(restricted, 5)
-  r1.forEach((p) => rateLimited.add(p))
+  // ------------------------ PASS 0 + PASS 1 em paralelo ------------------------
+  const directPromise = fetchDirectSources(dimension, judge, court, matter).catch(
+    () => [] as RawHit[],
+  )
+  const pass1Promise = runQueriesAndCollect(restricted, 5)
 
-  // Pass 2 — abertas, só se pass 1 zerou
-  if (hits.length === 0 && open.length > 0) {
+  const [direct, pass1] = await Promise.all([directPromise, pass1Promise])
+  pass1.rateLimited.forEach((p) => rateLimited.add(p))
+
+  const directSourcesUsed = Array.from(new Set(direct.map((h) => h.source)))
+
+  // Combina hits do Pass 0 e Pass 1
+  let combined: RawHit[] = [...direct, ...pass1.hits]
+
+  // ------------------------ PASS 2: ABERTAS (fallback) ------------------------
+  if (combined.length === 0 && open.length > 0) {
     fellBackToOpen = true
     queries.push(...open)
     const { hits: h2, rateLimited: r2 } = await runQueriesAndCollect(open, 5)
     r2.forEach((p) => rateLimited.add(p))
-    // Filtra pelo whitelist — preserva curadoria mesmo em busca aberta
     const filtered = h2.filter((h) => isWhitelisted(h.source))
-    hits = filtered
+    combined = filtered
   }
 
-  // Dedupe + enriquecimento com a dimensão
-  const deduped = dedupe(hits)
-  const enriched: HarveyHit[] = deduped.map((h) => ({
+  // Dedupe
+  const deduped = dedupe(combined)
+
+  // ------------------------ PASS 3: CONTEXTO ESTRUTURAL ------------------------
+  // Garante que mesmo se TODAS as buscas zerarem, o veredito tenha
+  // base institucional para inferir perfil. Os hits são EXPLICITAMENTE
+  // rotulados no snippet — a IA é instruída a usá-los como pano de
+  // fundo, jamais como ground truth.
+  let final: RawHit[] = deduped
+  if (final.length === 0) {
+    const ctx = buildStructuralContext(judge, court, matter)
+    if (ctx.length > 0) {
+      usedStructuralContext = true
+      final = ctx
+    }
+  }
+
+  const enriched: HarveyHit[] = final.map((h) => ({
     title: h.title,
     link: h.link,
     snippet: h.snippet,
@@ -270,15 +293,17 @@ export async function searchDimension(
     queries,
     rateLimited: Array.from(rateLimited),
     fellBackToOpen,
+    directSourcesUsed,
+    usedStructuralContext,
   }
 }
 
 /* ============================ Disponibilidade ============================ */
 
 /**
- * O Harvey está sempre "disponível" agora — sempre temos DDG e Wikipedia
- * como cascata gratuita sem chave. Mas exposamos um booleano de "qualidade
- * máxima" que indica se o Google CSE está configurado.
+ * O Harvey está sempre disponível agora — temos múltiplos engines free
+ * + fontes diretas (DataJud, JusBrasil, Lattes, Escavador) que não
+ * dependem de search engine.
  */
 export function isResearchAvailable(): boolean {
   return availableProviders().length > 0
@@ -286,19 +311,33 @@ export function isResearchAvailable(): boolean {
 
 export function getResearchCapabilities(): {
   cse: boolean
+  brave: boolean
+  searxng: boolean
+  qwant: boolean
   ddg: boolean
+  bing: boolean
   wikipedia: boolean
 } {
   const list = new Set(availableProviders())
   return {
     cse: list.has("google_cse"),
+    brave: list.has("brave"),
+    searxng: list.has("searxng"),
+    qwant: list.has("qwant"),
     ddg: list.has("duckduckgo"),
+    bing: list.has("bing"),
     wikipedia: list.has("wikipedia"),
   }
 }
 
+/**
+ * "Premium" agora significa CSE OU Brave configurados. Ambos entregam
+ * qualidade superior aos scrapers HTML, mas o Harvey funciona perfeitamente
+ * sem nenhum dos dois — temos SearXNG, Qwant, DDG, Bing, Wikipedia + as
+ * fontes diretas que sempre rodam.
+ */
 export function isPremiumResearchEnabled(): boolean {
-  return isCSEAvailable()
+  return isCSEAvailable() || isBraveAvailable()
 }
 
 /* ============================ Digest para IA ============================ */

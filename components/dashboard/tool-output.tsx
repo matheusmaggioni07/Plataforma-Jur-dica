@@ -1,7 +1,39 @@
 "use client"
 
-import { Check, Copy, Download, Loader2, Sparkles } from "lucide-react"
-import { useState } from "react"
+import {
+  Check,
+  ChevronDown,
+  Copy,
+  FileText,
+  FileType,
+  Loader2,
+  Printer,
+  Sparkles,
+} from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+
+import { downloadLegalDocx } from "@/lib/legal-document/docx"
+import { printLegalDocument } from "@/lib/legal-document/print"
+
+interface ToolOutputProps {
+  output: string
+  isStreaming: boolean
+  error: string | null
+  emptyTitle: string
+  emptyDescription: string
+  /**
+   * Base do nome de arquivo, sem extensão. Os exportadores acrescentam
+   * a extensão correta (.pdf é gerado pelo diálogo do navegador, então
+   * usamos esse nome só como sugestão de título da janela; o .docx
+   * usa o nome direto). Mantemos compat com a prop antiga `filename`.
+   */
+  filename?: string
+  /**
+   * Título humano exibido no <title> da janela de impressão e nos
+   * metadados do .docx (Word mostra no recente, e impressoras usam).
+   */
+  documentTitle?: string
+}
 
 export function ToolOutput({
   output,
@@ -9,18 +41,36 @@ export function ToolOutput({
   error,
   emptyTitle,
   emptyDescription,
-  filename = "specter.txt",
-}: {
-  output: string
-  isStreaming: boolean
-  error: string | null
-  emptyTitle: string
-  emptyDescription: string
-  filename?: string
-}) {
+  filename = "specter",
+  documentTitle,
+}: ToolOutputProps) {
   const [copied, setCopied] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
+  const [busy, setBusy] = useState<"docx" | "pdf" | "txt" | null>(null)
+  const exportRef = useRef<HTMLDivElement | null>(null)
 
   const hasOutput = output.trim().length > 0
+  const exportDisabled = !hasOutput || isStreaming || busy !== null
+  const baseFilename = filename.replace(/\.(txt|pdf|docx)$/i, "")
+  const docTitle = documentTitle?.trim() || baseFilename
+
+  // Fecha o dropdown ao clicar fora ou pressionar Esc
+  useEffect(() => {
+    if (!exportOpen) return
+    function onClick(e: MouseEvent) {
+      if (!exportRef.current) return
+      if (!exportRef.current.contains(e.target as Node)) setExportOpen(false)
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setExportOpen(false)
+    }
+    document.addEventListener("mousedown", onClick)
+    document.addEventListener("keydown", onKey)
+    return () => {
+      document.removeEventListener("mousedown", onClick)
+      document.removeEventListener("keydown", onKey)
+    }
+  }, [exportOpen])
 
   function copy() {
     if (!output) return
@@ -29,15 +79,62 @@ export function ToolOutput({
     setTimeout(() => setCopied(false), 1800)
   }
 
-  function download() {
+  function downloadTxt() {
     if (!output) return
     const blob = new Blob([output], { type: "text/plain;charset=utf-8" })
     const url = URL.createObjectURL(blob)
     const a = document.createElement("a")
     a.href = url
-    a.download = filename
+    a.download = `${baseFilename}.txt`
+    document.body.appendChild(a)
     a.click()
-    URL.revokeObjectURL(url)
+    document.body.removeChild(a)
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  async function exportDocx() {
+    if (!output) return
+    setBusy("docx")
+    setExportOpen(false)
+    try {
+      await downloadLegalDocx({ title: docTitle, content: output }, baseFilename)
+    } catch (err) {
+      console.log(
+        "[v0] erro ao gerar .docx:",
+        err instanceof Error ? err.message : String(err),
+      )
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  function exportPdf() {
+    if (!output) return
+    setBusy("pdf")
+    setExportOpen(false)
+    try {
+      const opened = printLegalDocument({ title: docTitle, content: output })
+      if (!opened) {
+        console.log(
+          "[v0] popup bloqueado — peça pode ser baixada como Word ou Texto.",
+        )
+      }
+    } finally {
+      // Solta o estado depois de um curto delay — a janela de impressão
+      // assume o foco em outro contexto e o botão volta a ficar disponível.
+      setTimeout(() => setBusy(null), 600)
+    }
+  }
+
+  function exportTxt() {
+    if (!output) return
+    setBusy("txt")
+    setExportOpen(false)
+    try {
+      downloadTxt()
+    } finally {
+      setBusy(null)
+    }
   }
 
   return (
@@ -74,14 +171,63 @@ export function ToolOutput({
             {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
             {copied ? "Copiado" : "Copiar"}
           </button>
-          <button
-            type="button"
-            onClick={download}
-            disabled={!hasOutput || isStreaming}
-            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-[10px] uppercase tracking-[0.18em] text-foreground transition-colors hover:border-foreground/30 hover:bg-secondary disabled:opacity-50"
-          >
-            <Download className="h-3 w-3" /> Baixar
-          </button>
+
+          {/* Dropdown de exportação */}
+          <div ref={exportRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setExportOpen((v) => !v)}
+              disabled={exportDisabled}
+              aria-haspopup="menu"
+              aria-expanded={exportOpen}
+              className="dark-button inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[10px] uppercase tracking-[0.18em] disabled:opacity-50"
+            >
+              {busy ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <FileText className="h-3 w-3" />
+              )}
+              {busy === "docx"
+                ? "Gerando Word"
+                : busy === "pdf"
+                  ? "Imprimindo"
+                  : busy === "txt"
+                    ? "Salvando"
+                    : "Exportar"}
+              <ChevronDown
+                className={
+                  "h-3 w-3 transition-transform " +
+                  (exportOpen ? "rotate-180" : "")
+                }
+              />
+            </button>
+
+            {exportOpen ? (
+              <div
+                role="menu"
+                className="absolute right-0 top-full z-30 mt-2 w-64 overflow-hidden rounded-md border border-border bg-card shadow-lg"
+              >
+                <ExportItem
+                  icon={<FileType className="h-3.5 w-3.5" />}
+                  title="Microsoft Word (.docx)"
+                  hint="Times New Roman 12pt · 1,5 entrelinhas · margens ABNT"
+                  onClick={exportDocx}
+                />
+                <ExportItem
+                  icon={<Printer className="h-3.5 w-3.5" />}
+                  title="PDF / Imprimir"
+                  hint="Diálogo do navegador · A4 com formatação forense"
+                  onClick={exportPdf}
+                />
+                <ExportItem
+                  icon={<FileText className="h-3.5 w-3.5" />}
+                  title="Texto puro (.txt)"
+                  hint="Sem formatação · cópia rápida"
+                  onClick={exportTxt}
+                />
+              </div>
+            ) : null}
+          </div>
         </div>
       </div>
 
@@ -128,5 +274,42 @@ export function ToolOutput({
         </div>
       ) : null}
     </div>
+  )
+}
+
+/* ────────────────────────────────────────────────────────────────────── */
+/* Item individual do menu de exportação                                  */
+/* ────────────────────────────────────────────────────────────────────── */
+
+function ExportItem({
+  icon,
+  title,
+  hint,
+  onClick,
+}: {
+  icon: React.ReactNode
+  title: string
+  hint: string
+  onClick: () => void | Promise<void>
+}) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      onClick={onClick}
+      className="flex w-full items-start gap-3 px-3 py-2.5 text-left transition-colors hover:bg-secondary/70"
+    >
+      <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-border bg-background text-foreground">
+        {icon}
+      </span>
+      <span className="flex flex-col gap-0.5">
+        <span className="text-[12px] font-medium tracking-tight text-foreground">
+          {title}
+        </span>
+        <span className="text-[11px] leading-snug text-muted-foreground">
+          {hint}
+        </span>
+      </span>
+    </button>
   )
 }

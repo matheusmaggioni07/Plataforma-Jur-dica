@@ -302,6 +302,7 @@ export default function CloserPage() {
             emptyTitle="A oficina aguarda."
             emptyDescription={`Ross está pronto para escrever uma ${peca.label.toLowerCase()}. Preencha os parâmetros à esquerda e clique em Gerar peça.`}
             filename={filename}
+            documentTitle={peca.label}
           />
 
           {/* Handoff Ross → Harvey */}

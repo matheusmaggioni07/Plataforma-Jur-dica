@@ -1,6 +1,7 @@
 import { streamLegalText, legalTextResponse } from "@/lib/ai/openrouter"
 import type { SherlockScanResult } from "@/lib/sherlock/types"
 import { instrumentTextStream } from "@/lib/activity/instrument-stream"
+import { createClient } from "@/lib/supabase/server"
 
 export const maxDuration = 90
 
@@ -13,6 +14,13 @@ interface Body {
 
 export async function POST(req: Request) {
   try {
+    // Captura user.id antes do streaming.
+    const supabase = await createClient()
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+    const userId = user?.id ?? null
+
     const body = (await req.json().catch(() => ({}))) as Body
     const { target, kind, context, scan } = body
 
@@ -114,6 +122,7 @@ Quando faltar dado em alguma seção, deixe explícito "Dados insuficientes — 
 
     const instrumented = instrumentTextStream(stream, {
       activity: {
+        userId,
         module: "sherlock",
         kind: "dossier_built",
         title: targetLabel,
@@ -132,6 +141,7 @@ Quando faltar dado em alguma seção, deixe explícito "Dados insuficientes — 
         },
       },
       savePecaAs: {
+        userId,
         module: "sherlock",
         pecaType: "dossier",
         title: `Dossiê — ${targetLabel}`,

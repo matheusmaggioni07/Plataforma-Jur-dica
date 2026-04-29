@@ -6,9 +6,9 @@
  *  `stage:done` (com os hits coletados). Ao final emite `result` com o
  *  payload consolidado pronto para alimentar o refino.
  *
- *  Não chama IA aqui — é puramente coleta determinística com cascata de
- *  provedores (Google CSE → DuckDuckGo HTML → Wikipedia). Latência típica:
- *  6–12 segundos no caminho feliz.
+ *  Não chama IA aqui — é puramente coleta determinística sobre fontes
+ *  públicas brasileiras NATIVAS (DataJud do CNJ, JusBrasil, Escavador)
+ *  reforçada por CSE/DDG/Wikipedia. Latência típica: 6–12 segundos.
  */
 
 import {
@@ -63,21 +63,18 @@ export async function POST(req: Request) {
       try {
         const available = isResearchAvailable()
         const premium = isPremiumResearchEnabled()
-        const caps = getResearchCapabilities()
+        // Capacidades pormenorizadas — não enviadas mas úteis para futuro
+        // diagnóstico via /api/harvey/diagnostic
+        void getResearchCapabilities()
         const warnings: string[] = []
 
-        // Aviso preventivo: CSE off, mas DDG/Wikipedia ainda funcionam.
-        if (!premium) {
-          warnings.push(
-            "Mineração premium do Google CSE não está ativa — operando em modo gratuito (DuckDuckGo + Wikipedia). Para máxima precisão, configure GOOGLE_CSE_KEY e GOOGLE_CSE_CX em Vars.",
-          )
-          send({ type: "warning", message: warnings[0] })
-        }
+        // Não avisamos mais "CSE off" como se fosse problema: o Harvey
+        // tem 4 passes (fontes diretas + multi-engine + queries abertas
+        // + contexto estrutural), funcionando 100% sem CSE/Brave. O CSE
+        // é apenas um acelerador opcional.
         if (!available) {
-          // Realmente sem nada — não deve acontecer porque DDG sempre está
-          // listado salvo cooldown. Mas é bom blindar.
           const msg =
-            "Nenhum provedor de busca disponível agora. Aguarde alguns minutos e tente novamente."
+            "Todos os engines de busca estão temporariamente indisponíveis. As fontes diretas (DataJud CNJ, JusBrasil, Lattes, Escavador) ainda foram consultadas para garantir baseline mínimo."
           warnings.push(msg)
           send({ type: "warning", message: msg })
         }
@@ -92,7 +89,9 @@ export async function POST(req: Request) {
         const allQueries: string[] = []
         const total = HARVEY_DIMENSIONS.length
         const rateLimitedAccum = new Set<string>()
+        const directSourcesUsed = new Set<string>()
         let openFallbackHit = false
+        let structuralContextHit = false
 
         // Sequencial para o usuário ver o pipeline progredindo.
         for (let i = 0; i < HARVEY_DIMENSIONS.length; i++) {
@@ -105,20 +104,21 @@ export async function POST(req: Request) {
             total,
           })
 
-          let hits: HarveyResearchResult["findings"][typeof dim.id] = []
-          if (available) {
-            const res = await searchDimension(dim.id, judge, court, matter)
-            hits = res.hits
-            allQueries.push(...res.queries)
-            findings[dim.id] = hits
-            res.rateLimited.forEach((p) => rateLimitedAccum.add(p))
-            if (res.fellBackToOpen) openFallbackHit = true
-          }
+          // searchDimension agora SEMPRE retorna algo: Pass 0 (fontes
+          // diretas) garante baseline; Pass 3 (contexto estrutural) é
+          // o último recurso quando tudo zerou.
+          const res = await searchDimension(dim.id, judge, court, matter)
+          findings[dim.id] = res.hits
+          allQueries.push(...res.queries)
+          res.rateLimited.forEach((p) => rateLimitedAccum.add(p))
+          res.directSourcesUsed.forEach((s) => directSourcesUsed.add(s))
+          if (res.fellBackToOpen) openFallbackHit = true
+          if (res.usedStructuralContext) structuralContextHit = true
 
           send({
             type: "stage:done",
             dimension: dim.id,
-            hits,
+            hits: res.hits,
           })
         }
 
@@ -127,25 +127,108 @@ export async function POST(req: Request) {
           0,
         )
 
-        // Avisos pós-coleta
+        // Avisos pós-coleta — informativos, não alarmantes
+        if (directSourcesUsed.size > 0) {
+          send({
+            type: "warning",
+            message: `Fontes diretas consultadas: ${Array.from(directSourcesUsed).join(", ")}.`,
+          })
+        }
         if (rateLimitedAccum.has("google_cse")) {
-          const msg =
-            "Cota diária do Google CSE atingida (100 buscas/dia no plano free). Pesquisa concluída via DuckDuckGo. Cota reseta à 00:00 PT."
+          // Não é mais um "alerta" — só uma nota: outros engines cobriram
+          send({
+            type: "warning",
+            message:
+              "Cota diária do Google CSE atingida — pesquisa coberta por SearXNG/Qwant/Bing/DDG e fontes diretas. Cota CSE reseta à 00:00 PT.",
+          })
+        }
+        if (structuralContextHit) {
+          const msg = `Pegada digital pública reduzida para "${judge}". Algumas dimensões foram preenchidas com contexto institucional do tribunal/órgão informados — o Harvey vai inferir perfil baseado em posição estrutural e cânone jurídico da matéria.`
           warnings.push(msg)
           send({ type: "warning", message: msg })
+        } else if (totalHits === 0) {
+          // Caso extremo (não deve ocorrer com Pass 3 ativo, mas blindamos)
+          const msg = `Nenhuma evidência específica capturada para "${judge}". Verifique a grafia exata (com acentos) e tente novamente.`
+          warnings.push(msg)
+          send({ type: "warning", message: msg })
+        }
+        if (openFallbackHit && totalHits > 0 && !structuralContextHit) {
+          send({
+            type: "warning",
+            message:
+              "Algumas dimensões usaram busca aberta com filtro de whitelist — confirme cada evidência antes de citar em peça.",
+          })
+        }
+        const allQueries: string[] = []
+        const total = HARVEY_DIMENSIONS.length
+        const rateLimitedAccum = new Set<string>()
+        const brSourcesRateLimitedAccum = new Set<string>()
+        let openFallbackHit = false
+
+        for (let i = 0; i < HARVEY_DIMENSIONS.length; i++) {
+          const dim = HARVEY_DIMENSIONS[i]
+
+          send({
+            type: "stage:start",
+            dimension: dim.id,
+            index: i,
+            total,
+          })
+
+          const res = await searchDimension(dim.id, judge, court, matter)
+          findings[dim.id] = res.hits
+          allQueries.push(...res.queries)
+          res.rateLimited.forEach((p) => rateLimitedAccum.add(p))
+          res.brSourcesRateLimited.forEach((p) => brSourcesRateLimitedAccum.add(p))
+          if (res.fellBackToOpen) openFallbackHit = true
+
+          send({
+            type: "stage:done",
+            dimension: dim.id,
+            hits: res.hits,
+          })
+        }
+
+        const totalHits = Object.values(findings).reduce(
+          (acc, arr) => acc + arr.length,
+          0,
+        )
+
+        // Avisos pós-coleta — informativos, não bloqueantes.
+        if (rateLimitedAccum.has("google_cse")) {
+          warnings.push(
+            "Google CSE atingiu cota diária (100 buscas/dia no plano free). Coleta seguiu via fontes BR nativas (DataJud, JusBrasil, Escavador) + DuckDuckGo. Cota CSE reseta à 00:00 PT.",
+          )
+          send({ type: "warning", message: warnings[warnings.length - 1] })
         }
         if (rateLimitedAccum.has("duckduckgo")) {
-          const msg =
-            "DuckDuckGo aplicou rate-limit temporário neste IP. Resultados podem estar incompletos."
-          warnings.push(msg)
-          send({ type: "warning", message: msg })
+          warnings.push(
+            "DuckDuckGo aplicou rate-limit temporário neste IP. Fontes BR nativas continuam ativas.",
+          )
+          send({ type: "warning", message: warnings[warnings.length - 1] })
         }
-        if (totalHits === 0 && available) {
-          const msg = premium
-            ? `Nenhuma evidência pública encontrada sobre "${judge}" nas fontes monitoradas (CSE, DuckDuckGo, Wikipedia). Verifique a grafia exata do nome (com acentos) e o tribunal. Magistrados de instâncias inferiores ou recém-empossados podem ter pegada digital reduzida.`
-            : `Nenhuma evidência pública encontrada sobre "${judge}" via DuckDuckGo + Wikipedia. Configure o Google CSE em Vars (GOOGLE_CSE_KEY + GOOGLE_CSE_CX) para acessar Lattes, ConJur, Migalhas, JOTA e tribunais oficiais.`
-          warnings.push(msg)
-          send({ type: "warning", message: msg })
+        if (brSourcesRateLimitedAccum.has("jusbrasil")) {
+          warnings.push(
+            "JusBrasil aplicou bloqueio temporário (60s). Cobertura jurisprudencial reduzida nesta rodada.",
+          )
+          send({ type: "warning", message: warnings[warnings.length - 1] })
+        }
+        if (brSourcesRateLimitedAccum.has("escavador")) {
+          warnings.push(
+            "Escavador aplicou bloqueio temporário (60s). Cobertura de perfil reduzida nesta rodada.",
+          )
+          send({ type: "warning", message: warnings[warnings.length - 1] })
+        }
+        if (totalHits === 0) {
+          // Mensagem útil em vez de alarmista — DataJud só funciona com
+          // tribunal correto, então aponta isso primeiro.
+          const aliasHint = court
+            ? "Verifique se a sigla do tribunal está correta (ex.: TJRS, TJSP, STJ, TRF4, TRT2)."
+            : "Informe o tribunal (ex.: TJRS, TJSP) para a busca DataJud do CNJ encontrar processos do magistrado."
+          warnings.push(
+            `Nenhuma evidência pública encontrada sobre "${judge}". ${aliasHint} Magistrados de instâncias inferiores ou recém-empossados podem ter pegada digital reduzida.`,
+          )
+          send({ type: "warning", message: warnings[warnings.length - 1] })
         }
         if (openFallbackHit && totalHits > 0) {
           send({

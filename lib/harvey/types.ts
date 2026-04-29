@@ -35,11 +35,11 @@ export const HARVEY_DIMENSIONS: HarveyDimensionMeta[] = [
     subtitle:
       "Viés doutrinário, doutrina de estimação, súmulas-escudo e gatilhos de convencimento.",
     sources: [
-      "scholar.google.com",
+      "jusbrasil.com.br",
+      "escavador.com",
       "conjur.com.br",
       "migalhas.com.br",
       "jota.info",
-      "jus.com.br",
     ],
   },
   {
@@ -47,18 +47,18 @@ export const HARVEY_DIMENSIONS: HarveyDimensionMeta[] = [
     label: "Métricas",
     title: "Performance e fluxo do gabinete",
     subtitle:
-      "Tempo de prateleira, taxa de produtividade e horário típico de movimentação.",
-    sources: ["cnj.jus.br", "datajud.cnj.jus.br", "tribunais oficiais"],
+      "Volume processual, tempo de prateleira, classes e assuntos mais frequentes — direto da API pública do CNJ.",
+    sources: ["datajud.cnj.jus.br", "cnj.jus.br", "tribunais oficiais"],
   },
   {
     id: "reforma",
     label: "Reforma",
     title: "Termômetro de rigor e reversibilidade",
     subtitle:
-      "Sentenças reformadas pelo TJ, alinhamento com instâncias superiores, principais motivos.",
+      "Acórdãos, apelações e agravos vinculados ao magistrado — alinhamento com instâncias superiores.",
     sources: [
+      "datajud.cnj.jus.br",
       "jusbrasil.com.br",
-      "escavador.com",
       "stj.jus.br",
       "stf.jus.br",
     ],
@@ -68,7 +68,7 @@ export const HARVEY_DIMENSIONS: HarveyDimensionMeta[] = [
     label: "Manias",
     title: "Radar de manias processuais",
     subtitle:
-      "Exigências extralegais, postura em audiência, estilo de peça preferido pelo magistrado.",
+      "Despachos públicos, exigências extralegais, postura em audiência e estilo de peça preferido.",
     sources: ["jusbrasil.com.br", "migalhas.com.br", "conjur.com.br"],
   },
   {
@@ -77,9 +77,18 @@ export const HARVEY_DIMENSIONS: HarveyDimensionMeta[] = [
     title: "Produção intelectual e especialidades",
     subtitle:
       "Currículo Lattes, artigos publicados, teses e áreas de domínio técnico.",
-    sources: ["lattes.cnpq.br", "scholar.google.com", "jusbrasil.com.br"],
+    sources: ["escavador.com", "lattes.cnpq.br", "scholar.google.com"],
   },
 ]
+
+/** Provedores de coleta — inclui fontes nativas BR (datajud, jusbrasil, escavador). */
+export type HarveyProvider =
+  | "datajud"
+  | "jusbrasil"
+  | "escavador"
+  | "google_cse"
+  | "duckduckgo"
+  | "wikipedia"
 
 /** Hit individual de pesquisa enriquecido com a dimensão. */
 export interface HarveyHit {
@@ -89,7 +98,9 @@ export interface HarveyHit {
   source: string
   dimension: HarveyDimensionId
   /** Provedor que entregou esse hit. Auditoria + filtro pós-coleta. */
-  provider?: "google_cse" | "duckduckgo" | "wikipedia"
+  provider?: HarveyProvider
+  /** Métricas estruturadas (apenas quando provider = "datajud"). */
+  meta?: Record<string, string | number | null>
 }
 
 /** Resultado completo da pesquisa profunda — devolvido pelo SSE no fim. */

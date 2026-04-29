@@ -1,5 +1,5 @@
 /**
- * Harvey — Camada de provedores de busca (cascata).
+ * Harvey — Camada de provedores de busca (cascata multi-engine).
  *
  *  Estratégia: cada query é tentada em ordem nos provedores disponíveis. O
  *  primeiro que devolver hits úteis vence. Provedores que falham OU
@@ -7,25 +7,41 @@
  *  sem invenção: o que não foi encontrado em fonte real não entra no
  *  resultado.
  *
- *  Provedores (em ordem de prioridade):
+ *  Ordem da cascata (todos free, sem chave obrigatória exceto CSE/Brave):
  *
- *    1) Google CSE — qualidade máxima, requer GOOGLE_CSE_KEY + GOOGLE_CSE_CX.
- *       Cota free: 100 queries/dia.
+ *    1) Google CSE — opcional. Cota free 100/dia. Requer GOOGLE_CSE_KEY +
+ *       GOOGLE_CSE_CX. Quando disponível, é o melhor.
  *
- *    2) DuckDuckGo HTML — scraping do endpoint público /html/. Sem chave,
- *       sem cota oficial (rate-limit por IP). Excelente cobertura web.
+ *    2) Brave Search API — opcional. 2.000 queries/mês na free tier.
+ *       Requer BRAVE_SEARCH_API_KEY. JSON nativo, ótima cobertura jurídica.
  *
- *    3) Wikipedia REST PT — fallback contextual quando os anteriores falham
- *       em magistrados notórios. Sem chave, sem cota.
+ *    3) SearXNG — meta-search agregador, várias instâncias públicas
+ *       gratuitas (rotativas). JSON via `?format=json`. Sem chave, sem
+ *       cota oficial. Quando uma instância falha, rotaciona para a próxima.
  *
- *  Rate-limit handling: 429/503 marca o provedor como indisponível por 60s
- *  via cache em memória, evitando avalanche de retries.
+ *    4) Qwant API — JSON público, sem chave. Localização pt-BR.
+ *
+ *    5) DuckDuckGo HTML — scraping do endpoint público /html/. Sem chave.
+ *
+ *    6) Bing HTML — scraping de bing.com/search. Sem chave.
+ *
+ *    7) Wikipedia REST PT — fallback contextual. Sem chave.
+ *
+ *  Rate-limit handling: 429/503 marca o provedor como indisponível por
+ *  60s via cache em memória, evitando avalanche de retries.
  */
 
 const QUERY_TIMEOUT_MS = 8_000
 const COOLDOWN_MS = 60_000
 
-export type SearchProvider = "google_cse" | "duckduckgo" | "wikipedia"
+export type SearchProvider =
+  | "google_cse"
+  | "brave"
+  | "searxng"
+  | "qwant"
+  | "duckduckgo"
+  | "bing"
+  | "wikipedia"
 
 export interface RawHit {
   title: string
@@ -49,8 +65,8 @@ function isOnCooldown(p: SearchProvider): boolean {
   return true
 }
 
-function markCooldown(p: SearchProvider) {
-  cooldownUntil.set(p, Date.now() + COOLDOWN_MS)
+function markCooldown(p: SearchProvider, ms = COOLDOWN_MS) {
+  cooldownUntil.set(p, Date.now() + ms)
 }
 
 /* ============================== Helpers ============================== */
@@ -80,7 +96,14 @@ function stripTags(s: string): string {
   return s.replace(/<[^>]*>/g, "")
 }
 
-async function fetchWithTimeout(url: string, init?: RequestInit): Promise<Response | null> {
+function clean(s: string): string {
+  return decodeHtml(stripTags(s)).replace(/\s+/g, " ").trim()
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init?: RequestInit,
+): Promise<Response | null> {
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), QUERY_TIMEOUT_MS)
   try {
@@ -97,6 +120,9 @@ async function fetchWithTimeout(url: string, init?: RequestInit): Promise<Respon
   }
 }
 
+const UA_DESKTOP =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+
 /* ============================ 1) Google CSE ============================ */
 
 const CSE_ENDPOINT = "https://www.googleapis.com/customsearch/v1"
@@ -105,7 +131,10 @@ export function isCSEAvailable(): boolean {
   return Boolean(process.env.GOOGLE_CSE_KEY && process.env.GOOGLE_CSE_CX)
 }
 
-async function searchGoogleCSE(query: string, num = 5): Promise<RawHit[] | "rate_limited" | null> {
+async function searchGoogleCSE(
+  query: string,
+  num = 5,
+): Promise<RawHit[] | "rate_limited" | null> {
   const key = process.env.GOOGLE_CSE_KEY
   const cx = process.env.GOOGLE_CSE_CX
   if (!key || !cx) return null
@@ -121,7 +150,6 @@ async function searchGoogleCSE(query: string, num = 5): Promise<RawHit[] | "rate
   if (!res) return null
 
   if (res.status === 429 || res.status === 403) {
-    // 403 do CSE costuma ser quota diária estourada
     markCooldown("google_cse")
     return "rate_limited"
   }
@@ -150,17 +178,253 @@ async function searchGoogleCSE(query: string, num = 5): Promise<RawHit[] | "rate
   }
 }
 
-/* ============================ 2) DuckDuckGo HTML ============================ */
+/* ============================ 2) Brave Search API ============================ */
+
+interface BraveResponse {
+  web?: {
+    results?: Array<{
+      title?: string
+      url?: string
+      description?: string
+    }>
+  }
+}
+
+export function isBraveAvailable(): boolean {
+  return Boolean(process.env.BRAVE_SEARCH_API_KEY)
+}
+
+async function searchBrave(
+  query: string,
+  num = 6,
+): Promise<RawHit[] | "rate_limited" | null> {
+  const key = process.env.BRAVE_SEARCH_API_KEY
+  if (!key) return null
+  if (isOnCooldown("brave")) return null
+
+  const url = `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(
+    query,
+  )}&count=${num}&country=BR&search_lang=pt&ui_lang=pt-BR`
+
+  const res = await fetchWithTimeout(url, {
+    headers: {
+      Accept: "application/json",
+      "Accept-Encoding": "gzip",
+      "X-Subscription-Token": key,
+    },
+  })
+  if (!res) return null
+  if (res.status === 429 || res.status === 403) {
+    markCooldown("brave")
+    return "rate_limited"
+  }
+  if (!res.ok) return null
+
+  try {
+    const data = (await res.json()) as BraveResponse
+    const results = data.web?.results || []
+    return results
+      .map<RawHit | null>((r) => {
+        const title = (r.title || "").trim()
+        const link = (r.url || "").trim()
+        const snippet = (r.description || "").trim()
+        if (!title || !link) return null
+        return {
+          title: clean(title),
+          link,
+          snippet: clean(snippet),
+          source: extractDomain(link),
+          provider: "brave",
+        }
+      })
+      .filter((x): x is RawHit => x !== null)
+  } catch {
+    return null
+  }
+}
+
+/* ============================ 3) SearXNG (instâncias públicas) ============================ */
+
+/**
+ * Instâncias SearXNG conhecidas que aceitam `?format=json` por POST.
+ * Rotacionamos round-robin com cooldown individual por instância.
+ *
+ * Lista mantida pequena e estável — instâncias públicas válidas em 2025/2026
+ * que oferecem JSON sem rate-limit agressivo. Se TODAS falharem, o cooldown
+ * de 60s evita martelar e a cascata pula para Qwant/DDG/Bing.
+ */
+const SEARXNG_INSTANCES = [
+  "https://searx.be",
+  "https://searx.tiekoetter.com",
+  "https://search.bus-hit.me",
+  "https://search.ononoki.org",
+  "https://priv.au",
+]
+
+let searxngCursor = 0
+
+const instanceCooldown = new Map<string, number>()
+
+function pickSearxngInstance(): string | null {
+  for (let i = 0; i < SEARXNG_INSTANCES.length; i++) {
+    searxngCursor = (searxngCursor + 1) % SEARXNG_INSTANCES.length
+    const inst = SEARXNG_INSTANCES[searxngCursor]
+    const until = instanceCooldown.get(inst)
+    if (!until || Date.now() >= until) return inst
+  }
+  return null
+}
+
+interface SearxngResult {
+  title?: string
+  url?: string
+  content?: string
+}
+
+async function searchSearXNG(
+  query: string,
+  num = 6,
+): Promise<RawHit[] | "rate_limited" | null> {
+  if (isOnCooldown("searxng")) return null
+
+  // Tenta até 2 instâncias antes de marcar cooldown geral.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const inst = pickSearxngInstance()
+    if (!inst) {
+      markCooldown("searxng", 30_000)
+      return "rate_limited"
+    }
+
+    const url = `${inst}/search?q=${encodeURIComponent(query)}&format=json&language=pt-BR&safesearch=0`
+    const res = await fetchWithTimeout(url, {
+      headers: {
+        "User-Agent": UA_DESKTOP,
+        Accept: "application/json,*/*;q=0.8",
+      },
+    })
+
+    if (!res) {
+      instanceCooldown.set(inst, Date.now() + 90_000)
+      continue
+    }
+    if (res.status === 429 || res.status === 503) {
+      instanceCooldown.set(inst, Date.now() + 120_000)
+      continue
+    }
+    if (!res.ok) {
+      instanceCooldown.set(inst, Date.now() + 90_000)
+      continue
+    }
+
+    try {
+      const data = (await res.json()) as { results?: SearxngResult[] }
+      const items = (data.results || []).slice(0, num)
+      if (items.length === 0) {
+        // Vazio nessa instância — tenta a próxima
+        continue
+      }
+      return items
+        .map<RawHit | null>((r) => {
+          const title = clean(r.title || "")
+          const link = (r.url || "").trim()
+          const snippet = clean(r.content || "")
+          if (!title || !link.startsWith("http")) return null
+          return {
+            title,
+            link,
+            snippet,
+            source: extractDomain(link),
+            provider: "searxng",
+          }
+        })
+        .filter((x): x is RawHit => x !== null)
+    } catch {
+      instanceCooldown.set(inst, Date.now() + 60_000)
+      continue
+    }
+  }
+
+  // Nenhuma instância respondeu com hits
+  return null
+}
+
+/* ============================ 4) Qwant API ============================ */
+
+interface QwantResponse {
+  data?: {
+    result?: {
+      items?: {
+        mainline?: Array<{
+          type?: string
+          items?: Array<{
+            title?: string
+            url?: string
+            desc?: string
+          }>
+        }>
+      }
+    }
+  }
+}
+
+async function searchQwant(
+  query: string,
+  num = 6,
+): Promise<RawHit[] | "rate_limited" | null> {
+  if (isOnCooldown("qwant")) return null
+
+  const url = `https://api.qwant.com/v3/search/web?q=${encodeURIComponent(
+    query,
+  )}&count=${num}&locale=pt_BR&safesearch=1`
+
+  const res = await fetchWithTimeout(url, {
+    headers: {
+      "User-Agent": UA_DESKTOP,
+      Accept: "application/json",
+    },
+  })
+  if (!res) return null
+  if (res.status === 429 || res.status === 403) {
+    markCooldown("qwant")
+    return "rate_limited"
+  }
+  if (!res.ok) return null
+
+  try {
+    const data = (await res.json()) as QwantResponse
+    const mainline = data.data?.result?.items?.mainline || []
+    const out: RawHit[] = []
+    for (const block of mainline) {
+      if (block.type !== "web" && block.type !== "ads") continue
+      for (const r of block.items || []) {
+        if (out.length >= num) break
+        const title = clean(r.title || "")
+        const link = (r.url || "").trim()
+        const snippet = clean(r.desc || "")
+        if (!title || !link.startsWith("http")) continue
+        out.push({
+          title,
+          link,
+          snippet,
+          source: extractDomain(link),
+          provider: "qwant",
+        })
+      }
+    }
+    return out
+  } catch {
+    return null
+  }
+}
+
+/* ============================ 5) DuckDuckGo HTML ============================ */
 
 const DDG_ENDPOINT = "https://html.duckduckgo.com/html/"
 
-/**
- * Faz scraping do endpoint HTML público do DuckDuckGo. Funciona sem chave.
- * Os resultados orgânicos vêm em <a class="result__a" href="...">TÍTULO</a>
- * com o snippet em <a class="result__snippet">. Os links vêm com prefixo
- * `/l/?uddg=ENCODED_URL` que precisa ser desempacotado.
- */
-async function searchDuckDuckGo(query: string, max = 6): Promise<RawHit[] | "rate_limited" | null> {
+async function searchDuckDuckGo(
+  query: string,
+  max = 6,
+): Promise<RawHit[] | "rate_limited" | null> {
   if (isOnCooldown("duckduckgo")) return null
 
   const body = `q=${encodeURIComponent(query)}&kl=br-pt`
@@ -168,8 +432,7 @@ async function searchDuckDuckGo(query: string, max = 6): Promise<RawHit[] | "rat
     method: "POST",
     headers: {
       "Content-Type": "application/x-www-form-urlencoded",
-      "User-Agent":
-        "Mozilla/5.0 (compatible; SpecterHarvey/1.0; +https://specter.app/harvey)",
+      "User-Agent": UA_DESKTOP,
       "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.7",
     },
     body,
@@ -189,7 +452,6 @@ async function searchDuckDuckGo(query: string, max = 6): Promise<RawHit[] | "rat
     return null
   }
 
-  // Parse cada bloco de resultado (sem dependência de DOM).
   const blockRegex = /<div[^>]*class="result\b[^"]*"[\s\S]*?<\/div>\s*<\/div>/g
   const blocks = html.match(blockRegex) || []
 
@@ -197,11 +459,12 @@ async function searchDuckDuckGo(query: string, max = 6): Promise<RawHit[] | "rat
   for (const block of blocks) {
     if (out.length >= max) break
 
-    const titleMatch = block.match(/<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/)
+    const titleMatch = block.match(
+      /<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/,
+    )
     if (!titleMatch) continue
 
     let link = titleMatch[1]
-    // Desempacota redirect /l/?uddg=...
     const uddgMatch = link.match(/[?&]uddg=([^&]+)/)
     if (uddgMatch) {
       try {
@@ -212,15 +475,13 @@ async function searchDuckDuckGo(query: string, max = 6): Promise<RawHit[] | "rat
     }
     if (!link.startsWith("http")) continue
 
-    const title = decodeHtml(stripTags(titleMatch[2])).replace(/\s+/g, " ").trim()
+    const title = clean(titleMatch[2])
     if (!title) continue
 
     const snippetMatch = block.match(
       /<a[^>]*class="result__snippet"[^>]*>([\s\S]*?)<\/a>/,
     )
-    const snippet = snippetMatch
-      ? decodeHtml(stripTags(snippetMatch[1])).replace(/\s+/g, " ").trim()
-      : ""
+    const snippet = snippetMatch ? clean(snippetMatch[1]) : ""
 
     out.push({
       title,
@@ -234,7 +495,74 @@ async function searchDuckDuckGo(query: string, max = 6): Promise<RawHit[] | "rat
   return out
 }
 
-/* ============================ 3) Wikipedia REST ============================ */
+/* ============================ 6) Bing HTML ============================ */
+
+async function searchBing(
+  query: string,
+  max = 6,
+): Promise<RawHit[] | "rate_limited" | null> {
+  if (isOnCooldown("bing")) return null
+
+  const url = `https://www.bing.com/search?q=${encodeURIComponent(
+    query,
+  )}&cc=br&setlang=pt-br&FORM=PERE`
+
+  const res = await fetchWithTimeout(url, {
+    headers: {
+      "User-Agent": UA_DESKTOP,
+      "Accept-Language": "pt-BR,pt;q=0.9",
+      Accept: "text/html,application/xhtml+xml",
+    },
+  })
+
+  if (!res) return null
+  if (res.status === 429 || res.status === 503) {
+    markCooldown("bing")
+    return "rate_limited"
+  }
+  if (!res.ok) return null
+
+  let html = ""
+  try {
+    html = await res.text()
+  } catch {
+    return null
+  }
+
+  // Bing usa <li class="b_algo"> com <h2><a href="URL">TITULO</a></h2>
+  // e <p> ou <div class="b_caption"> para snippet.
+  const liRegex = /<li[^>]*class="[^"]*b_algo[^"]*"[\s\S]*?<\/li>/g
+  const blocks = html.match(liRegex) || []
+
+  const out: RawHit[] = []
+  for (const block of blocks) {
+    if (out.length >= max) break
+
+    const aMatch = block.match(/<h2[^>]*>\s*<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/)
+    if (!aMatch) continue
+
+    const link = aMatch[1]
+    if (!link.startsWith("http")) continue
+
+    const title = clean(aMatch[2])
+    if (!title) continue
+
+    const pMatch = block.match(/<p[^>]*>([\s\S]*?)<\/p>/)
+    const snippet = pMatch ? clean(pMatch[1]) : ""
+
+    out.push({
+      title,
+      link,
+      snippet,
+      source: extractDomain(link),
+      provider: "bing",
+    })
+  }
+
+  return out
+}
+
+/* ============================ 7) Wikipedia REST ============================ */
 
 const WIKI_SEARCH = "https://pt.wikipedia.org/w/rest.php/v1/search/page"
 
@@ -246,7 +574,10 @@ interface WikiPage {
   description?: string | null
 }
 
-async function searchWikipedia(query: string, max = 3): Promise<RawHit[] | "rate_limited" | null> {
+async function searchWikipedia(
+  query: string,
+  max = 3,
+): Promise<RawHit[] | "rate_limited" | null> {
   if (isOnCooldown("wikipedia")) return null
 
   const url = `${WIKI_SEARCH}?q=${encodeURIComponent(query)}&limit=${max}`
@@ -270,7 +601,7 @@ async function searchWikipedia(query: string, max = 3): Promise<RawHit[] | "rate
     return pages.map<RawHit>((p) => ({
       title: p.title,
       link: `https://pt.wikipedia.org/wiki/${encodeURIComponent(p.key)}`,
-      snippet: decodeHtml(stripTags(p.excerpt || p.description || "")).slice(0, 280),
+      snippet: clean(p.excerpt || p.description || "").slice(0, 280),
       source: "pt.wikipedia.org",
       provider: "wikipedia",
     }))
@@ -282,43 +613,63 @@ async function searchWikipedia(query: string, max = 3): Promise<RawHit[] | "rate
 /* ============================ Cascata pública ============================ */
 
 export interface CascadeOptions {
-  /** Quantos hits buscar por provedor antes de cortar. */
   perProvider?: number
-  /** Provedores a usar (na ordem dada). Default: todos. */
   providers?: SearchProvider[]
 }
 
 export interface CascadeResult {
   hits: RawHit[]
-  /** Provedor que efetivamente devolveu os hits, ou null se todos falharam. */
   winningProvider: SearchProvider | null
-  /** Provedores que estavam em cooldown ou rate-limited durante a chamada. */
   rateLimited: SearchProvider[]
 }
 
-/**
- * Tenta uma query em cascata até encontrar hits. Para no primeiro provedor
- * que devolver pelo menos 1 hit. Garante zero invenção: cada hit é real,
- * de fonte real, com link real.
- */
+/** Ordem default — premium primeiro, depois engines free, depois Wikipedia. */
+const DEFAULT_ORDER: SearchProvider[] = [
+  "google_cse",
+  "brave",
+  "searxng",
+  "qwant",
+  "duckduckgo",
+  "bing",
+  "wikipedia",
+]
+
+async function runProvider(
+  p: SearchProvider,
+  query: string,
+  num: number,
+): Promise<RawHit[] | "rate_limited" | null> {
+  switch (p) {
+    case "google_cse":
+      return searchGoogleCSE(query, num)
+    case "brave":
+      return searchBrave(query, num)
+    case "searxng":
+      return searchSearXNG(query, num)
+    case "qwant":
+      return searchQwant(query, num)
+    case "duckduckgo":
+      return searchDuckDuckGo(query, num)
+    case "bing":
+      return searchBing(query, num)
+    case "wikipedia":
+      return searchWikipedia(query, Math.min(num, 3))
+    default:
+      return null
+  }
+}
+
 export async function cascadeSearch(
   query: string,
   opts: CascadeOptions = {},
 ): Promise<CascadeResult> {
-  const order: SearchProvider[] =
-    opts.providers ??
-    (["google_cse", "duckduckgo", "wikipedia"] as SearchProvider[])
+  const order = opts.providers ?? DEFAULT_ORDER
   const perProvider = opts.perProvider ?? 5
 
   const rateLimited: SearchProvider[] = []
 
   for (const p of order) {
-    let hits: RawHit[] | "rate_limited" | null = null
-
-    if (p === "google_cse") hits = await searchGoogleCSE(query, perProvider)
-    else if (p === "duckduckgo") hits = await searchDuckDuckGo(query, perProvider)
-    else if (p === "wikipedia") hits = await searchWikipedia(query, Math.min(perProvider, 3))
-
+    const hits = await runProvider(p, query, perProvider)
     if (hits === "rate_limited") {
       rateLimited.push(p)
       continue
@@ -331,11 +682,15 @@ export async function cascadeSearch(
   return { hits: [], winningProvider: null, rateLimited }
 }
 
-/** Lista provedores que estão prontos para uso (não em cooldown). */
+/** Lista provedores prontos para uso (não em cooldown). */
 export function availableProviders(): SearchProvider[] {
   const list: SearchProvider[] = []
   if (isCSEAvailable() && !isOnCooldown("google_cse")) list.push("google_cse")
+  if (isBraveAvailable() && !isOnCooldown("brave")) list.push("brave")
+  if (!isOnCooldown("searxng")) list.push("searxng")
+  if (!isOnCooldown("qwant")) list.push("qwant")
   if (!isOnCooldown("duckduckgo")) list.push("duckduckgo")
+  if (!isOnCooldown("bing")) list.push("bing")
   if (!isOnCooldown("wikipedia")) list.push("wikipedia")
   return list
 }
@@ -344,73 +699,37 @@ export function availableProviders(): SearchProvider[] {
 
 export interface ProviderDiagnostic {
   provider: SearchProvider
-  /** Implementado e (no caso do CSE) com chave configurada. */
   available: boolean
-  /** Em cooldown por 429/503/quota no momento da chamada. */
   rateLimited: boolean
-  /** Quantos hits o provedor entregou nessa query de teste. */
   hits: number
-  /** Latência em ms da chamada isolada a esse provedor. */
   elapsedMs: number
-  /** Primeiro hit como amostra (truncado), ou null. */
   sample: RawHit | null
 }
 
-/**
- * Roda a MESMA query em CADA provedor isoladamente (em paralelo) e devolve
- * o status individual de cada um. Não para no primeiro hit — útil para
- * descobrir qual provedor está quebrado ou sob rate-limit quando o
- * pipeline principal retorna 0.
- */
-export async function diagnoseProviders(query: string): Promise<ProviderDiagnostic[]> {
-  const probes: Array<Promise<ProviderDiagnostic>> = [
-    (async () => {
-      const start = Date.now()
-      const wasOnCooldown = isOnCooldown("google_cse")
-      const cseConfigured = isCSEAvailable()
-      let result: RawHit[] | "rate_limited" | null = null
-      if (cseConfigured && !wasOnCooldown) {
-        result = await searchGoogleCSE(query, 3)
-      }
-      const hits = Array.isArray(result) ? result : []
-      return {
-        provider: "google_cse",
-        available: cseConfigured,
-        rateLimited: result === "rate_limited" || wasOnCooldown,
-        hits: hits.length,
-        elapsedMs: Date.now() - start,
-        sample: hits[0] ?? null,
-      }
-    })(),
-    (async () => {
-      const start = Date.now()
-      const wasOnCooldown = isOnCooldown("duckduckgo")
-      const result = wasOnCooldown ? null : await searchDuckDuckGo(query, 3)
-      const hits = Array.isArray(result) ? result : []
-      return {
-        provider: "duckduckgo",
-        available: true,
-        rateLimited: result === "rate_limited" || wasOnCooldown,
-        hits: hits.length,
-        elapsedMs: Date.now() - start,
-        sample: hits[0] ?? null,
-      }
-    })(),
-    (async () => {
-      const start = Date.now()
-      const wasOnCooldown = isOnCooldown("wikipedia")
-      const result = wasOnCooldown ? null : await searchWikipedia(query, 3)
-      const hits = Array.isArray(result) ? result : []
-      return {
-        provider: "wikipedia",
-        available: true,
-        rateLimited: result === "rate_limited" || wasOnCooldown,
-        hits: hits.length,
-        elapsedMs: Date.now() - start,
-        sample: hits[0] ?? null,
-      }
-    })(),
-  ]
+export async function diagnoseProviders(
+  query: string,
+): Promise<ProviderDiagnostic[]> {
+  const probes = DEFAULT_ORDER.map<Promise<ProviderDiagnostic>>(async (p) => {
+    const start = Date.now()
+    const wasOnCooldown = isOnCooldown(p)
+    let configured = true
+    if (p === "google_cse") configured = isCSEAvailable()
+    if (p === "brave") configured = isBraveAvailable()
+
+    let result: RawHit[] | "rate_limited" | null = null
+    if (configured && !wasOnCooldown) {
+      result = await runProvider(p, query, 3)
+    }
+    const hits = Array.isArray(result) ? result : []
+    return {
+      provider: p,
+      available: configured,
+      rateLimited: result === "rate_limited" || wasOnCooldown,
+      hits: hits.length,
+      elapsedMs: Date.now() - start,
+      sample: hits[0] ?? null,
+    }
+  })
 
   return Promise.all(probes)
 }

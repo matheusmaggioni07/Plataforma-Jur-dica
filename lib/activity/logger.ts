@@ -5,12 +5,23 @@
  *  • logActivity()      — registra um evento na tabela activity_events
  *  • savePeca()         — persiste o conteúdo da peça gerada/refinada
  *  • notify()           — cria uma notificação que dispara o sino realtime
- *  • computeStats()     — agrega métricas do usuário (peças, audiências, h economizadas, taxa)
+ *  • computeStats()     — agrega métricas do usuário
  *
- * Todos respeitam RLS via createClient() de @/lib/supabase/server.
+ * Modo de operação:
+ *  - Quando `userId` é fornecido no input, usamos o ADMIN CLIENT
+ *    (service-role) que NÃO depende de cookies e bypassa RLS. Esse é o
+ *    caminho confiável quando o log roda fora do request scope (ex.: flush
+ *    de TransformStream após o cliente já ter recebido a Response).
+ *  - Quando `userId` está ausente, caímos no caminho legado (cookie-based)
+ *    via createClient() do server. Funciona para handlers síncronos, mas
+ *    pode falhar silenciosamente em background work.
+ *
+ *  Em rotas que rodam IA com streaming, SEMPRE capture o user.id antes do
+ *  stream começar e injete em `activity.userId`/`savePecaAs.userId`.
  */
 
 import { createClient } from "@/lib/supabase/server"
+import { createAdminClient } from "@/lib/supabase/admin"
 
 export type ModuleId =
   | "ross"
@@ -35,6 +46,8 @@ export type ActivityKind =
   | "chat_consult"
 
 export interface ActivityInput {
+  /** Quando informado, usa admin client (recomendado em background work). */
+  userId?: string | null
   module: ModuleId
   kind: ActivityKind
   title: string
@@ -70,23 +83,55 @@ const TIME_SAVINGS: Record<ActivityKind, number> = {
   chat_consult: 0.25,
 }
 
-export async function logActivity(input: ActivityInput): Promise<ActivityResult> {
+/**
+ * Resolve o usuário-alvo + cliente Supabase apropriado.
+ *  - userId fornecido + admin client disponível → admin
+ *  - senão → cookie-based (auth.getUser)
+ *  - se nenhum dos dois resolver, retorna null (log abortado).
+ */
+async function resolveTarget(
+  userId: string | null | undefined,
+): Promise<{ supabase: ReturnType<typeof createAdminClient>; userId: string } | null> {
+  if (userId) {
+    const admin = createAdminClient()
+    if (admin) return { supabase: admin, userId }
+    // sem service role configurado: cai pro cookie-based mesmo com userId,
+    // mas nesse caso não conseguimos validar o user — abortamos por segurança.
+  }
   try {
-    const supabase = await createClient()
+    const cookieClient = await createClient()
     const {
       data: { user },
-    } = await supabase.auth.getUser()
-    if (!user) return { id: null, ok: false }
+    } = await cookieClient.auth.getUser()
+    if (user) {
+      return { supabase: cookieClient as unknown as ReturnType<typeof createAdminClient>, userId: user.id }
+    }
+  } catch {
+    /* cookies inacessíveis */
+  }
+  return null
+}
+
+export async function logActivity(input: ActivityInput): Promise<ActivityResult> {
+  try {
+    const target = await resolveTarget(input.userId ?? null)
+    if (!target) {
+      console.log("[v0] logActivity abortado: sem usuário resolvível", {
+        module: input.module,
+        kind: input.kind,
+      })
+      return { id: null, ok: false }
+    }
 
     const hours =
       typeof input.hoursSaved === "number"
         ? input.hoursSaved
         : (TIME_SAVINGS[input.kind] ?? 0)
 
-    const { data, error } = await supabase
+    const { data, error } = await target.supabase!
       .from("activity_events")
       .insert({
-        user_id: user.id,
+        user_id: target.userId,
         module: input.module,
         kind: input.kind,
         title: input.title,
@@ -98,25 +143,34 @@ export async function logActivity(input: ActivityInput): Promise<ActivityResult>
       .select("id")
       .single()
 
-    if (error || !data) return { id: null, ok: false }
+    if (error || !data) {
+      console.log("[v0] logActivity insert falhou:", error?.message ?? "sem dado retornado")
+      return { id: null, ok: false }
+    }
 
     if (input.notify) {
-      await supabase.from("notifications").insert({
-        user_id: user.id,
+      const { error: notifyError } = await target.supabase!.from("notifications").insert({
+        user_id: target.userId,
         module: input.module,
         title: input.notify.title,
         detail: input.notify.detail ?? null,
         link: input.notify.link ?? null,
       })
+      if (notifyError) {
+        console.log("[v0] notification insert falhou:", notifyError.message)
+      }
     }
 
-    return { id: data.id, ok: true }
-  } catch {
+    return { id: data.id as string, ok: true }
+  } catch (err) {
+    console.log("[v0] logActivity exception:", err instanceof Error ? err.message : String(err))
     return { id: null, ok: false }
   }
 }
 
 export interface PecaInput {
+  /** Quando informado, usa admin client. Mesma semântica de ActivityInput. */
+  userId?: string | null
   eventId?: string | null
   module: ModuleId
   pecaType?: string | null
@@ -127,16 +181,16 @@ export interface PecaInput {
 
 export async function savePeca(input: PecaInput): Promise<{ id: string | null }> {
   try {
-    const supabase = await createClient()
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
-    if (!user) return { id: null }
+    const target = await resolveTarget(input.userId ?? null)
+    if (!target) {
+      console.log("[v0] savePeca abortado: sem usuário resolvível", { module: input.module })
+      return { id: null }
+    }
 
-    const { data, error } = await supabase
+    const { data, error } = await target.supabase!
       .from("peca_documents")
       .insert({
-        user_id: user.id,
+        user_id: target.userId,
         event_id: input.eventId ?? null,
         module: input.module,
         peca_type: input.pecaType ?? null,
@@ -147,27 +201,29 @@ export async function savePeca(input: PecaInput): Promise<{ id: string | null }>
       .select("id")
       .single()
 
-    if (error || !data) return { id: null }
-    return { id: data.id }
-  } catch {
+    if (error || !data) {
+      console.log("[v0] savePeca insert falhou:", error?.message ?? "sem dado retornado")
+      return { id: null }
+    }
+    return { id: data.id as string }
+  } catch (err) {
+    console.log("[v0] savePeca exception:", err instanceof Error ? err.message : String(err))
     return { id: null }
   }
 }
 
 export async function notify(input: {
+  userId?: string | null
   module?: ModuleId
   title: string
   detail?: string
   link?: string
 }): Promise<{ ok: boolean }> {
   try {
-    const supabase = await createClient()
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
-    if (!user) return { ok: false }
-    const { error } = await supabase.from("notifications").insert({
-      user_id: user.id,
+    const target = await resolveTarget(input.userId ?? null)
+    if (!target) return { ok: false }
+    const { error } = await target.supabase!.from("notifications").insert({
+      user_id: target.userId,
       module: input.module ?? null,
       title: input.title,
       detail: input.detail ?? null,
