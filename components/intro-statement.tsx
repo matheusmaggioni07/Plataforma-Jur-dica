@@ -17,12 +17,19 @@ export function IntroStatement() {
       aria-label="Specter — proposta editorial"
       className="relative scroll-mt-24 border-t border-border/60 bg-background"
     >
-      <div className="mx-auto w-full max-w-[1320px] px-6 py-28 lg:px-10 lg:py-40">
-        <h2 className="max-w-[24ch] font-serif text-[36px] leading-[1.06] tracking-[-0.02em] text-foreground sm:text-[52px] md:text-[68px] lg:text-[84px]">
+      <div className="mx-auto w-full max-w-[1320px] px-6 py-24 lg:px-10 lg:py-32">
+        {/*
+         * Tipografia escalada no espírito do harvey.ai homepage:
+         * grande o suficiente para ter peso editorial, contida o
+         * suficiente para caber confortavelmente na viewport sem
+         * "gritar" — primeira sentença em ink, segunda em
+         * foreground/45 para hierarquia.
+         */}
+        <h2 className="max-w-[42ch] font-serif text-[26px] leading-[1.12] tracking-[-0.02em] text-foreground sm:text-[34px] md:text-[42px] lg:text-[52px]">
           <span className="block">
             Specter é uma IA projetada para o Direito brasileiro.
           </span>
-          <span className="block text-foreground/40">
+          <span className="mt-1 block text-foreground/45 sm:mt-2">
             Aprimore sua banca em uma plataforma segura, calibrada para o
             sistema processual e auditável em cada decisão.
           </span>

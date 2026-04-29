@@ -486,6 +486,50 @@
   50%      { opacity: 0.72; }
 }
 
+/* Finger trace — a soft warm highlight that moves through the paper
+   in a "reading line-by-line" pattern: scan left→right, snap back to
+   start of next line, repeat 4 lines, pause for reflection, fade.
+   Reads as the lawyer's finger following words on the page.
+   Coordinates calibrated to /specter-hero-poster.jpg paper area. */
+@keyframes specterFingerTrace {
+  /* line 1 — start at upper-left of paper */
+  0%    { top: 22%; left: 42%; opacity: 0; }
+  3%    { opacity: 0.6; }
+  10%   { top: 19%; left: 56%; opacity: 0.6; }
+  /* snap back to line 2 start */
+  13%   { top: 32%; left: 41%; opacity: 0.2; }
+  17%   { opacity: 0.6; }
+  24%   { top: 29%; left: 55%; opacity: 0.6; }
+  /* line 3 */
+  27%   { top: 42%; left: 40%; opacity: 0.2; }
+  31%   { opacity: 0.6; }
+  38%   { top: 39%; left: 54%; opacity: 0.6; }
+  /* line 4 */
+  41%   { top: 52%; left: 39%; opacity: 0.2; }
+  45%   { opacity: 0.55; }
+  52%   { top: 49%; left: 53%; opacity: 0.55; }
+  /* held — reading the last line carefully */
+  60%   { top: 49%; left: 53%; opacity: 0.5; }
+  /* hand pulls back, reflection */
+  72%   { top: 53%; left: 50%; opacity: 0.25; }
+  85%   { top: 53%; left: 50%; opacity: 0; }
+  100%  { top: 22%; left: 42%; opacity: 0; }
+}
+
+/* Paper breath — the document itself shifts almost imperceptibly,
+   like fingers re-gripping the page. Two-axis low-amplitude motion
+   composed with a barely-there rotation, irregular cadence so it
+   never feels mechanical. */
+@keyframes specterPaperBreath {
+  0%   { transform: translate3d(0, 0, 0) rotate(0deg); }
+  18%  { transform: translate3d(-0.18%, 0.12%, 0) rotate(-0.18deg); }
+  34%  { transform: translate3d(0.1%, -0.08%, 0) rotate(0.12deg); }
+  52%  { transform: translate3d(0.22%, 0.18%, 0) rotate(-0.08deg); }
+  68%  { transform: translate3d(-0.08%, -0.14%, 0) rotate(0.22deg); }
+  82%  { transform: translate3d(0.14%, 0.06%, 0) rotate(-0.14deg); }
+  100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+}
+
 .specter-kenburns {
   animation: specterKenBurns 28s ease-in-out infinite alternate;
   will-change: transform;
@@ -526,12 +570,54 @@
 }
 
 .specter-grain {
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 400 400' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 400 400' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
   background-size: 280px 280px;
   opacity: 0.18;
   mix-blend-mode: overlay;
   animation: specterGrainShift 1.6s steps(6, end) infinite;
   will-change: transform;
+}
+
+/* Soft warm dot positioned over the paper, tracing reading lines.
+   The element itself is a small radial gradient — only the position
+   animates, in an irregular cadence that mimics a human finger. */
+.specter-finger {
+  position: absolute;
+  top: 22%;
+  left: 42%;
+  width: 78px;
+  height: 78px;
+  margin-left: -39px;
+  margin-top: -39px;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle,
+    oklch(0.96 0.05 80 / 0.55) 0%,
+    oklch(0.92 0.06 75 / 0.22) 35%,
+    transparent 70%
+  );
+  mix-blend-mode: screen;
+  filter: blur(2px);
+  animation: specterFingerTrace 14s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  will-change: top, left, opacity;
+}
+
+.specter-paper-breath {
+  animation: specterPaperBreath 9s ease-in-out infinite;
+  transform-origin: 50% 60%;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .specter-kenburns,
+  .specter-lamp,
+  .specter-bloom,
+  .specter-vignette,
+  .specter-grain,
+  .specter-finger,
+  .specter-paper-breath {
+    animation: none !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
