@@ -36,13 +36,13 @@ const ICONS: Record<DossierSectionId, typeof Brain> = {
 }
 
 const ACCENT: Record<DossierSectionId, string> = {
-  status: "text-gold border-gold/40 bg-gold/5",
+  status: "text-foreground border-foreground/25 bg-foreground/[0.04]",
   dna: "text-foreground border-border/80 bg-background/40",
   ritmo: "text-foreground border-border/80 bg-background/40",
   rigor: "text-destructive-foreground border-destructive/30 bg-destructive/5",
   manias: "text-foreground border-border/80 bg-background/40",
   academico: "text-foreground border-border/80 bg-background/40",
-  recomendacao: "text-gold border-gold/40 bg-gold/5",
+  recomendacao: "text-foreground border-foreground/25 bg-foreground/[0.04]",
 }
 
 export function CombatDashboard({ raw, isStreaming, error, judge }: Props) {
@@ -71,7 +71,7 @@ export function CombatDashboard({ raw, isStreaming, error, judge }: Props) {
   if (sections.length === 0) {
     return (
       <div className="flex items-center gap-3 rounded-md border border-border/60 bg-secondary/30 px-4 py-3">
-        <Loader2 className="h-4 w-4 shrink-0 animate-spin text-gold" />
+        <Loader2 className="h-4 w-4 shrink-0 animate-spin text-foreground/70" />
         <p className="text-[11px] uppercase tracking-[0.2em] text-muted-foreground">
           Sintetizando inteligência tática sobre {judge || "o magistrado"}…
         </p>
@@ -85,7 +85,7 @@ export function CombatDashboard({ raw, isStreaming, error, judge }: Props) {
         <div className="flex items-center gap-3">
           <span
             aria-hidden
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-gold/40 bg-gold/10 text-gold"
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-foreground/25 bg-foreground/[0.06] text-foreground"
           >
             <ShieldAlert className="h-4 w-4" />
           </span>
@@ -99,7 +99,7 @@ export function CombatDashboard({ raw, isStreaming, error, judge }: Props) {
           </div>
         </div>
         {isStreaming ? (
-          <span className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.22em] text-gold">
+          <span className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.22em] text-foreground">
             <Loader2 className="h-3 w-3 animate-spin" />
             Compilando
           </span>

@@ -107,14 +107,17 @@ export default async function DashboardHomePage() {
         title={
           <>
             Bem-vindo de volta,{" "}
-            <span className="gold-text italic">Dr. {firstName}</span>.
+            <span className="font-serif italic text-foreground">
+              Dr. {firstName}
+            </span>
+            .
           </>
         }
         description="O Terminal está armado. Veja abaixo seus instrumentos disponíveis e o pulso das suas operações em curso."
         actions={
           <Link
             href="/dashboard/closer"
-            className="gold-button inline-flex w-full items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-medium tracking-wide text-black sm:w-auto sm:justify-start"
+            className="dark-button inline-flex w-full items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-medium tracking-wide sm:w-auto sm:justify-start"
           >
             Nova peça <ArrowUpRight className="h-3.5 w-3.5" />
           </Link>
@@ -161,7 +164,7 @@ export default async function DashboardHomePage() {
                     <p className="text-pretty text-xs leading-relaxed text-muted-foreground">
                       {t.description}
                     </p>
-                    <span className="mt-1 inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.22em] text-gold/80 transition-colors group-hover:text-gold sm:mt-2">
+                    <span className="mt-1 inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.22em] text-foreground/55 transition-colors group-hover:text-foreground sm:mt-2">
                       Abrir módulo
                       <ArrowUpRight className="h-3 w-3" />
                     </span>

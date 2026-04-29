@@ -290,7 +290,7 @@ export default function HarveyPage() {
         title={
           <>
             A peça do Ross,{" "}
-            <span className="gold-text italic">vestida para quem vai julgar</span>.
+            <span className="font-serif italic text-foreground">vestida para quem vai julgar</span>.
           </>
         }
         description="Harvey faz pesquisa profunda no rastro documental do magistrado — Lattes, ConJur, Migalhas, JOTA, JusBrasil, Escavador, sites oficiais de tribunais e DataJud do CNJ — e refina a peça à luz dos achados. Você acompanha cada uma das cinco dimensões investigadas em tempo real e recebe Dashboard de Combate, peça refinada e veredito tático."
@@ -306,7 +306,7 @@ export default function HarveyPage() {
             <div className="flex items-center gap-3 border-b border-border/60 pb-4">
               <span
                 aria-hidden
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-gold/40 bg-gold/10 text-gold"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-foreground/25 bg-foreground/[0.06] text-foreground"
               >
                 <Brain className="h-4 w-4" />
               </span>
@@ -326,7 +326,7 @@ export default function HarveyPage() {
               required
               hint={
                 handoffLoaded ? (
-                  <span className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.18em] text-gold">
+                  <span className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.18em] text-foreground">
                     <CheckCircle2 className="h-3 w-3" />
                     Importada do Ross
                     {pecaLabel ? ` · ${pecaLabel}` : ""}
@@ -346,7 +346,7 @@ export default function HarveyPage() {
                 placeholder={
                   "Cole aqui a peça processual a ser refinada, ou gere uma no Ross e clique em \u201CIniciar Harvey\u201D."
                 }
-                className="resize-y rounded-md border border-border/80 bg-background/60 px-3 py-2.5 text-[12px] leading-relaxed text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-gold/50"
+                className="resize-y rounded-md border border-border/80 bg-background/60 px-3 py-2.5 text-[12px] leading-relaxed text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-foreground/40"
               />
             </Field>
 
@@ -357,7 +357,7 @@ export default function HarveyPage() {
                 value={judge}
                 onChange={(e) => setJudge(e.target.value)}
                 placeholder="Ex.: Juiz Marcos Vinícius / Min. Nancy Andrighi"
-                className="h-10 rounded-md border border-border/80 bg-background/60 px-3 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-gold/50"
+                className="h-10 rounded-md border border-border/80 bg-background/60 px-3 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-foreground/40"
               />
             </Field>
 
@@ -369,7 +369,7 @@ export default function HarveyPage() {
                   value={court}
                   onChange={(e) => setCourt(e.target.value)}
                   placeholder="TJSP — 4ª Vara Cível"
-                  className="h-10 rounded-md border border-border/80 bg-background/60 px-3 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-gold/50"
+                  className="h-10 rounded-md border border-border/80 bg-background/60 px-3 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-foreground/40"
                 />
               </Field>
 
@@ -380,7 +380,7 @@ export default function HarveyPage() {
                   value={matter}
                   onChange={(e) => setMatter(e.target.value)}
                   placeholder="Direito do Consumidor"
-                  className="h-10 rounded-md border border-border/80 bg-background/60 px-3 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-gold/50"
+                  className="h-10 rounded-md border border-border/80 bg-background/60 px-3 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-foreground/40"
                 />
               </Field>
             </div>
@@ -396,7 +396,7 @@ export default function HarveyPage() {
                 onChange={(e) => setObservations(e.target.value)}
                 rows={3}
                 placeholder="Ex.: ênfase em proteção de incapaz; cite Súmula X se cabível."
-                className="resize-none rounded-md border border-border/80 bg-background/60 px-3 py-2.5 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-gold/50"
+                className="resize-none rounded-md border border-border/80 bg-background/60 px-3 py-2.5 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-foreground/40"
               />
             </Field>
 
@@ -404,7 +404,7 @@ export default function HarveyPage() {
               <button
                 type="submit"
                 disabled={isRunning || requiredMissing}
-                className="gold-button inline-flex h-10 items-center gap-2 rounded-md px-4 text-xs font-medium tracking-wide text-black disabled:cursor-not-allowed disabled:opacity-60"
+                className="dark-button inline-flex h-10 items-center gap-2 rounded-md px-4 text-xs font-medium tracking-wide disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {isRunning ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -425,7 +425,7 @@ export default function HarveyPage() {
               <button
                 type="button"
                 onClick={handleReset}
-                className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-gold/40 hover:text-foreground"
+                className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
               >
                 <RotateCcw className="h-3 w-3" /> Limpar
               </button>
@@ -478,9 +478,9 @@ export default function HarveyPage() {
             />
 
             {pecaRefinada.trim() && !pecaStreaming ? (
-              <div className="glass-card flex flex-col items-start gap-3 rounded-2xl border border-gold/30 bg-gold/[0.04] p-5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="glass-card flex flex-col items-start gap-3 rounded-2xl border border-foreground/15 bg-foreground/[0.03] p-5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex flex-col gap-1">
-                  <span className="text-[10px] uppercase tracking-[0.22em] text-gold/80">
+                  <span className="text-[10px] uppercase tracking-[0.22em] text-foreground/60">
                     Peça calibrada
                   </span>
                   <p className="text-sm text-foreground">
@@ -494,7 +494,7 @@ export default function HarveyPage() {
                 <button
                   type="button"
                   onClick={backToCloser}
-                  className="gold-button inline-flex h-10 shrink-0 items-center gap-2 rounded-md px-4 text-xs font-medium tracking-wide text-black"
+                  className="dark-button inline-flex h-10 shrink-0 items-center gap-2 rounded-md px-4 text-xs font-medium tracking-wide"
                 >
                   Levar ao Closer
                   <ArrowRight className="h-3.5 w-3.5" />

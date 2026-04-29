@@ -478,7 +478,7 @@ export default function SaulPage() {
         title={
           <>
             Os ouvidos absolutos da sua{" "}
-            <span className="gold-text italic">acareação</span>.
+            <span className="font-serif italic text-foreground">acareação</span>.
           </>
         }
         description="Saul transcreve audiências e depoimentos com Whisper-large-v3, identifica oradores, cruza o que foi dito com os documentos do processo e devolve mapa de contradições, hesitações, alertas de risco de mentira e perguntas de acareação prontas para a audiência."
@@ -519,7 +519,7 @@ export default function SaulPage() {
                   className={
                     "flex h-9 w-9 items-center justify-center rounded-full border " +
                     (listening
-                      ? "animate-ring-glow border-gold/40 bg-gold/10 text-gold"
+                      ? "animate-ring-glow border-foreground/30 bg-foreground/[0.06] text-foreground"
                       : "border-border/60 bg-background/40 text-muted-foreground")
                   }
                 >
@@ -548,7 +548,7 @@ export default function SaulPage() {
                 <select
                   value={speaker}
                   onChange={(e) => setSpeaker(e.target.value)}
-                  className="h-10 rounded-md border border-border/80 bg-background/60 px-3 text-sm text-foreground outline-none transition-colors focus:border-gold/50"
+                  className="h-10 rounded-md border border-border/80 bg-background/60 px-3 text-sm text-foreground outline-none transition-colors focus:border-foreground/40"
                 >
                   <option value="Depoente">Depoente</option>
                   <option value="Testemunha">Testemunha</option>
@@ -572,7 +572,7 @@ export default function SaulPage() {
                     type="button"
                     onClick={startLive}
                     disabled={supported === false}
-                    className="gold-button inline-flex h-10 items-center gap-2 rounded-md px-4 text-xs font-medium tracking-wide text-black disabled:opacity-50"
+                    className="dark-button inline-flex h-10 items-center gap-2 rounded-md px-4 text-xs font-medium tracking-wide disabled:opacity-50"
                   >
                     <Mic className="h-3.5 w-3.5" /> Iniciar
                   </button>
@@ -589,7 +589,7 @@ export default function SaulPage() {
                   type="button"
                   onClick={exportTranscript}
                   disabled={liveEntries.length === 0}
-                  className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-foreground transition-colors hover:border-gold/40 disabled:opacity-50"
+                  className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-foreground transition-colors hover:border-foreground/30 disabled:opacity-50"
                 >
                   <Download className="h-3.5 w-3.5" /> Exportar
                 </button>
@@ -597,7 +597,7 @@ export default function SaulPage() {
                   type="button"
                   onClick={clearLive}
                   disabled={liveEntries.length === 0 && !listening}
-                  className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-gold/40 hover:text-foreground disabled:opacity-50"
+                  className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground disabled:opacity-50"
                 >
                   <Trash2 className="h-3.5 w-3.5" /> Limpar
                 </button>
@@ -646,7 +646,7 @@ export default function SaulPage() {
 
               <div>
                 <label
-                  className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border/70 bg-background/40 p-6 text-center transition-colors hover:border-gold/40"
+                  className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border/70 bg-background/40 p-6 text-center transition-colors hover:border-foreground/30"
                   htmlFor="saul-audio-input"
                 >
                   <Upload className="h-5 w-5 text-gold/80" />
@@ -694,7 +694,7 @@ export default function SaulPage() {
                   type="button"
                   onClick={exportTranscript}
                   disabled={!uploadResult}
-                  className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-foreground transition-colors hover:border-gold/40 disabled:opacity-50"
+                  className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-foreground transition-colors hover:border-foreground/30 disabled:opacity-50"
                 >
                   <Download className="h-3.5 w-3.5" /> Exportar
                 </button>
@@ -702,7 +702,7 @@ export default function SaulPage() {
                   type="button"
                   onClick={clearUpload}
                   disabled={!uploadFile && !uploadResult}
-                  className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-gold/40 hover:text-foreground disabled:opacity-50"
+                  className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground disabled:opacity-50"
                 >
                   <Trash2 className="h-3.5 w-3.5" /> Limpar
                 </button>
@@ -774,28 +774,28 @@ export default function SaulPage() {
                 value={docDraftName}
                 onChange={(e) => setDocDraftName(e.target.value)}
                 placeholder="Nome do documento (ex.: Contrato 12/03/2024)"
-                className="h-9 rounded-md border border-border/80 bg-background/60 px-3 text-[12px] text-foreground outline-none transition-colors focus:border-gold/50"
+                className="h-9 rounded-md border border-border/80 bg-background/60 px-3 text-[12px] text-foreground outline-none transition-colors focus:border-foreground/40"
               />
               <textarea
                 value={docDraftContent}
                 onChange={(e) => setDocDraftContent(e.target.value)}
                 placeholder="Cole o conteúdo do documento aqui (cláusulas, termos, depoimento anterior, contrato, etc.)"
                 rows={3}
-                className="rounded-md border border-border/80 bg-background/60 px-3 py-2 text-[12px] text-foreground outline-none transition-colors focus:border-gold/50"
+                className="rounded-md border border-border/80 bg-background/60 px-3 py-2 text-[12px] text-foreground outline-none transition-colors focus:border-foreground/40"
               />
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={addDocFromDraft}
                   disabled={!docDraftContent.trim()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border/80 bg-secondary/40 px-3 text-[11px] uppercase tracking-[0.18em] text-foreground transition-colors hover:border-gold/40 disabled:opacity-50"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border/80 bg-secondary/40 px-3 text-[11px] uppercase tracking-[0.18em] text-foreground transition-colors hover:border-foreground/30 disabled:opacity-50"
                 >
                   <Plus className="h-3 w-3" /> Adicionar
                 </button>
                 <button
                   type="button"
                   onClick={() => docFileRef.current?.click()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border/80 bg-secondary/40 px-3 text-[11px] uppercase tracking-[0.18em] text-foreground transition-colors hover:border-gold/40"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border/80 bg-secondary/40 px-3 text-[11px] uppercase tracking-[0.18em] text-foreground transition-colors hover:border-foreground/30"
                 >
                   <Upload className="h-3 w-3" /> .txt
                 </button>
@@ -824,7 +824,7 @@ export default function SaulPage() {
               onChange={(e) => setCaseContext(e.target.value)}
               placeholder="Ex.: Ação trabalhista — autor afirma ter trabalhado de 2019 a 2023; reclamada nega o vínculo."
               rows={3}
-              className="rounded-md border border-border/80 bg-background/60 px-3 py-2 text-[12px] text-foreground outline-none transition-colors focus:border-gold/50"
+              className="rounded-md border border-border/80 bg-background/60 px-3 py-2 text-[12px] text-foreground outline-none transition-colors focus:border-foreground/40"
             />
           </div>
 
@@ -961,7 +961,7 @@ export default function SaulPage() {
                               "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] uppercase tracking-[0.18em] transition-colors " +
                               (e.flagged
                                 ? "border-gold/60 bg-gold/10 text-gold"
-                                : "border-border/80 text-muted-foreground hover:border-gold/40 hover:text-foreground")
+                                : "border-border/80 text-muted-foreground hover:border-foreground/30 hover:text-foreground")
                             }
                           >
                             <Flag className="h-3 w-3" />
@@ -1143,7 +1143,7 @@ function ReportPanel({
         <button
           type="button"
           onClick={onExport}
-          className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border/80 bg-secondary/40 px-3 text-[11px] uppercase tracking-[0.18em] text-foreground transition-colors hover:border-gold/40"
+          className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border/80 bg-secondary/40 px-3 text-[11px] uppercase tracking-[0.18em] text-foreground transition-colors hover:border-foreground/30"
         >
           <Download className="h-3 w-3" /> JSON
         </button>

@@ -80,7 +80,7 @@ export function OverviewStats({ initial }: Props) {
               <span className="font-serif text-2xl tracking-tight text-foreground sm:text-3xl">
                 {s.value}
               </span>
-              <span className="text-[10px] text-gold sm:text-[11px]">
+              <span className="text-[10px] text-muted-foreground sm:text-[11px]">
                 {s.delta}
               </span>
             </div>

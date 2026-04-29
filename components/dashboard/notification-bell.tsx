@@ -69,7 +69,7 @@ export function NotificationBell({ variant = "topbar" }: Props) {
         {unread > 0 ? (
           <span
             aria-hidden
-            className="absolute -right-0.5 -top-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full border border-background bg-gold px-1 text-[9px] font-medium leading-none text-background"
+            className="absolute -right-0.5 -top-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full border border-background bg-foreground px-1 text-[9px] font-medium leading-none text-background"
           >
             {unread > 9 ? "9+" : unread}
           </span>

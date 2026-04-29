@@ -50,7 +50,7 @@ export function ToolOutput({
             className={
               "h-1.5 w-1.5 rounded-full " +
               (isStreaming
-                ? "bg-gold animate-pulse"
+                ? "bg-foreground animate-pulse"
                 : hasOutput
                   ? "bg-foreground"
                   : "bg-muted-foreground/40")
@@ -100,7 +100,7 @@ export function ToolOutput({
           <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
             <span
               aria-hidden
-              className="flex h-12 w-12 items-center justify-center rounded-full border border-foreground/15 bg-foreground/[0.04] text-gold"
+              className="flex h-12 w-12 items-center justify-center rounded-full border border-foreground/15 bg-foreground/[0.04] text-foreground"
             >
               <Sparkles className="h-5 w-5" />
             </span>
@@ -115,7 +115,7 @@ export function ToolOutput({
         {isStreaming && hasOutput ? (
           <span
             aria-hidden
-            className="ml-0.5 inline-block h-4 w-2 -translate-y-0.5 animate-pulse bg-gold align-middle"
+            className="ml-0.5 inline-block h-4 w-2 -translate-y-0.5 animate-pulse bg-foreground align-middle"
           />
         ) : null}
       </div>
@@ -123,7 +123,7 @@ export function ToolOutput({
       {/* Streaming bar */}
       {isStreaming ? (
         <div className="flex items-center gap-2 border-t border-border bg-secondary/60 px-5 py-2.5 text-[10px] uppercase tracking-[0.22em] text-foreground">
-          <Loader2 className="h-3 w-3 animate-spin text-gold" />
+          <Loader2 className="h-3 w-3 animate-spin text-foreground/70" />
           Inferência em andamento · Streaming token a token
         </div>
       ) : null}
