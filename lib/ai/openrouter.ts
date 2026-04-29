@@ -10,27 +10,32 @@ import { createGroq } from "@ai-sdk/groq"
 
 /**
  * ============================================================================
- *  Specter — Camada de IA com cadeia híbrida + cooldown automático
+ *  Specter — Camada de IA via OpenRouter free (com cooldown automático)
  * ============================================================================
  *
- *  Estratégia de resiliência (abril/2026):
+ *  Estratégia (abril/2026):
  *
- *    PROBLEMA: o Groq free tem 100k tokens/dia (TPD). Sob uso real, isso
- *    esgota em poucas horas de uso de chat. O OpenRouter free tem cotas
- *    DIFERENTES por modelo, então com uma rede ampla de modelos `:free`
- *    sempre há um disponível.
+ *    OBJETIVO: usar apenas a frota free do OpenRouter para Ross/Harvey/Sherlock/
+ *    Architect/Conselho IA. O Saul (análise tática de audiência) é a única
+ *    exceção — ele fala direto com Groq via HTTP em sua própria rota,
+ *    porque devolve JSON pequeno e a latência precisa ser mínima.
  *
- *    SOLUÇÃO:
- *      - Cooldown automático em memória: quando um modelo retorna 429/TPD,
- *        ele é marcado como esgotado pelo tempo do "retry after" e pulado
- *        em todas as requisições seguintes até a expiração.
+ *    Por que OpenRouter free para o resto?
+ *      - Qualidade superior em texto longo em PT-BR (Nemotron 3 Super,
+ *        gpt-oss-120b, GLM 4.5 Air, MiniMax M2.5, Gemma 4 31B).
+ *      - Cada modelo `:free` tem cota INDEPENDENTE — uma chain ampla com
+ *        8-10 slugs garante que sempre haja um disponível.
+ *      - Sem cap diário compartilhado como o Groq TPD.
+ *
+ *    Resiliência:
+ *      - Cooldown em memória: 429/TPD marca o modelo como indisponível pelo
+ *        retry-after e pula em todas as chamadas seguintes.
+ *      - Timeout de 18s no primeiro byte; falha aciona o próximo da chain.
  *      - Três cadeias especializadas:
- *          • `default` — tarefas pesadas (Ross, Harvey, Louis): Groq primeiro
- *          • `chat`    — alta frequência (Conselho IA): OpenRouter primeiro
- *          • `html`    — geração longa (Architect): OpenRouter Nemotron/DeepSeek
- *      - Cada modelo tem timeout de 18s para o primeiro byte. Se falhar,
- *        marca cooldown se for rate-limit, e segue para o próximo.
- *      - Mensagem genérica para o usuário — nunca vaza erro técnico.
+ *          • `default` — peças longas (Ross/Harvey/Sherlock): reasoning forte
+ *          • `chat`    — Conselho IA: latência mais baixa, modelos rápidos
+ *          • `html`    — Architect: contexto/output grande para HTML
+ *      - Mensagem genérica ao usuário — nunca vaza erro técnico.
  * ============================================================================
  */
 
@@ -90,9 +95,9 @@ export function model(slug: string): LanguageModel {
 }
 
 export const MODELS = {
-  WRITER: "groq:llama-3.3-70b-versatile",
-  REASONER: "groq:llama-3.3-70b-versatile",
-  CHAT: "openrouter/free",
+  WRITER: "nvidia/nemotron-3-super:free",
+  REASONER: "openai/gpt-oss-120b:free",
+  CHAT: "z-ai/glm-4.5-air:free",
 } as const
 
 /* ===================== Registry de cooldown em memória =================== */
@@ -147,57 +152,61 @@ function isFatal(reason: string): boolean {
 /* ============================== Cadeias =================================== */
 
 /**
- * `default` — tarefas pesadas one-shot (Ross/Harvey/Louis): Groq primeiro
- * porque qualidade alta é crítica e cada chamada é única (não esgota cota).
+ * `default` — peças longas e reasoning forte (Ross / Harvey / Sherlock).
+ * Lideram modelos com reasoning de ponta e janela de contexto ampla.
+ * Sem Groq aqui: ele fica reservado ao Saul.
  */
 const DEFAULT_CHAIN: Candidate[] = [
-  { provider: "groq", slug: "llama-3.3-70b-versatile" },
-  { provider: "groq", slug: "openai/gpt-oss-20b" },
-  { provider: "openrouter", slug: "nvidia/llama-3.1-nemotron-70b-instruct:free" },
+  // ── Top tier reasoning (abril/2026) ────────────────────────────────────
+  { provider: "openrouter", slug: "nvidia/nemotron-3-super:free" },        // 120B MoE · 1M ctx · #1 weekly
+  { provider: "openrouter", slug: "openai/gpt-oss-120b:free" },            // 117B MoE · reasoning configurável
+  { provider: "openrouter", slug: "z-ai/glm-4.5-air:free" },               // hybrid thinking mode · agent-centric
+  { provider: "openrouter", slug: "minimax/minimax-m2.5:free" },           // SOTA · 197K ctx
+  { provider: "openrouter", slug: "google/gemma-4-31b:free" },             // 30.7B · 256K ctx · multilingual 140+
+  // ── Reasoning estabilizado (fallbacks confiáveis) ──────────────────────
   { provider: "openrouter", slug: "deepseek/deepseek-chat-v3-0324:free" },
+  { provider: "openrouter", slug: "nvidia/llama-3.1-nemotron-70b-instruct:free" },
   { provider: "openrouter", slug: "meta-llama/llama-3.3-70b-instruct:free" },
-  { provider: "openrouter", slug: "google/gemma-3-27b-it:free" },
-  { provider: "openrouter", slug: "qwen/qwen-2.5-7b-instruct:free" },
+  // ── Auto-router como rede final ────────────────────────────────────────
   { provider: "openrouter", slug: "openrouter/free" },
-  { provider: "groq", slug: "llama-3.1-8b-instant" },
-  { provider: "groq", slug: "gemma2-9b-it" },
 ]
 
 /**
- * `chat` — uso de alta frequência (Conselho IA). OpenRouter primeiro
- * para preservar a cota diária do Groq, que esgota rápido em chat. Cada
- * modelo `:free` no OpenRouter tem cota INDEPENDENTE, então com 10+ slugs
- * temos rede de segurança ampla.
+ * `chat` — Conselho IA, alta frequência. Prioriza modelos rápidos com
+ * thinking mode opcional. Cada `:free` tem cota independente.
  */
 const CHAT_CHAIN: Candidate[] = [
-  { provider: "openrouter", slug: "openrouter/free" },
+  // ── Rápidos e sólidos ──────────────────────────────────────────────────
+  { provider: "openrouter", slug: "z-ai/glm-4.5-air:free" },               // baixa latência · agente
+  { provider: "openrouter", slug: "openai/gpt-oss-20b:free" },             // 21B MoE · single-GPU · low latency
+  { provider: "openrouter", slug: "google/gemma-4-31b:free" },             // novo (abr/2026)
+  { provider: "openrouter", slug: "minimax/minimax-m2.5:free" },
+  // ── Top tier (se os rápidos cairem) ────────────────────────────────────
+  { provider: "openrouter", slug: "nvidia/nemotron-3-super:free" },
+  { provider: "openrouter", slug: "openai/gpt-oss-120b:free" },
+  // ── Fallbacks proven ───────────────────────────────────────────────────
   { provider: "openrouter", slug: "meta-llama/llama-3.3-70b-instruct:free" },
   { provider: "openrouter", slug: "deepseek/deepseek-chat-v3-0324:free" },
   { provider: "openrouter", slug: "google/gemma-3-27b-it:free" },
-  { provider: "openrouter", slug: "google/gemma-2-9b-it:free" },
   { provider: "openrouter", slug: "qwen/qwen-2.5-7b-instruct:free" },
   { provider: "openrouter", slug: "mistralai/mistral-7b-instruct:free" },
-  { provider: "openrouter", slug: "meta-llama/llama-3.2-3b-instruct:free" },
-  { provider: "openrouter", slug: "nvidia/llama-3.1-nemotron-70b-instruct:free" },
-  // Groq como fallback final — se OpenRouter inteiro estiver fora.
-  { provider: "groq", slug: "llama-3.3-70b-versatile" },
-  { provider: "groq", slug: "llama-3.1-8b-instant" },
-  { provider: "groq", slug: "gemma2-9b-it" },
+  // ── Auto-router ────────────────────────────────────────────────────────
+  { provider: "openrouter", slug: "openrouter/free" },
 ]
 
 /**
- * `html` — geração longa (Architect). Modelos com janela de output grande
- * e qualidade em código. Nemotron/DeepSeek lideram.
+ * `html` — Architect (HTML longo + JSON estruturado). Prioriza modelos
+ * com contexto grande e output extenso, com expertise em código.
  */
 const HTML_CHAIN: Candidate[] = [
+  { provider: "openrouter", slug: "nvidia/nemotron-3-super:free" },        // 1M ctx, ideal pra HTML longo
+  { provider: "openrouter", slug: "openai/gpt-oss-120b:free" },            // structured output forte
+  { provider: "openrouter", slug: "z-ai/glm-4.5-air:free" },
+  { provider: "openrouter", slug: "qwen/qwen-2.5-coder-32b-instruct:free" }, // coder dedicado
   { provider: "openrouter", slug: "nvidia/llama-3.1-nemotron-70b-instruct:free" },
   { provider: "openrouter", slug: "deepseek/deepseek-chat-v3-0324:free" },
-  { provider: "openrouter", slug: "deepseek/deepseek-r1-0528:free" },
   { provider: "openrouter", slug: "meta-llama/llama-3.3-70b-instruct:free" },
-  { provider: "openrouter", slug: "qwen/qwen-2.5-coder-32b-instruct:free" },
-  { provider: "openrouter", slug: "google/gemma-3-27b-it:free" },
   { provider: "openrouter", slug: "openrouter/free" },
-  { provider: "groq", slug: "llama-3.3-70b-versatile" },
 ]
 
 export const STREAM_CHAINS = {
