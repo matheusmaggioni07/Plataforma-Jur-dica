@@ -30,16 +30,24 @@ export function Hero() {
     >
       {/* === Camadas cinematográficas === */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        {/* Base poster com Ken Burns */}
-        <div className="specter-kenburns absolute inset-0 h-full w-full">
-          <Image
-            src="/specter-hero-poster.jpg"
-            alt=""
-            fill
-            priority
-            sizes="100vw"
-            className="object-cover"
-          />
+        {/*
+         * Base poster com Ken Burns + paper-breath:
+         *   Ken Burns dá a "câmera respirando" (zoom + drift),
+         *   paper-breath empilha micro-rotação/micro-translate
+         *   irregular para simular os dedos do advogado reajustando
+         *   o aperto do papel — efeito "humano segurando documento".
+         */}
+        <div className="specter-paper-breath absolute inset-0 h-full w-full">
+          <div className="specter-kenburns absolute inset-0 h-full w-full">
+            <Image
+              src="/specter-hero-poster.jpg"
+              alt=""
+              fill
+              priority
+              sizes="100vw"
+              className="object-cover"
+            />
+          </div>
         </div>
 
         {/* Bloom horizontal em drift — passa rim-light pelo personagem */}
@@ -47,6 +55,14 @@ export function Hero() {
 
         {/* Luminária quente piscando levemente sobre a área da lamp */}
         <div className="specter-lamp absolute inset-0" aria-hidden />
+
+        {/*
+         * Finger trace — foco quente translúcido percorrendo o
+         * documento em padrão de leitura (4 linhas + pausa de
+         * reflexão + fade). Lê como o dedo do advogado seguindo
+         * as palavras na página.
+         */}
+        <div className="specter-finger" aria-hidden />
 
         {/* Vignette respirando */}
         <div className="specter-vignette absolute inset-0" aria-hidden />
