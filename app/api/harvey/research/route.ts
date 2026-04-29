@@ -62,9 +62,10 @@ export async function POST(req: Request) {
 
       try {
         const available = isResearchAvailable()
-        const premium = isPremiumResearchEnabled()
-        // Capacidades pormenorizadas — não enviadas mas úteis para futuro
-        // diagnóstico via /api/harvey/diagnostic
+        // Capacidades premium / pormenorizadas: chamadas defensivamente
+        // mas o resultado não é necessário no payload SSE — fica
+        // disponível para diagnóstico via /api/harvey/diagnostic.
+        void isPremiumResearchEnabled()
         void getResearchCapabilities()
         const warnings: string[] = []
 
@@ -153,84 +154,6 @@ export async function POST(req: Request) {
           send({ type: "warning", message: msg })
         }
         if (openFallbackHit && totalHits > 0 && !structuralContextHit) {
-          send({
-            type: "warning",
-            message:
-              "Algumas dimensões usaram busca aberta com filtro de whitelist — confirme cada evidência antes de citar em peça.",
-          })
-        }
-        const allQueries: string[] = []
-        const total = HARVEY_DIMENSIONS.length
-        const rateLimitedAccum = new Set<string>()
-        const brSourcesRateLimitedAccum = new Set<string>()
-        let openFallbackHit = false
-
-        for (let i = 0; i < HARVEY_DIMENSIONS.length; i++) {
-          const dim = HARVEY_DIMENSIONS[i]
-
-          send({
-            type: "stage:start",
-            dimension: dim.id,
-            index: i,
-            total,
-          })
-
-          const res = await searchDimension(dim.id, judge, court, matter)
-          findings[dim.id] = res.hits
-          allQueries.push(...res.queries)
-          res.rateLimited.forEach((p) => rateLimitedAccum.add(p))
-          res.brSourcesRateLimited.forEach((p) => brSourcesRateLimitedAccum.add(p))
-          if (res.fellBackToOpen) openFallbackHit = true
-
-          send({
-            type: "stage:done",
-            dimension: dim.id,
-            hits: res.hits,
-          })
-        }
-
-        const totalHits = Object.values(findings).reduce(
-          (acc, arr) => acc + arr.length,
-          0,
-        )
-
-        // Avisos pós-coleta — informativos, não bloqueantes.
-        if (rateLimitedAccum.has("google_cse")) {
-          warnings.push(
-            "Google CSE atingiu cota diária (100 buscas/dia no plano free). Coleta seguiu via fontes BR nativas (DataJud, JusBrasil, Escavador) + DuckDuckGo. Cota CSE reseta à 00:00 PT.",
-          )
-          send({ type: "warning", message: warnings[warnings.length - 1] })
-        }
-        if (rateLimitedAccum.has("duckduckgo")) {
-          warnings.push(
-            "DuckDuckGo aplicou rate-limit temporário neste IP. Fontes BR nativas continuam ativas.",
-          )
-          send({ type: "warning", message: warnings[warnings.length - 1] })
-        }
-        if (brSourcesRateLimitedAccum.has("jusbrasil")) {
-          warnings.push(
-            "JusBrasil aplicou bloqueio temporário (60s). Cobertura jurisprudencial reduzida nesta rodada.",
-          )
-          send({ type: "warning", message: warnings[warnings.length - 1] })
-        }
-        if (brSourcesRateLimitedAccum.has("escavador")) {
-          warnings.push(
-            "Escavador aplicou bloqueio temporário (60s). Cobertura de perfil reduzida nesta rodada.",
-          )
-          send({ type: "warning", message: warnings[warnings.length - 1] })
-        }
-        if (totalHits === 0) {
-          // Mensagem útil em vez de alarmista — DataJud só funciona com
-          // tribunal correto, então aponta isso primeiro.
-          const aliasHint = court
-            ? "Verifique se a sigla do tribunal está correta (ex.: TJRS, TJSP, STJ, TRF4, TRT2)."
-            : "Informe o tribunal (ex.: TJRS, TJSP) para a busca DataJud do CNJ encontrar processos do magistrado."
-          warnings.push(
-            `Nenhuma evidência pública encontrada sobre "${judge}". ${aliasHint} Magistrados de instâncias inferiores ou recém-empossados podem ter pegada digital reduzida.`,
-          )
-          send({ type: "warning", message: warnings[warnings.length - 1] })
-        }
-        if (openFallbackHit && totalHits > 0) {
           send({
             type: "warning",
             message:
