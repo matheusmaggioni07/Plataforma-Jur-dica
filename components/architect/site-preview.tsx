@@ -157,7 +157,7 @@ export function SitePreview({ html, loading, error, firmName }: Props) {
         {/* Stats (lado direito) */}
         <div className="ml-auto flex flex-wrap items-center gap-2 text-[10px] uppercase tracking-[0.16em] text-muted-foreground sm:gap-3">
           {loading ? (
-            <span className="inline-flex items-center gap-1.5 text-gold">
+            <span className="inline-flex items-center gap-1.5 text-foreground">
               <Loader2 className="h-3 w-3 animate-spin" />
               <span>Construindo</span>
             </span>
@@ -211,7 +211,7 @@ export function SitePreview({ html, loading, error, firmName }: Props) {
             <button
               type="button"
               onClick={handleDownload}
-              className="gold-button inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-[11px] font-medium tracking-[0.14em] text-black sm:flex-none"
+              className="dark-button inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-[11px] font-medium tracking-[0.14em] sm:flex-none"
               aria-label="Baixar HTML"
             >
               <Download className="h-3 w-3" />
@@ -265,7 +265,7 @@ function EmptyState() {
       </span>
       <p className="max-w-md text-pretty font-serif text-2xl leading-tight tracking-tight text-foreground">
         Informe a marca da banca, escolha um template e o Architect compila um
-        site institucional <span className="gold-text italic">completo</span>.
+        site institucional <span className="font-serif italic text-foreground">completo</span>.
       </p>
       <p className="max-w-sm text-pretty text-xs leading-relaxed text-muted-foreground">
         Hero, sobre, áreas, pilares, equipe, depoimentos, contato e SEO — em
@@ -279,11 +279,11 @@ function BuildingState({ title }: { title: string }) {
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center">
       <div className="relative h-12 w-12">
-        <div className="absolute inset-0 rounded-full border-2 border-gold/30" />
-        <div className="absolute inset-0 animate-spin rounded-full border-2 border-transparent border-t-gold" />
+        <div className="absolute inset-0 rounded-full border-2 border-foreground/15" />
+        <div className="absolute inset-0 animate-spin rounded-full border-2 border-transparent border-t-foreground" />
       </div>
       <div className="flex flex-col gap-1">
-        <span className="text-[10px] uppercase tracking-[0.32em] text-gold">
+        <span className="text-[10px] uppercase tracking-[0.32em] text-foreground">
           Compilando posicionamento
         </span>
         <p className="font-serif text-lg tracking-tight text-foreground">

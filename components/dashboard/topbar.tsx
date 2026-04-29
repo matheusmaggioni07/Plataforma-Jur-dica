@@ -1,6 +1,6 @@
 "use client"
 
-import { Search, Sparkles } from "lucide-react"
+import { Search } from "lucide-react"
 import { NotificationBell } from "@/components/dashboard/notification-bell"
 
 /**
@@ -32,8 +32,11 @@ export function DashboardTopbar({ subtitle }: { subtitle?: string }) {
 
         <NotificationBell variant="topbar" />
 
-        <span className="hidden items-center gap-2 rounded-full border border-foreground/10 bg-foreground/[0.04] px-3 py-1.5 text-[10px] uppercase tracking-[0.22em] text-foreground lg:inline-flex">
-          <Sparkles className="h-3 w-3 text-gold" />
+        <span className="hidden items-center gap-2 rounded-full border border-foreground/15 bg-foreground/[0.04] px-3 py-1.5 text-[10px] uppercase tracking-[0.22em] text-foreground lg:inline-flex">
+          <span
+            aria-hidden
+            className="h-1 w-1 rounded-full bg-foreground"
+          />
           Plano Letal
         </span>
       </div>

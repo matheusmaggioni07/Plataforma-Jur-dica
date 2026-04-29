@@ -144,7 +144,7 @@ export default function SherlockPage() {
         title={
           <>
             Localiza ativos.{" "}
-            <span className="gold-text italic">Desnuda o devedor.</span>
+            <span className="font-serif italic text-foreground">Desnuda o devedor.</span>
           </>
         }
         description="Unidade de inteligência investigativa e busca patrimonial avançada. Varre BrasilAPI, ReceitaWS, juntas comerciais, editais de leilão, Jusbrasil/Escavador e cruza redes sociais para detectar fraude à execução. Toda a coleta usa fontes públicas e gratuitas."

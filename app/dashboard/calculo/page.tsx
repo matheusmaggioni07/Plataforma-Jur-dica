@@ -191,7 +191,7 @@ export default function LouisPage() {
         title={
           <>
             Perícia contábil com{" "}
-            <span className="gold-text italic">precisão de centavos</span>.
+            <span className="font-serif italic text-foreground">precisão de centavos</span>.
           </>
         }
         description="Louis é o calculista forense definitivo. 13 módulos especializados que executam cálculos jurídicos complexos com fundamentação legal e memória analítica pronta para protocolar — sem planilha, sem retrabalho, sem incidente de liquidação."
@@ -236,7 +236,7 @@ function ModulosHub({ onSelect }: { onSelect: (id: ModuloId) => void }) {
       {groups.map(([area, modulos]) => (
         <section key={area} className="flex flex-col gap-3">
           <div className="flex items-center gap-3">
-            <span className="text-[10px] uppercase tracking-[0.28em] text-gold/80">
+            <span className="text-[10px] uppercase tracking-[0.28em] text-foreground/55">
               {area}
             </span>
             <span className="h-px flex-1 bg-border/60" />
@@ -249,7 +249,7 @@ function ModulosHub({ onSelect }: { onSelect: (id: ModuloId) => void }) {
                   key={m.id}
                   type="button"
                   onClick={() => onSelect(m.id)}
-                  className="glass-card flex flex-col items-start gap-3 rounded-2xl border border-border/60 p-5 text-left transition-all hover:-translate-y-0.5 hover:border-gold/40 hover:shadow-[0_0_0_1px_rgba(212,175,55,0.18)]"
+                  className="glass-card flex flex-col items-start gap-3 rounded-2xl border border-border/60 p-5 text-left transition-all hover:-translate-y-0.5 hover:border-foreground/30"
                 >
                   <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-border/80 bg-secondary/40">
                     <Icon className={"h-4 w-4 " + m.accent} />

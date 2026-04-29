@@ -137,7 +137,7 @@ export default function CloserPage() {
         title={
           <>
             A peça perfeita,{" "}
-            <span className="gold-text italic">do jeito que o expert escreveria</span>.
+            <span className="font-serif italic text-foreground">do jeito que o expert escreveria</span>.
           </>
         }
         description="Ross é o redator forense de elite. Você escolhe o tipo exato de peça e ele aplica todo o conhecimento técnico do Direito brasileiro — estrutura, base legal, súmulas, jurisprudência e linguagem própria daquela peça — entregando o documento pronto para protocolar. Depois, refine com o Harvey para calibrar ao juiz do caso."
@@ -184,11 +184,11 @@ export default function CloserPage() {
             <button
               type="button"
               onClick={() => setShowCatalog((v) => !v)}
-              className="group flex h-12 items-center justify-between rounded-md border border-border/80 bg-background/60 px-3.5 text-left text-sm transition-colors hover:border-gold/40"
+              className="group flex h-12 items-center justify-between rounded-md border border-border/80 bg-background/60 px-3.5 text-left text-sm transition-colors hover:border-foreground/30"
               aria-expanded={showCatalog}
             >
               <span className="flex items-center gap-2.5 truncate">
-                <BookMarked className="h-3.5 w-3.5 shrink-0 text-gold/80" />
+                <BookMarked className="h-3.5 w-3.5 shrink-0 text-foreground/55" />
                 <span className="truncate text-foreground">{peca.label}</span>
                 <span className="ml-1 hidden truncate text-[10px] uppercase tracking-[0.18em] text-muted-foreground/70 sm:inline">
                   · {peca.category}
@@ -203,7 +203,7 @@ export default function CloserPage() {
               <div className="glass-card max-h-80 overflow-y-auto rounded-md border border-border/60 p-2">
                 {groups.map((g) => (
                   <div key={g.category} className="mb-2 last:mb-0">
-                    <div className="px-2 py-1.5 text-[9px] font-semibold uppercase tracking-[0.22em] text-gold/70">
+                    <div className="px-2 py-1.5 text-[9px] font-semibold uppercase tracking-[0.22em] text-foreground/55">
                       {g.category}
                     </div>
                     <ul className="flex flex-col gap-px">
@@ -216,7 +216,7 @@ export default function CloserPage() {
                               onClick={() => selectPeca(item.id)}
                               className={`w-full rounded-md px-2 py-1.5 text-left text-[13px] transition-colors ${
                                 active
-                                  ? "bg-gold/15 text-foreground"
+                                  ? "bg-foreground/[0.06] text-foreground"
                                   : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
                               }`}
                             >
@@ -253,7 +253,7 @@ export default function CloserPage() {
             <button
               type="submit"
               disabled={isStreaming || requiredMissing}
-              className="gold-button inline-flex h-10 items-center gap-2 rounded-md px-4 text-xs font-medium tracking-wide text-black disabled:cursor-not-allowed disabled:opacity-60"
+              className="dark-button inline-flex h-10 items-center gap-2 rounded-md px-4 text-xs font-medium tracking-wide disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isStreaming ? (
                 <>
@@ -279,7 +279,7 @@ export default function CloserPage() {
             <button
               type="button"
               onClick={handleReset}
-              className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-gold/40 hover:text-foreground"
+              className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
             >
               <RotateCcw className="h-3 w-3" /> Limpar
             </button>
@@ -306,9 +306,9 @@ export default function CloserPage() {
 
           {/* Handoff Ross → Harvey */}
           {output.trim() && !isStreaming ? (
-            <div className="glass-card flex flex-col items-start gap-3 rounded-2xl border border-gold/30 bg-gold/[0.04] p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="glass-card flex flex-col items-start gap-3 rounded-2xl border border-foreground/15 bg-foreground/[0.03] p-5 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex flex-col gap-1">
-                <span className="text-[10px] uppercase tracking-[0.22em] text-gold/80">
+                <span className="text-[10px] uppercase tracking-[0.22em] text-foreground/60">
                   Próxima etapa
                 </span>
                 <p className="text-sm text-foreground">
@@ -323,7 +323,7 @@ export default function CloserPage() {
               <button
                 type="button"
                 onClick={sendToHarvey}
-                className="gold-button inline-flex h-10 shrink-0 items-center gap-2 rounded-md px-4 text-xs font-medium tracking-wide text-black"
+                className="dark-button inline-flex h-10 shrink-0 items-center gap-2 rounded-md px-4 text-xs font-medium tracking-wide"
               >
                 Refinar com Harvey
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -377,7 +377,7 @@ function DynamicField({
           onChange={(e) => onChange(e.target.value)}
           placeholder={field.placeholder}
           rows={field.rows ?? 4}
-          className="resize-none rounded-md border border-border/80 bg-background/60 px-3 py-2.5 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-gold/50"
+          className="resize-none rounded-md border border-border/80 bg-background/60 px-3 py-2.5 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-foreground/40"
         />
         {field.help ? (
           <p className="text-[11px] leading-relaxed text-muted-foreground/70">
@@ -396,7 +396,7 @@ function DynamicField({
           id={field.id}
           value={value || (field.options?.[0]?.value ?? "")}
           onChange={(e) => onChange(e.target.value)}
-          className="h-10 rounded-md border border-border/80 bg-background/60 px-3 text-sm text-foreground outline-none transition-colors focus:border-gold/50"
+          className="h-10 rounded-md border border-border/80 bg-background/60 px-3 text-sm text-foreground outline-none transition-colors focus:border-foreground/40"
         >
           {(field.options ?? []).map((opt) => (
             <option
@@ -426,7 +426,7 @@ function DynamicField({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={field.placeholder}
-        className="h-10 rounded-md border border-border/80 bg-background/60 px-3 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-gold/50"
+        className="h-10 rounded-md border border-border/80 bg-background/60 px-3 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-foreground/40"
       />
       {field.help ? (
         <p className="text-[11px] leading-relaxed text-muted-foreground/70">

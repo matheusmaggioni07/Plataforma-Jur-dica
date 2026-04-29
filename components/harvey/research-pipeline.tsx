@@ -65,7 +65,7 @@ export function ResearchPipeline({ state, isRunning, hasResult }: Props) {
 
         <div className="flex items-center gap-3 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
           <span className="inline-flex items-center gap-1.5 text-foreground">
-            <span className="font-serif text-base text-gold">{totalHits}</span>
+            <span className="font-serif text-base text-foreground">{totalHits}</span>
             evidências
           </span>
           <span className="text-muted-foreground/60">·</span>
@@ -75,7 +75,7 @@ export function ResearchPipeline({ state, isRunning, hasResult }: Props) {
           {isRunning ? (
             <>
               <span className="text-muted-foreground/60">·</span>
-              <span className="inline-flex items-center gap-1.5 text-gold">
+              <span className="inline-flex items-center gap-1.5 text-foreground">
                 <Loader2 className="h-3 w-3 animate-spin" />
                 executando
               </span>
@@ -175,9 +175,9 @@ function StageRow({
             className={
               "mt-1 w-px flex-1 " +
               (status === "done"
-                ? "bg-gold/40"
+                ? "bg-foreground/35"
                 : status === "running"
-                  ? "bg-gold/30"
+                  ? "bg-foreground/20"
                   : "bg-border/60")
             }
           />
@@ -205,7 +205,7 @@ function StageRow({
             className={
               "shrink-0 text-[10px] uppercase tracking-[0.22em] " +
               (status === "done"
-                ? "text-gold"
+                ? "text-foreground"
                 : status === "running"
                   ? "text-foreground"
                   : "text-muted-foreground/60")
@@ -239,7 +239,7 @@ function StageRow({
           <button
             type="button"
             onClick={() => setOpen((v) => !v)}
-            className="mt-1 inline-flex w-fit items-center gap-1 text-[10px] uppercase tracking-[0.22em] text-gold transition-opacity hover:opacity-80"
+            className="mt-1 inline-flex w-fit items-center gap-1 text-[10px] uppercase tracking-[0.22em] text-foreground/70 transition-opacity hover:opacity-80"
           >
             {open ? (
               <ChevronDown className="h-3 w-3" />
@@ -258,7 +258,7 @@ function StageRow({
                   href={h.link}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="group inline-flex min-w-0 items-center gap-1.5 text-[11px] leading-snug text-foreground transition-colors hover:text-gold"
+                  className="group inline-flex min-w-0 items-center gap-1.5 text-[11px] leading-snug text-foreground transition-colors hover:underline"
                 >
                   <span className="truncate font-medium">{h.title}</span>
                   <ExternalLink className="h-3 w-3 shrink-0 opacity-60 transition-opacity group-hover:opacity-100" />
@@ -290,7 +290,7 @@ function StageIcon({ status }: { status: StageStatus }) {
     return (
       <span
         aria-hidden
-        className="flex h-6 w-6 items-center justify-center rounded-full border border-gold/60 bg-gold/15 text-gold"
+        className="flex h-6 w-6 items-center justify-center rounded-full border border-foreground/40 bg-foreground/[0.08] text-foreground"
       >
         <CheckCircle2 className="h-3.5 w-3.5" />
       </span>
@@ -300,7 +300,7 @@ function StageIcon({ status }: { status: StageStatus }) {
     return (
       <span
         aria-hidden
-        className="flex h-6 w-6 items-center justify-center rounded-full border border-gold/50 bg-gold/10 text-gold"
+        className="flex h-6 w-6 items-center justify-center rounded-full border border-foreground/30 bg-foreground/[0.06] text-foreground"
       >
         <Loader2 className="h-3.5 w-3.5 animate-spin" />
       </span>

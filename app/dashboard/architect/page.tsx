@@ -98,7 +98,7 @@ export default function ArchitectPage() {
         title={
           <>
             Sites institucionais de{" "}
-            <span className="gold-text italic">elite jurídica</span>.
+            <span className="font-serif italic text-foreground">elite jurídica</span>.
           </>
         }
         description="Escolha um template profissional, descreva a banca e o Architect compila um site institucional completo, autocontido e pronto para deploy. Layouts esculpidos por designers — copy editorial gerada pela IA."
@@ -114,7 +114,7 @@ export default function ArchitectPage() {
           <div className="flex items-center gap-3 border-b border-border/60 pb-4">
             <span
               aria-hidden
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-gold/40 bg-gold/10 text-gold"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-foreground/25 bg-foreground/[0.06] text-foreground"
             >
               <Sparkles className="h-4 w-4" />
             </span>
@@ -262,7 +262,7 @@ export default function ArchitectPage() {
             <button
               type="submit"
               disabled={loading || !firmName}
-              className="gold-button inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-md px-4 text-xs font-medium tracking-wide text-black disabled:opacity-60 sm:flex-none"
+              className="dark-button inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-md px-4 text-xs font-medium tracking-wide disabled:opacity-60 sm:flex-none"
             >
               {loading ? (
                 <>
@@ -280,7 +280,7 @@ export default function ArchitectPage() {
               type="button"
               onClick={handleReset}
               disabled={loading}
-              className="inline-flex h-11 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-gold/40 hover:text-foreground disabled:opacity-60"
+              className="inline-flex h-11 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground disabled:opacity-60"
             >
               <RotateCcw className="h-3 w-3" /> Limpar
             </button>
@@ -304,7 +304,7 @@ export default function ArchitectPage() {
 /* ============================== Bits ============================== */
 
 const inputCls =
-  "h-10 w-full rounded-md border border-border/80 bg-background/60 px-3 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-gold/50"
+  "h-10 w-full rounded-md border border-border/80 bg-background/60 px-3 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-foreground/40"
 
 function Field({
   label,
@@ -352,7 +352,7 @@ function Toggle({
         aria-hidden
         className={
           "relative h-5 w-9 shrink-0 rounded-full transition-colors " +
-          (checked ? "bg-gold" : "bg-secondary")
+          (checked ? "bg-foreground" : "bg-secondary")
         }
       >
         <span

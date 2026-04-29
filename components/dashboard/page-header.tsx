@@ -18,7 +18,7 @@ export function PageHeader({
       <div className="min-w-0 max-w-2xl">
         <div className="flex items-center gap-3">
           {index ? (
-            <span className="font-serif text-xs italic tracking-[0.3em] text-gold/80">
+            <span className="font-serif text-xs italic tracking-[0.3em] text-foreground/55">
               {index}
             </span>
           ) : null}

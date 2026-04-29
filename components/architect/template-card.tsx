@@ -27,7 +27,7 @@ export function TemplateCard({ template, selected, onSelect }: Props) {
       className={
         "group relative flex w-full flex-col overflow-hidden rounded-xl border text-left transition-all " +
         (selected
-          ? "border-gold/70 ring-1 ring-gold/40"
+          ? "border-foreground/70 ring-1 ring-foreground/30"
           : "border-border/70 hover:border-foreground/40")
       }
       aria-pressed={selected}
@@ -70,7 +70,7 @@ export function TemplateCard({ template, selected, onSelect }: Props) {
 
         {selected ? (
           <span
-            className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-gold text-black"
+            className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-foreground text-background"
             aria-hidden
           >
             <Check className="h-3 w-3" strokeWidth={2.5} />

@@ -75,8 +75,8 @@ export function ChatRoom({ userName }: { userName: string }) {
             className={
               "h-1.5 w-1.5 rounded-full " +
               (isStreaming
-                ? "bg-gold shadow-[0_0_8px_oklch(0.78_0.13_85_/_0.8)] animate-pulse"
-                : "bg-emerald-400 shadow-[0_0_8px_oklch(0.7_0.18_150_/_0.6)]")
+                ? "bg-foreground animate-pulse"
+                : "bg-foreground/70")
             }
           />
           <span className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
@@ -89,7 +89,7 @@ export function ChatRoom({ userName }: { userName: string }) {
           type="button"
           onClick={() => setMessages([])}
           disabled={isEmpty || isStreaming}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border/80 bg-secondary/40 px-2.5 py-1.5 text-[10px] uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-gold/40 hover:text-foreground disabled:opacity-40"
+          className="inline-flex items-center gap-1.5 rounded-md border border-border/80 bg-secondary/40 px-2.5 py-1.5 text-[10px] uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground disabled:opacity-40"
         >
           <Trash2 className="h-3 w-3" /> Nova conversa
         </button>
@@ -117,7 +117,7 @@ export function ChatRoom({ userName }: { userName: string }) {
                       "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border " +
                       (isUser
                         ? "border-border/80 bg-secondary/60 text-foreground"
-                        : "border-gold/40 bg-gold/10 text-gold")
+                        : "border-foreground/25 bg-foreground/[0.06] text-foreground")
                     }
                   >
                     {isUser ? (
@@ -143,7 +143,7 @@ export function ChatRoom({ userName }: { userName: string }) {
               <li className="flex gap-3">
                 <span
                   aria-hidden
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-gold/40 bg-gold/10 text-gold"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-foreground/25 bg-foreground/[0.06] text-foreground"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                 </span>
@@ -163,7 +163,7 @@ export function ChatRoom({ userName }: { userName: string }) {
       {error ? (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 border-t border-gold/30 bg-gold/5 px-5 py-3 text-xs text-foreground"
+          className="flex flex-wrap items-center justify-between gap-3 border-t border-foreground/15 bg-foreground/[0.04] px-5 py-3 text-xs text-foreground"
         >
           <span className="text-pretty">
             Estamos com sobrecarga momentânea. Aguarde alguns segundos e tente
@@ -172,7 +172,7 @@ export function ChatRoom({ userName }: { userName: string }) {
           <button
             type="button"
             onClick={() => regenerate()}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-gold/40 bg-gold/10 px-3 py-1 text-[11px] uppercase tracking-[0.18em] text-gold transition-colors hover:bg-gold/20"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-foreground/25 bg-foreground/[0.04] px-3 py-1 text-[11px] uppercase tracking-[0.18em] text-foreground transition-colors hover:bg-foreground/[0.08]"
           >
             Tentar novamente
           </button>
@@ -190,7 +190,7 @@ export function ChatRoom({ userName }: { userName: string }) {
           onKeyDown={handleKeyDown}
           rows={1}
           placeholder="Pergunte ao Conselho — tese, prazo, súmula, estratégia…"
-          className="max-h-32 min-h-[40px] flex-1 resize-none rounded-md border border-border/80 bg-card/60 px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-gold/50"
+          className="max-h-32 min-h-[40px] flex-1 resize-none rounded-md border border-border/80 bg-card/60 px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-foreground/40"
         />
         {isStreaming ? (
           <button
@@ -206,7 +206,7 @@ export function ChatRoom({ userName }: { userName: string }) {
             type="submit"
             disabled={!input.trim()}
             aria-label="Enviar"
-            className="gold-button inline-flex h-10 w-10 items-center justify-center rounded-md text-black disabled:opacity-50"
+            className="dark-button inline-flex h-10 w-10 items-center justify-center rounded-md disabled:opacity-50"
           >
             <ArrowUp className="h-4 w-4" />
           </button>
@@ -227,13 +227,13 @@ function EmptyState({
     <div className="flex h-full flex-col items-center justify-center gap-6 text-center">
       <span
         aria-hidden
-        className="flex h-14 w-14 items-center justify-center rounded-full border border-gold/40 bg-gold/10 text-gold"
+        className="flex h-14 w-14 items-center justify-center rounded-full border border-foreground/25 bg-foreground/[0.06] text-foreground"
       >
         <MessagesSquare className="h-6 w-6" />
       </span>
       <div className="max-w-md space-y-2">
         <p className="font-serif text-2xl tracking-tight text-foreground">
-          Olá, Dr(a). <span className="gold-text italic">{userName}</span>.
+          Olá, Dr(a). <span className="font-serif italic text-foreground">{userName}</span>.
         </p>
         <p className="text-pretty text-sm leading-relaxed text-muted-foreground">
           O Conselho IA está pronto para ajudar. Pergunte sobre prazos, teses,
@@ -246,9 +246,9 @@ function EmptyState({
             key={s}
             type="button"
             onClick={() => onSelect(s)}
-            className="group flex items-start gap-2 rounded-xl border border-border/60 bg-card/60 p-3 text-left text-xs leading-relaxed text-muted-foreground transition-colors hover:border-gold/40 hover:text-foreground"
+            className="group flex items-start gap-2 rounded-xl border border-border/60 bg-card/60 p-3 text-left text-xs leading-relaxed text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
           >
-            <Sparkles className="mt-0.5 h-3 w-3 shrink-0 text-gold/70 transition-colors group-hover:text-gold" />
+            <Sparkles className="mt-0.5 h-3 w-3 shrink-0 text-foreground/55 transition-colors group-hover:text-foreground" />
             <span>{s}</span>
           </button>
         ))}

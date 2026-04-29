@@ -23,7 +23,7 @@ export default async function ChatPage() {
         eyebrow="Conselho IA"
         title={
           <>
-            Um <span className="gold-text italic">consigliere</span> jurídico em
+            Um <span className="font-serif italic text-foreground">consigliere</span> jurídico em
             tempo real.
           </>
         }
