@@ -8,6 +8,7 @@ import {
 } from "@/lib/architect/templates"
 import { renderSite } from "@/lib/architect/skeletons"
 import type { SiteContent } from "@/lib/architect/types"
+import { logActivity, savePeca } from "@/lib/activity/logger"
 
 export const maxDuration = 60
 
@@ -55,6 +56,34 @@ export async function POST(req: Request) {
     // Aplica fallbacks defensivos para o caso do modelo omitir campos.
     const safeContent = sanitizeContent(data, input)
     const html = renderSite(input.templateId, safeContent)
+
+    // Registra atividade e arquiva o HTML gerado (fire-and-forget, não bloqueia)
+    void (async () => {
+      try {
+        const { id } = await logActivity({
+          module: "architect",
+          kind: "site_built",
+          title: input.firmName,
+          detail: `Site institucional · template ${input.templateId}`,
+          meta: { templateId: input.templateId, usedModel },
+          notify: {
+            title: `Architect entregou o site de ${input.firmName}`,
+            detail: `Template ${input.templateId} pronto para personalização.`,
+            link: "/dashboard/architect",
+          },
+        })
+        await savePeca({
+          module: "architect",
+          eventId: id ?? null,
+          pecaType: "site",
+          title: `Site — ${input.firmName}`,
+          content: html,
+          meta: { templateId: input.templateId, content: safeContent, usedModel },
+        })
+      } catch {
+        /* swallow */
+      }
+    })()
 
     return Response.json(
       { html, usedModel, content: safeContent },

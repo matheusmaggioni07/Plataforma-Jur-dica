@@ -21,6 +21,7 @@
 import { streamLegalText, legalTextResponse } from "@/lib/ai/openrouter"
 import { digestForPrompt } from "@/lib/harvey/research"
 import { HARVEY_DIMENSIONS, type HarveyResearchResult } from "@/lib/harvey/types"
+import { instrumentTextStream } from "@/lib/activity/instrument-stream"
 
 export const maxDuration = 90
 
@@ -150,7 +151,17 @@ ${evidence || "Nenhuma evidência pública robusta foi capturada nesta varredura
       temperature: 0.4,
       maxOutputTokens: 4500,
     })
-    return legalTextResponse(stream, usedModel)
+    const instrumented = instrumentTextStream(stream, {
+      activity: {
+        module: "harvey",
+        kind: "judge_profiled",
+        title: judge,
+        detail: `Dashboard de combate · ${court || matter || "perfil jurimétrico"}`,
+        meta: { judge, court, matter, hits: totalHits, usedModel },
+      },
+      minOutputChars: 400,
+    })
+    return legalTextResponse(instrumented, usedModel)
   } catch (err) {
     console.log("[v0] harvey dossier fatal:", err)
     const message =

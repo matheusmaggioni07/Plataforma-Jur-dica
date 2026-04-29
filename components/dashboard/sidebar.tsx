@@ -14,7 +14,6 @@ import {
   MessagesSquare,
   LogOut,
   Menu,
-  Bell,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { createClient } from "@/lib/supabase/client"
@@ -24,6 +23,7 @@ import {
   SheetTitle,
   SheetDescription,
 } from "@/components/ui/sheet"
+import { NotificationBell } from "@/components/dashboard/notification-bell"
 
 const items = [
   { href: "/dashboard", label: "Visão Geral", icon: LayoutDashboard, code: "00" },
@@ -223,17 +223,7 @@ export function DashboardSidebar({
           </span>
         </Link>
 
-        <button
-          type="button"
-          aria-label="Notificações"
-          className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground active:scale-95"
-        >
-          <Bell className="h-4 w-4" strokeWidth={1.6} />
-          <span
-            aria-hidden
-            className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-gold"
-          />
-        </button>
+        <NotificationBell variant="mobile" />
       </header>
 
       {/* Mobile drawer (Sheet) */}

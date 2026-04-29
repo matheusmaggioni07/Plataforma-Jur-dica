@@ -8,14 +8,15 @@ import {
   Search,
   LayoutTemplate,
   MessagesSquare,
-  Activity,
-  Gavel,
-  Timer,
 } from "lucide-react"
 import { DashboardTopbar } from "@/components/dashboard/topbar"
 import { PageHeader } from "@/components/dashboard/page-header"
+import { OverviewStats } from "@/components/dashboard/overview-stats"
+import { RecentActivity } from "@/components/dashboard/recent-activity"
 import { createClient } from "@/lib/supabase/server"
 import { firstNameFromUser } from "@/lib/user-display"
+import { computeStats } from "@/lib/activity/logger"
+import type { ActivityEvent } from "@/hooks/use-activity"
 
 const tools = [
   {
@@ -74,63 +75,7 @@ const tools = [
   },
 ]
 
-const stats = [
-  {
-    label: "Peças geradas",
-    value: "248",
-    delta: "+18%",
-    icon: ScrollText,
-  },
-  {
-    label: "Audiências analisadas",
-    value: "73",
-    delta: "+9",
-    icon: Gavel,
-  },
-  {
-    label: "Tempo economizado",
-    value: "412 h",
-    delta: "este mês",
-    icon: Timer,
-  },
-  {
-    label: "Taxa preditiva",
-    value: "94,2%",
-    delta: "acerto",
-    icon: Activity,
-  },
-]
-
-const activities = [
-  {
-    type: "Ross",
-    title: "Recurso Especial — Súmula 7 STJ",
-    detail: "Peça gerada · pronta para refino com Harvey",
-    time: "há 2 min",
-    accent: "gold",
-  },
-  {
-    type: "Harvey",
-    title: "Min. Nancy Andrighi — STJ, 3ª Turma",
-    detail: "Peça do Ross calibrada · doutrina e citações injetadas",
-    time: "há 18 min",
-    accent: "neon",
-  },
-  {
-    type: "Sherlock",
-    title: "Construtora Verdana Ltda.",
-    detail: "QSA mapeado · 4 alertas de fraude à execução · 11 ativos localizados",
-    time: "há 1 h",
-    accent: "gold",
-  },
-  {
-    type: "Louis",
-    title: "Verbas rescisórias — Reclamada Alfa S/A",
-    detail: "Atualizado pela Selic + Súmula 200 TST · memória analítica",
-    time: "há 2 h",
-    accent: "neon",
-  },
-]
+export const dynamic = "force-dynamic"
 
 export default async function DashboardHomePage() {
   const supabase = await createClient()
@@ -138,6 +83,20 @@ export default async function DashboardHomePage() {
     data: { user },
   } = await supabase.auth.getUser()
   const firstName = firstNameFromUser(user)
+
+  // Carrega métricas e feed iniciais para SSR sem flicker
+  const stats = await computeStats()
+
+  let initialEvents: ActivityEvent[] = []
+  if (user) {
+    const { data } = await supabase
+      .from("activity_events")
+      .select("id, module, kind, title, detail, meta, created_at")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(8)
+    initialEvents = (data ?? []) as ActivityEvent[]
+  }
 
   return (
     <>
@@ -163,41 +122,7 @@ export default async function DashboardHomePage() {
       />
 
       <div className="px-4 py-6 sm:px-6 sm:py-8 lg:px-8 lg:py-10">
-        {/* Stats — 2 colunas em mobile (compacto premium), 4 em xl */}
-        <section
-          aria-label="Indicadores"
-          className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4"
-        >
-          {stats.map((s) => {
-            const Icon = s.icon
-            return (
-              <div
-                key={s.label}
-                className="glass-card flex min-w-0 flex-col gap-2.5 rounded-2xl p-4 sm:gap-3 sm:p-5"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <span className="line-clamp-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground sm:tracking-[0.22em]">
-                    {s.label}
-                  </span>
-                  <span
-                    aria-hidden
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-secondary text-foreground"
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-end justify-between gap-x-2 gap-y-1">
-                  <span className="font-serif text-2xl tracking-tight text-foreground sm:text-3xl">
-                    {s.value}
-                  </span>
-                  <span className="text-[10px] text-gold sm:text-[11px]">
-                    {s.delta}
-                  </span>
-                </div>
-              </div>
-            )
-          })}
-        </section>
+        <OverviewStats initial={stats} />
 
         {/* Tools grid + activity */}
         <section className="mt-8 grid gap-5 sm:mt-10 lg:grid-cols-3">
@@ -246,49 +171,7 @@ export default async function DashboardHomePage() {
             </div>
           </div>
 
-          {/* Activity */}
-          <aside className="flex min-w-0 flex-col gap-4">
-            <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
-              <h2 className="font-serif text-lg tracking-tight text-foreground sm:text-xl">
-                Atividade recente
-              </h2>
-              <span className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground sm:tracking-[0.22em]">
-                Live
-              </span>
-            </div>
-            <ul className="glass-card flex flex-col divide-y divide-border/60 rounded-2xl">
-              {activities.map((a) => (
-                <li key={a.title} className="flex min-w-0 flex-col gap-2 p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                    <span
-                      className={
-                        "inline-flex min-w-0 items-center gap-2 text-[10px] uppercase tracking-[0.18em] sm:tracking-[0.22em] " +
-                        (a.accent === "gold" ? "text-gold" : "text-foreground")
-                      }
-                    >
-                      <span
-                        aria-hidden
-                        className={
-                          "h-1.5 w-1.5 shrink-0 rounded-full " +
-                          (a.accent === "gold" ? "bg-gold" : "bg-foreground")
-                        }
-                      />
-                      <span className="truncate">{a.type}</span>
-                    </span>
-                    <span className="shrink-0 text-[10px] uppercase tracking-[0.16em] text-muted-foreground sm:tracking-[0.18em]">
-                      {a.time}
-                    </span>
-                  </div>
-                  <p className="text-pretty text-sm text-foreground">
-                    {a.title}
-                  </p>
-                  <p className="text-pretty text-xs leading-relaxed text-muted-foreground">
-                    {a.detail}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          </aside>
+          <RecentActivity initial={initialEvents} />
         </section>
       </div>
     </>

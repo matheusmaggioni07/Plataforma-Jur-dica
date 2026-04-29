@@ -1,5 +1,6 @@
 import { streamLegalText, legalTextResponse } from "@/lib/ai/openrouter"
 import type { SherlockScanResult } from "@/lib/sherlock/types"
+import { instrumentTextStream } from "@/lib/activity/instrument-stream"
 
 export const maxDuration = 90
 
@@ -100,7 +101,46 @@ Quando faltar dado em alguma seção, deixe explícito "Dados insuficientes — 
       maxOutputTokens: 4000,
     })
 
-    return legalTextResponse(stream, usedModel)
+    const targetLabel = String(target).trim()
+    const hits = scan?.osint?.hits?.length ?? 0
+    const alerts = scan?.qsa_insight?.alertas?.length ?? 0
+    const detailParts: string[] = []
+    if (scan?.cnpj_data?.qsa?.length) {
+      detailParts.push(`QSA mapeado · ${scan.cnpj_data.qsa.length} sócios`)
+    }
+    if (alerts > 0) detailParts.push(`${alerts} alerta${alerts > 1 ? "s" : ""} heurístico${alerts > 1 ? "s" : ""}`)
+    if (hits > 0) detailParts.push(`${hits} hit${hits > 1 ? "s" : ""} OSINT`)
+    if (detailParts.length === 0) detailParts.push("Dossiê investigativo gerado")
+
+    const instrumented = instrumentTextStream(stream, {
+      activity: {
+        module: "sherlock",
+        kind: "dossier_built",
+        title: targetLabel,
+        detail: detailParts.join(" · "),
+        meta: {
+          targetKind: kind || null,
+          hasScan: Boolean(scan),
+          osintHits: hits,
+          qsaAlerts: alerts,
+          usedModel,
+        },
+        notify: {
+          title: `Sherlock concluiu o dossiê: ${targetLabel}`,
+          detail: detailParts.join(" · "),
+          link: "/dashboard/dossie",
+        },
+      },
+      savePecaAs: {
+        module: "sherlock",
+        pecaType: "dossier",
+        title: `Dossiê — ${targetLabel}`,
+        meta: { kind: kind || null, context: context || null, usedModel },
+      },
+      minOutputChars: 400,
+    })
+
+    return legalTextResponse(instrumented, usedModel)
   } catch (err) {
     console.log("[v0] sherlock dossier fatal:", err)
     const message =
