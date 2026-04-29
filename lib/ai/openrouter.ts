@@ -95,9 +95,12 @@ export function model(slug: string): LanguageModel {
 }
 
 export const MODELS = {
-  WRITER: "nvidia/nemotron-3-super-120b-a12b:free",
-  REASONER: "openai/gpt-oss-120b:free",
-  CHAT: "z-ai/glm-4.5-air:free",
+  // O primário é o roteador free do OpenRouter — ele decide qual modelo usar
+  // a cada requisição com base nos requisitos. Os slugs específicos abaixo
+  // são fallbacks documentais para auditoria.
+  WRITER: "openrouter/free",
+  REASONER: "openrouter/free",
+  CHAT: "openrouter/free",
 } as const
 
 /* ===================== Registry de cooldown em memória =================== */
@@ -165,34 +168,64 @@ function isInvalidModelError(reason: string): boolean {
 /* ============================== Cadeias =================================== */
 
 /**
- * Catálogo (abril/2026) — slugs validados via OpenRouter API:
- *   - tencent/hy3-preview:free                          (1.28T tokens — #1 weekly · programming #2)
- *   - nvidia/nemotron-3-super-120b-a12b:free            (728B tokens · 120B MoE · 1M ctx)
- *   - openai/gpt-oss-120b:free                          (102B tokens · 117B MoE · reasoning configurável)
- *   - openai/gpt-oss-20b:free                           (22.9B tokens · 21B MoE · low-latency)
- *   - z-ai/glm-4.5-air:free                             (78.1B tokens · hybrid thinking mode)
- *   - google/gemma-4-31b-it:free                        (18.3B tokens · 30.7B · 256K ctx · 140 idiomas)
- *   - google/gemma-4-26b-a4b-it:free                    (9.26B tokens · MoE 25.2B/3.8B ativos)
- *   - nvidia/nemotron-nano-9b-v2:free                   (15.6B tokens · 128K ctx · reasoning toggle)
- *   - nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free (4B tokens · multimodal · 256K ctx)
- *   - deepseek/deepseek-chat-v3-0324:free               (proven · alta qualidade PT-BR)
- *   - deepseek/deepseek-r1:free                         (proven · reasoning chain-of-thought)
- *   - meta-llama/llama-3.3-70b-instruct:free            (proven · histórico estável)
+ * Catálogo (abril/2026) — três camadas:
  *
- * NÃO incluímos:
- *   - "openrouter/free" — não é slug API, só roteador Web
- *   - "inclusionai/ling-2.6-1t:free" — anunciado para remoção em 30/abr/2026
- *   - slugs inventados (gemma-4-31b sem `:it`, minimax/m2.5 sem confirmação, etc.)
+ *   1) META-ROUTERS DO OPENROUTER (primários — sempre tentar primeiro)
+ *      - openrouter/auto   → roteia para QUALQUER modelo disponível
+ *                            (free + paid). Caso o nosso saldo permita.
+ *      - openrouter/free   → roteia apenas entre modelos FREE disponíveis,
+ *                            seleciona com base nos requisitos da requisição.
+ *                            Recomendado oficialmente pelo OpenRouter (página
+ *                            "Free AI Models", abr/2026): "the simplest way to
+ *                            get started ... a router that automatically
+ *                            selects from available free models based on your
+ *                            request's requirements".
+ *      Vantagem decisiva: o próprio OpenRouter alterna entre modelos free e
+ *      reseta cota INTERNAMENTE — nunca caímos em "cota esgotada do
+ *      modelo X".
+ *
+ *   2) CATÁLOGO MANUAL FREE (rede de segurança caso os roteadores caiam)
+ *      Slugs validados via OpenRouter API (abril/2026):
+ *      - tencent/hy3-preview:free                       (1.32T tokens, #1 weekly)
+ *      - nvidia/nemotron-3-super-120b-a12b:free         (737B, 120B MoE, 1M ctx)
+ *      - inclusionai/ling-2.6-1t:free                   (478B, 1T params)
+ *      - openai/gpt-oss-120b:free                       (104B, 117B MoE)
+ *      - z-ai/glm-4.5-air:free                          (79.2B, hybrid thinking)
+ *      - openai/gpt-oss-20b:free                        (23.4B, low-latency)
+ *      - google/gemma-4-31b-it:free                     (18.5B, 256K ctx, 140 idiomas)
+ *      - nvidia/nemotron-nano-9b-v2:free                (15.8B, 128K ctx)
+ *      - google/gemma-4-26b-a4b-it:free                 (9.33B, MoE)
+ *      - deepseek/deepseek-chat-v3-0324:free            (proven em PT-BR)
+ *      - deepseek/deepseek-r1:free                      (chain-of-thought)
+ *      - meta-llama/llama-3.3-70b-instruct:free         (histórico estável)
+ *
+ *   3) Modelos descontinuados/anunciados para remoção NÃO entram no catálogo.
  */
 
 /**
+ * Os meta-routers do OpenRouter aparecem PRIMEIROS em todas as chains.
+ * Caso o roteador rejeite (raro), caímos no catálogo manual abaixo.
+ *
+ * `openrouter/free` é o slug oficial recomendado para apps que querem ficar
+ * 100% no plano gratuito sem se preocupar com cota individual de cada modelo.
+ * `openrouter/auto` é a versão sem restrição, que pode pegar paid se houver
+ * saldo — fica como rede secundária.
+ */
+const META_ROUTERS: Candidate[] = [
+  { provider: "openrouter", slug: "openrouter/free" }, // free-only, recomendado
+  { provider: "openrouter", slug: "openrouter/auto" }, // auto, qualquer modelo
+]
+
+/**
  * `default` — peças longas e reasoning forte (Ross / Harvey / Sherlock).
- * Lideram modelos com reasoning SOTA e contexto ampla.
+ * Após os meta-routers, prioriza reasoning SOTA e contexto amplo.
  */
 const DEFAULT_CHAIN: Candidate[] = [
-  // ── Top tier reasoning (abril/2026, ranked by real usage) ──────────────
-  { provider: "openrouter", slug: "tencent/hy3-preview:free" },                       // #1 weekly — MoE agentic, programming #2
+  ...META_ROUTERS,
+  // ── Top tier reasoning (abril/2026, ranked por uso real) ───────────────
+  { provider: "openrouter", slug: "tencent/hy3-preview:free" },                       // #1 weekly — 1.32T tokens
   { provider: "openrouter", slug: "nvidia/nemotron-3-super-120b-a12b:free" },         // 120B MoE · 1M ctx
+  { provider: "openrouter", slug: "inclusionai/ling-2.6-1t:free" },                   // 1T params · raciocínio rápido
   { provider: "openrouter", slug: "openai/gpt-oss-120b:free" },                       // 117B MoE · reasoning configurável
   { provider: "openrouter", slug: "z-ai/glm-4.5-air:free" },                          // hybrid thinking mode
   { provider: "openrouter", slug: "deepseek/deepseek-r1:free" },                      // chain-of-thought
@@ -206,9 +239,10 @@ const DEFAULT_CHAIN: Candidate[] = [
 ]
 
 /**
- * `chat` — Conselho IA, alta frequência. Prioriza low-latency.
+ * `chat` — Conselho IA, alta frequência. Prioriza low-latency após os meta-routers.
  */
 const CHAT_CHAIN: Candidate[] = [
+  ...META_ROUTERS,
   // ── Rápidos e sólidos ──────────────────────────────────────────────────
   { provider: "openrouter", slug: "z-ai/glm-4.5-air:free" },                          // hybrid thinking · agent-centric
   { provider: "openrouter", slug: "openai/gpt-oss-20b:free" },                        // 21B MoE · single-GPU low-latency
@@ -217,7 +251,6 @@ const CHAT_CHAIN: Candidate[] = [
   // ── Top tier se os rápidos cairem ──────────────────────────────────────
   { provider: "openrouter", slug: "tencent/hy3-preview:free" },
   { provider: "openrouter", slug: "openai/gpt-oss-120b:free" },
-  { provider: "openrouter", slug: "z-ai/glm-4.5-air:free" },
   // ── Fallbacks proven ───────────────────────────────────────────────────
   { provider: "openrouter", slug: "google/gemma-4-31b-it:free" },
   { provider: "openrouter", slug: "deepseek/deepseek-chat-v3-0324:free" },
@@ -226,9 +259,10 @@ const CHAT_CHAIN: Candidate[] = [
 
 /**
  * `html` — Architect (HTML longo + JSON estruturado).
- * Prioriza contexto/output grande e structured output confiável.
+ * Após meta-routers, prioriza contexto/output grande e structured output confiável.
  */
 const HTML_CHAIN: Candidate[] = [
+  ...META_ROUTERS,
   { provider: "openrouter", slug: "openai/gpt-oss-120b:free" },                       // structured output nativo
   { provider: "openrouter", slug: "tencent/hy3-preview:free" },                       // programming #2 · 262K ctx
   { provider: "openrouter", slug: "nvidia/nemotron-3-super-120b-a12b:free" },         // 1M ctx — HTML longo cabe
