@@ -339,3 +339,78 @@ export function availableProviders(): SearchProvider[] {
   if (!isOnCooldown("wikipedia")) list.push("wikipedia")
   return list
 }
+
+/* ============================ Diagnóstico ============================ */
+
+export interface ProviderDiagnostic {
+  provider: SearchProvider
+  /** Implementado e (no caso do CSE) com chave configurada. */
+  available: boolean
+  /** Em cooldown por 429/503/quota no momento da chamada. */
+  rateLimited: boolean
+  /** Quantos hits o provedor entregou nessa query de teste. */
+  hits: number
+  /** Latência em ms da chamada isolada a esse provedor. */
+  elapsedMs: number
+  /** Primeiro hit como amostra (truncado), ou null. */
+  sample: RawHit | null
+}
+
+/**
+ * Roda a MESMA query em CADA provedor isoladamente (em paralelo) e devolve
+ * o status individual de cada um. Não para no primeiro hit — útil para
+ * descobrir qual provedor está quebrado ou sob rate-limit quando o
+ * pipeline principal retorna 0.
+ */
+export async function diagnoseProviders(query: string): Promise<ProviderDiagnostic[]> {
+  const probes: Array<Promise<ProviderDiagnostic>> = [
+    (async () => {
+      const start = Date.now()
+      const wasOnCooldown = isOnCooldown("google_cse")
+      const cseConfigured = isCSEAvailable()
+      let result: RawHit[] | "rate_limited" | null = null
+      if (cseConfigured && !wasOnCooldown) {
+        result = await searchGoogleCSE(query, 3)
+      }
+      const hits = Array.isArray(result) ? result : []
+      return {
+        provider: "google_cse",
+        available: cseConfigured,
+        rateLimited: result === "rate_limited" || wasOnCooldown,
+        hits: hits.length,
+        elapsedMs: Date.now() - start,
+        sample: hits[0] ?? null,
+      }
+    })(),
+    (async () => {
+      const start = Date.now()
+      const wasOnCooldown = isOnCooldown("duckduckgo")
+      const result = wasOnCooldown ? null : await searchDuckDuckGo(query, 3)
+      const hits = Array.isArray(result) ? result : []
+      return {
+        provider: "duckduckgo",
+        available: true,
+        rateLimited: result === "rate_limited" || wasOnCooldown,
+        hits: hits.length,
+        elapsedMs: Date.now() - start,
+        sample: hits[0] ?? null,
+      }
+    })(),
+    (async () => {
+      const start = Date.now()
+      const wasOnCooldown = isOnCooldown("wikipedia")
+      const result = wasOnCooldown ? null : await searchWikipedia(query, 3)
+      const hits = Array.isArray(result) ? result : []
+      return {
+        provider: "wikipedia",
+        available: true,
+        rateLimited: result === "rate_limited" || wasOnCooldown,
+        hits: hits.length,
+        elapsedMs: Date.now() - start,
+        sample: hits[0] ?? null,
+      }
+    })(),
+  ]
+
+  return Promise.all(probes)
+}
