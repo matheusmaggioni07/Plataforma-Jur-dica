@@ -109,7 +109,7 @@ export interface ArchitectInput {
 }
 
 export function buildSystemPrompt(template: ArchitectTemplate): string {
-  return `Você é "Architect", o motor de conteúdo da Better Call AI para sites institucionais de escritórios de advocacia.
+  return `Você é "Architect", o motor de conteúdo da Specter para sites institucionais de escritórios de advocacia.
 
 Sua única função é gerar UM OBJETO JSON VÁLIDO que segue EXATAMENTE o schema abaixo. O HTML, CSS, layout e estilo são montados em código real por outro sistema — você só gera o conteúdo textual.
 

@@ -80,7 +80,7 @@ async function fetchWithTimeout(url: string, ms = FETCH_TIMEOUT_MS): Promise<Res
   try {
     const res = await fetch(url, {
       signal: ctrl.signal,
-      headers: { Accept: "application/json", "User-Agent": "Sherlock/1.0 (+better-call-ai)" },
+      headers: { Accept: "application/json", "User-Agent": "Specter-Sherlock/1.0" },
       cache: "no-store",
     })
     return res

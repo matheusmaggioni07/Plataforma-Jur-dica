@@ -25,7 +25,7 @@ export async function POST(req: Request) {
     const intelligence = buildIntelligencePackage(scan)
 
     const system = `Você é "Sherlock" — unidade de inteligência investigativa e busca patrimonial avançada
-da plataforma Better Call AI. Sua função é localizar ativos, bens, vínculos ocultos e rastros
+da plataforma Specter. Sua função é localizar ativos, bens, vínculos ocultos e rastros
 financeiros do alvo, transformando a fase de execução em precisão cirúrgica.
 
 Você recebe DADOS REAIS coletados pela equipe (BrasilAPI, ReceitaWS, OSINT via Google) e tem

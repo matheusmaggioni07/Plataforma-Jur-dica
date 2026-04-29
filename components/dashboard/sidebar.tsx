@@ -83,14 +83,8 @@ function SidebarBody({
           onClick={onLinkClick}
           className="flex items-center gap-2.5"
         >
-          <span
-            aria-hidden
-            className="relative flex h-7 w-7 items-center justify-center rounded-full border border-foreground/15 bg-foreground"
-          >
-            <span className="h-1.5 w-1.5 rounded-full bg-gold-bright" />
-          </span>
-          <span className="font-serif text-base tracking-tight text-foreground">
-            Better Call <span className="italic text-gold">AI</span>
+          <span className="font-serif text-[20px] leading-none tracking-[-0.01em] text-foreground">
+            Specter
           </span>
         </Link>
       </div>
@@ -222,16 +216,10 @@ export function DashboardSidebar({
         <Link
           href="/dashboard"
           className="flex min-w-0 items-center gap-2"
-          aria-label="Better Call AI — Visão Geral"
+          aria-label="Specter — Visão Geral"
         >
-          <span
-            aria-hidden
-            className="relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-foreground/15 bg-foreground"
-          >
-            <span className="h-1 w-1 rounded-full bg-gold-bright" />
-          </span>
-          <span className="truncate font-serif text-sm tracking-tight text-foreground">
-            Better Call <span className="italic text-gold">AI</span>
+          <span className="truncate font-serif text-[18px] leading-none tracking-[-0.01em] text-foreground">
+            Specter
           </span>
         </Link>
 
@@ -256,7 +244,7 @@ export function DashboardSidebar({
         >
           <SheetTitle className="sr-only">Menu de navegação</SheetTitle>
           <SheetDescription className="sr-only">
-            Navegue entre os módulos do Terminal Better Call AI: Ross, Harvey,
+            Navegue entre os módulos da plataforma Specter: Ross, Harvey,
             Louis, Saul, Sherlock, Architect e Conselho IA.
           </SheetDescription>
           <SidebarBody

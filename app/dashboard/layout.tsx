@@ -4,8 +4,8 @@ import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { displayNameFromUser } from "@/lib/user-display"
 
 export const metadata = {
-  title: "Terminal — Better Call AI",
-  description: "Centro de operações jurídicas Better Call AI.",
+  title: "Plataforma — Specter",
+  description: "Centro de operações jurídicas Specter.",
 }
 
 export default async function DashboardLayout({

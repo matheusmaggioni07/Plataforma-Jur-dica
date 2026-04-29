@@ -15,7 +15,7 @@ const GROQ_BASE = "https://api.groq.com/openai/v1"
 
 type Doc = { name: string; content: string }
 
-const SYSTEM_PROMPT = `Você é SAUL — analista forense de provas da Better Call AI.
+const SYSTEM_PROMPT = `Você é SAUL — analista forense de provas da Specter.
 
 Sua especialidade é detectar o que está nas entrelinhas de áudios de audiências, depoimentos e assembleias, cruzando com documentos do processo.
 

@@ -2,7 +2,7 @@ import Link from "next/link"
 import { MailCheck } from "lucide-react"
 
 export const metadata = {
-  title: "Confirme seu e-mail — Better Call AI",
+  title: "Confirme seu e-mail — Specter",
 }
 
 export default function SignupSuccessPage() {
@@ -18,7 +18,7 @@ export default function SignupSuccessPage() {
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
           Enviamos um link de confirmação para o seu e-mail. Clique no link para
-          ativar sua conta e entrar no Terminal.
+          ativar sua conta e entrar na plataforma Specter.
         </p>
         <div className="mt-8 flex items-center gap-3">
           <Link

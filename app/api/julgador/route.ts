@@ -66,7 +66,7 @@ export async function POST(req: Request) {
       research && typeof research === "object" && research.totalHits > 0
     const evidence = hasResearch ? digestForPrompt(research!.findings) : ""
 
-    const system = `Você é HARVEY — calibrador jurimétrico da Better Call AI.
+    const system = `Você é HARVEY — calibrador jurimétrico da Specter.
 
 QUEM VOCÊ É
 - Você refina peças processuais à luz do RASTRO DOCUMENTAL deixado pelo magistrado.

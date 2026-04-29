@@ -10,7 +10,7 @@ import { createGroq } from "@ai-sdk/groq"
 
 /**
  * ============================================================================
- *  Better Call AI — Camada de IA com cadeia híbrida + cooldown automático
+ *  Specter — Camada de IA com cadeia híbrida + cooldown automático
  * ============================================================================
  *
  *  Estratégia de resiliência (abril/2026):
@@ -38,8 +38,8 @@ const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY
 const GROQ_API_KEY = process.env.GROQ_API_KEY
 
 const HEADERS_EXTRA = {
-  "HTTP-Referer": "https://better-call-ai.vercel.app",
-  "X-Title": "Better Call AI",
+  "HTTP-Referer": "https://specter.legal",
+  "X-Title": "Specter",
 }
 
 const FIRST_CHUNK_TIMEOUT_MS = 18_000

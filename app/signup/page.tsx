@@ -2,8 +2,8 @@ import Link from "next/link"
 import { SignupForm } from "./signup-form"
 
 export const metadata = {
-  title: "Criar conta — Better Call AI",
-  description: "Solicite seu acesso ao Terminal Better Call AI.",
+  title: "Criar conta — Specter",
+  description: "Solicite seu acesso à plataforma Specter.",
 }
 
 export default function SignupPage() {
@@ -38,15 +38,9 @@ export default function SignupPage() {
 
       <div className="relative z-10 flex min-h-svh flex-col">
         <header className="flex items-center justify-between px-6 py-6 lg:px-10">
-          <Link href="/" className="group flex items-center gap-2.5">
-            <span
-              aria-hidden
-              className="relative flex h-7 w-7 items-center justify-center rounded-full border border-foreground/15 bg-foreground"
-            >
-              <span className="h-1.5 w-1.5 rounded-full bg-gold-bright" />
-            </span>
-            <span className="font-serif text-lg tracking-tight text-foreground">
-              Better Call <span className="italic text-gold">AI</span>
+          <Link href="/" className="group" aria-label="Specter — início">
+            <span className="font-serif text-[22px] leading-none tracking-[-0.01em] text-foreground">
+              Specter
             </span>
           </Link>
           <Link
@@ -61,15 +55,16 @@ export default function SignupPage() {
           <div className="w-full max-w-md">
             <div className="mb-10 flex flex-col items-center text-center">
               <span className="text-[10px] uppercase tracking-[0.32em] text-muted-foreground">
-                Cadastro restrito
+                Cadastro institucional
               </span>
               <h1 className="mt-4 font-serif text-4xl leading-tight tracking-tight md:text-5xl">
-                Reivindique seu{" "}
-                <span className="gold-text italic">arsenal</span>
+                Crie sua{" "}
+                <span className="italic text-foreground/55">conta Specter</span>
               </h1>
               <p className="mt-4 max-w-sm text-pretty text-sm leading-relaxed text-muted-foreground">
-                Crie sua conta e tenha acesso à plataforma jurídica mais letal
-                do mercado. OAB é opcional nesta fase.
+                Solicite acesso à plataforma de IA construída para os
+                escritórios de advocacia mais exigentes do Brasil.
+                OAB é opcional nesta fase.
               </p>
             </div>
 
@@ -88,7 +83,7 @@ export default function SignupPage() {
         </div>
 
         <footer className="px-6 pb-8 text-center text-[10px] uppercase tracking-[0.3em] text-muted-foreground lg:px-10">
-          © 2026 Better Call AI · OAB-grade security
+          © 2026 Specter · OAB-grade security
         </footer>
       </div>
     </main>

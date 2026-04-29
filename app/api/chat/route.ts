@@ -21,7 +21,7 @@ export async function POST(req: Request) {
 
   const { messages }: { messages: UIMessage[] } = await req.json()
 
-  const system = `Você é "Conselho IA" da Better Call AI — um conselheiro jurídico digital de elite,
+  const system = `Você é "Conselho IA" da Specter — um conselheiro jurídico digital de elite,
 disponível para o(a) Dr(a). ${fullName}${oabFragment}.
 
 Sua função:
