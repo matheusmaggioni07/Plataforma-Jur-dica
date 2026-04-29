@@ -674,9 +674,51 @@
   display: inline-block;
 }
 
+/* ----------------------------------------------------------------
+   Linha de varredura — assinatura visual do splash.
+   Uma linha fina horizontal desce do topo ao rodapé do card,
+   em loop infinito enquanto o splash está visível. Profissional,
+   sutil, sem distrair da letra "S".
+   ---------------------------------------------------------------- */
+
+.specter-splash-sweep {
+  background: linear-gradient(
+    to right,
+    transparent 0%,
+    oklch(0 0 0 / 0.18) 30%,
+    oklch(0 0 0 / 0.32) 50%,
+    oklch(0 0 0 / 0.18) 70%,
+    transparent 100%
+  );
+  opacity: 0;
+  transform: translateY(-2px);
+}
+
+.specter-splash-card.specter-splash-in .specter-splash-sweep {
+  animation: specterSplashSweep 1.6s cubic-bezier(0.45, 0, 0.55, 1) 280ms infinite;
+}
+
+@keyframes specterSplashSweep {
+  0% {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+  10% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(88px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .specter-splash-card.specter-splash-in,
-  .specter-splash-card.specter-splash-in .specter-splash-letter {
+  .specter-splash-card.specter-splash-in .specter-splash-letter,
+  .specter-splash-card.specter-splash-in .specter-splash-sweep {
     animation: none !important;
   }
 }

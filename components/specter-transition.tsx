@@ -103,7 +103,7 @@ function SpecterSplashOverlay({ visible }: { visible: boolean }) {
     >
       <div
         className={cn(
-          "specter-splash-card flex h-[88px] w-[88px] items-center justify-center rounded-2xl bg-white",
+          "specter-splash-card relative flex h-[88px] w-[88px] items-center justify-center overflow-hidden rounded-2xl bg-white",
           "shadow-[0_2px_30px_-6px_oklch(0_0_0/0.08),0_0_0_1px_oklch(0_0_0/0.04)]",
           visible ? "specter-splash-in" : "",
         )}
@@ -115,6 +115,13 @@ function SpecterSplashOverlay({ visible }: { visible: boolean }) {
         >
           S
         </span>
+        {/* Linha de varredura horizontal — atravessa o card de cima a baixo
+            em loop infinito enquanto o splash está visível. Profissional,
+            sutil, mesma assinatura visual do quadrado H do Harvey. */}
+        <span
+          aria-hidden="true"
+          className="specter-splash-sweep pointer-events-none absolute inset-x-0 top-0 h-px"
+        />
       </div>
     </div>
   )
