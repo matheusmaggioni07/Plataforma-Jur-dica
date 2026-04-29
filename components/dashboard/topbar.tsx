@@ -1,6 +1,7 @@
 "use client"
 
-import { Bell, Search, Sparkles } from "lucide-react"
+import { Search, Sparkles } from "lucide-react"
+import { NotificationBell } from "@/components/dashboard/notification-bell"
 
 /**
  * Topbar das páginas internas.
@@ -14,7 +15,7 @@ export function DashboardTopbar({ subtitle }: { subtitle?: string }) {
     <header className="sticky top-0 z-30 hidden h-16 items-center justify-between gap-4 border-b border-border bg-background/80 px-6 backdrop-blur-xl md:flex lg:px-8">
       <div className="flex min-w-0 items-center gap-3">
         <span className="truncate text-[10px] uppercase tracking-[0.3em] text-muted-foreground">
-          {subtitle ?? "Terminal · Sessão ativa"}
+          {subtitle ?? "Plataforma · Sessão ativa"}
         </span>
       </div>
 
@@ -29,17 +30,7 @@ export function DashboardTopbar({ subtitle }: { subtitle?: string }) {
           />
         </div>
 
-        <button
-          type="button"
-          aria-label="Notificações"
-          className="relative flex h-9 w-9 items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
-        >
-          <Bell className="h-4 w-4" />
-          <span
-            aria-hidden
-            className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-gold"
-          />
-        </button>
+        <NotificationBell variant="topbar" />
 
         <span className="hidden items-center gap-2 rounded-full border border-foreground/10 bg-foreground/[0.04] px-3 py-1.5 text-[10px] uppercase tracking-[0.22em] text-foreground lg:inline-flex">
           <Sparkles className="h-3 w-3 text-gold" />

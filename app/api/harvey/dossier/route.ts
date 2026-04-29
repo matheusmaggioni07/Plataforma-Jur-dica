@@ -21,6 +21,7 @@
 import { streamLegalText, legalTextResponse } from "@/lib/ai/openrouter"
 import { digestForPrompt } from "@/lib/harvey/research"
 import { HARVEY_DIMENSIONS, type HarveyResearchResult } from "@/lib/harvey/types"
+import { instrumentTextStream } from "@/lib/activity/instrument-stream"
 
 export const maxDuration = 90
 
@@ -64,7 +65,7 @@ export async function POST(req: Request) {
     0,
   )
 
-  const system = `Você é HARVEY — analista jurimétrico de elite da Better Call AI.
+  const system = `Você é HARVEY — analista jurimétrico de elite da Specter.
 
 QUEM VOCÊ É
 Você produz o "Dashboard de Combate" — um briefing tático que o advogado lê momentos antes de protocolar a peça. Sua matéria-prima são EVIDÊNCIAS coletadas por raspagem dirigida em fontes jurídicas confiáveis (Lattes, ConJur, Migalhas, JOTA, JusBrasil, Escavador, Google Scholar, repositórios oficiais .jus.br do CNJ, STJ, STF e tribunais estaduais).
@@ -150,7 +151,17 @@ ${evidence || "Nenhuma evidência pública robusta foi capturada nesta varredura
       temperature: 0.4,
       maxOutputTokens: 4500,
     })
-    return legalTextResponse(stream, usedModel)
+    const instrumented = instrumentTextStream(stream, {
+      activity: {
+        module: "harvey",
+        kind: "judge_profiled",
+        title: judge,
+        detail: `Dashboard de combate · ${court || matter || "perfil jurimétrico"}`,
+        meta: { judge, court, matter, hits: totalHits, usedModel },
+      },
+      minOutputChars: 400,
+    })
+    return legalTextResponse(instrumented, usedModel)
   } catch (err) {
     console.log("[v0] harvey dossier fatal:", err)
     const message =

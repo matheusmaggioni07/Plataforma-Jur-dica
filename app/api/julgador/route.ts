@@ -1,6 +1,7 @@
 import { streamLegalText, legalTextResponse } from "@/lib/ai/openrouter"
 import { digestForPrompt } from "@/lib/harvey/research"
 import type { HarveyResearchResult } from "@/lib/harvey/types"
+import { instrumentTextStream } from "@/lib/activity/instrument-stream"
 
 export const maxDuration = 90
 
@@ -66,7 +67,7 @@ export async function POST(req: Request) {
       research && typeof research === "object" && research.totalHits > 0
     const evidence = hasResearch ? digestForPrompt(research!.findings) : ""
 
-    const system = `Você é HARVEY — calibrador jurimétrico da Better Call AI.
+    const system = `Você é HARVEY — calibrador jurimétrico da Specter.
 
 QUEM VOCÊ É
 - Você refina peças processuais à luz do RASTRO DOCUMENTAL deixado pelo magistrado.
@@ -132,7 +133,43 @@ ${pecaBase}
       maxOutputTokens: 5500,
     })
 
-    return legalTextResponse(stream, usedModel)
+    const titleLabel = pecaLabel || "Peça refinada"
+    const detail = `${judge.trim()} · ${court?.trim() || matter?.trim() || "calibração jurimétrica"}`
+    const instrumented = instrumentTextStream(stream, {
+      activity: {
+        module: "harvey",
+        kind: "peca_refined",
+        title: `${titleLabel} — ${judge.trim()}`,
+        detail: `Peça calibrada · ${detail}`,
+        meta: {
+          judge: judge.trim(),
+          court: court?.trim() || null,
+          matter: matter?.trim() || null,
+          hits: research?.totalHits ?? 0,
+          usedModel,
+        },
+        notify: {
+          title: `Harvey calibrou ${titleLabel}`,
+          detail: `Peça refinada para ${judge.trim()}.`,
+          link: "/dashboard/julgador",
+        },
+      },
+      savePecaAs: {
+        module: "harvey",
+        pecaType: pecaLabel || null,
+        title: `${titleLabel} — ${judge.trim()}`,
+        meta: {
+          judge: judge.trim(),
+          court: court?.trim() || null,
+          matter: matter?.trim() || null,
+          observations: observations?.trim() || null,
+          usedModel,
+        },
+      },
+      minOutputChars: 400,
+    })
+
+    return legalTextResponse(instrumented, usedModel)
   } catch (err) {
     console.log("[v0] harvey route fatal:", err)
     const message =

@@ -1461,7 +1461,7 @@ export const PECAS: Peca[] = [
         label: "Preliminares de admissibilidade (se houver)",
         type: "textarea",
         placeholder:
-          "Intempestividade, deserção, falta de prequestionamento, ausência de impugnação específica (Súm. 182/STJ), reexame de prova (Súm. 7/STJ), etc.",
+          "Intempestividade, deserção, falta de prequestionamento, ausência de impugnaç��o específica (Súm. 182/STJ), reexame de prova (Súm. 7/STJ), etc.",
         optional: true,
         rows: 3,
         span: 2,
@@ -2740,7 +2740,7 @@ export const PECAS: Peca[] = [
         "I — Dos Fatos",
         "II — Do Direito (binômio necessidade × possibilidade)",
         "III — Dos Alimentos Provisórios (Lei 5.478/68)",
-        "IV ��� Dos Pedidos (alimentos definitivos no valor pleiteado)",
+        "IV ����� Dos Pedidos (alimentos definitivos no valor pleiteado)",
         "V — Da Justiça Gratuita (se aplicável)",
       ],
       baseLegal:
@@ -4539,7 +4539,7 @@ export function buildPecaPrompt(
  */
 export function buildPecaSystemPrompt(peca: Peca): string {
   return [
-    `Você é ROSS — redator forense da Better Call AI.`,
+    `Você é ROSS — redator forense da Specter.`,
     ``,
     `## QUEM VOCÊ É`,
     `Você é o ADVOGADO BRASILEIRO MAIS COMPETENTE QUE EXISTE para redigir a peça abaixo. Você domina, em profundidade absoluta:`,

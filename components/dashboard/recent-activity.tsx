@@ -1,0 +1,97 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { useActivityFeed, type ActivityEvent } from "@/hooks/use-activity"
+import { relativeTime } from "@/lib/format/relative-time"
+
+interface Props {
+  initial: ActivityEvent[]
+}
+
+const GOLD_MODULES = new Set(["ross", "sherlock", "saul", "architect"])
+
+const MODULE_LABEL: Record<string, string> = {
+  ross: "ROSS",
+  harvey: "HARVEY",
+  louis: "LOUIS",
+  saul: "SAUL",
+  sherlock: "SHERLOCK",
+  architect: "ARCHITECT",
+  conselho: "CONSELHO IA",
+}
+
+/**
+ * Feed "Atividade recente" em tempo real.
+ * - Tick interno a cada 30 s para atualizar o "há X min" sem refetch
+ * - Subscribe a INSERTs em activity_events (via useActivityFeed)
+ */
+export function RecentActivity({ initial }: Props) {
+  const events = useActivityFeed(initial)
+  const [now, setNow] = useState<Date>(() => new Date())
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 30_000)
+    return () => clearInterval(t)
+  }, [])
+
+  return (
+    <aside className="flex min-w-0 flex-col gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
+        <h2 className="font-serif text-lg tracking-tight text-foreground sm:text-xl">
+          Atividade recente
+        </h2>
+        <span className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.18em] text-muted-foreground sm:tracking-[0.22em]">
+          <span
+            aria-hidden
+            className="h-1.5 w-1.5 animate-pulse rounded-full bg-gold"
+          />
+          Live
+        </span>
+      </div>
+      {events.length === 0 ? (
+        <div className="glass-card rounded-2xl p-5 text-pretty text-xs leading-relaxed text-muted-foreground">
+          Nenhuma operação registrada ainda. Gere sua primeira peça com Ross,
+          rode um cálculo no Louis ou monte um dossiê no Sherlock — esta linha
+          do tempo se acende em tempo real.
+        </div>
+      ) : (
+        <ul className="glass-card flex flex-col divide-y divide-border/60 rounded-2xl">
+          {events.slice(0, 6).map((a) => {
+            const isGold = GOLD_MODULES.has(a.module)
+            const label = MODULE_LABEL[a.module] ?? a.module.toUpperCase()
+            return (
+              <li key={a.id} className="flex min-w-0 flex-col gap-2 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <span
+                    className={
+                      "inline-flex min-w-0 items-center gap-2 text-[10px] uppercase tracking-[0.18em] sm:tracking-[0.22em] " +
+                      (isGold ? "text-gold" : "text-foreground")
+                    }
+                  >
+                    <span
+                      aria-hidden
+                      className={
+                        "h-1.5 w-1.5 shrink-0 rounded-full " +
+                        (isGold ? "bg-gold" : "bg-foreground")
+                      }
+                    />
+                    <span className="truncate">{label}</span>
+                  </span>
+                  <span className="shrink-0 text-[10px] uppercase tracking-[0.16em] text-muted-foreground sm:tracking-[0.18em]">
+                    {relativeTime(a.created_at, now)}
+                  </span>
+                </div>
+                <p className="text-pretty text-sm text-foreground">{a.title}</p>
+                {a.detail ? (
+                  <p className="text-pretty text-xs leading-relaxed text-muted-foreground">
+                    {a.detail}
+                  </p>
+                ) : null}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </aside>
+  )
+}

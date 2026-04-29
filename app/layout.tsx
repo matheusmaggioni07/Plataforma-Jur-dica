@@ -24,13 +24,15 @@ const geistMono = Geist_Mono({
 })
 
 export const metadata: Metadata = {
-  title: "Better Call AI — Inteligência Jurídica Para Quem Joga Para Ganhar",
+  title: "Specter — IA projetada para o Direito e os serviços jurídicos.",
   description:
-    "A plataforma jurídica de elite. Geração de peças, análise preditiva de magistrados, cálculos de precisão, transcrição forense e dossiês completos. Construída para advogados que jogam para ganhar.",
+    "Specter é a inteligência artificial das bancas de elite. Pesquisa jurídica profunda, geração de peças, análise preditiva de magistrados, cálculos periciais, investigação patrimonial e dossiês completos — em uma plataforma única, segura e auditável.",
   generator: "v0.app",
   keywords: [
-    "Better Call AI",
+    "Specter",
+    "Specter AI",
     "IA jurídica",
+    "inteligência artificial para advogados",
     "advocacia",
     "jurisprudência",
     "análise preditiva",
@@ -38,8 +40,9 @@ export const metadata: Metadata = {
     "direito",
   ],
   openGraph: {
-    title: "Better Call AI",
-    description: "Inteligência Jurídica Para Quem Joga Para Ganhar.",
+    title: "Specter — IA para o Direito",
+    description:
+      "A plataforma de IA construída para os escritórios mais exigentes do Brasil.",
     type: "website",
   },
 }

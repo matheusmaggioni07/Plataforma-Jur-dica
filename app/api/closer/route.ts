@@ -4,6 +4,7 @@ import {
   buildPecaSystemPrompt,
   getPecaById,
 } from "@/lib/ai/peca-catalog"
+import { instrumentTextStream } from "@/lib/activity/instrument-stream"
 
 export const maxDuration = 90
 
@@ -49,7 +50,42 @@ export async function POST(req: Request) {
       maxOutputTokens: 4500,
     })
 
-    return legalTextResponse(stream, usedModel)
+    const pecaTitle = peca.label
+    const partyHint =
+      userValues.parteA ||
+      userValues.requerente ||
+      userValues.autor ||
+      userValues.exequente ||
+      userValues.recorrente ||
+      userValues.executado ||
+      ""
+    const detail = partyHint
+      ? `Peça gerada · ${pecaTitle} · ${String(partyHint).slice(0, 80)}`
+      : `Peça gerada · ${pecaTitle} · pronta para refino com Harvey`
+
+    const instrumented = instrumentTextStream(stream, {
+      activity: {
+        module: "ross",
+        kind: "peca_generated",
+        title: pecaTitle,
+        detail,
+        meta: { pecaId, usedModel },
+        notify: {
+          title: `Ross concluiu: ${pecaTitle}`,
+          detail: "Peça gerada e pronta para refino com Harvey.",
+          link: "/dashboard/closer",
+        },
+      },
+      savePecaAs: {
+        module: "ross",
+        pecaType: pecaId,
+        title: pecaTitle,
+        meta: { values: userValues, usedModel },
+      },
+      minOutputChars: 400,
+    })
+
+    return legalTextResponse(instrumented, usedModel)
   } catch (err) {
     console.log("[v0] closer route fatal:", err)
     const message =

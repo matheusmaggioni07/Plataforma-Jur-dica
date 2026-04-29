@@ -1,41 +1,34 @@
+/**
+ * Manifesto — citação editorial em itálico cobrindo a viewport.
+ * Estilo "Practice Made Perfect" do harvey.ai: tipografia gigantesca
+ * em Fraunces italic, sem ornamentos, alinhada à esquerda.
+ */
 export function Manifesto() {
   return (
     <section
       id="manifesto"
-      className="relative scroll-mt-24 overflow-hidden px-6 py-40"
+      aria-label="Manifesto Specter"
+      className="relative scroll-mt-24 border-t border-border/60 bg-background"
     >
-      <div
-        aria-hidden
-        className="pointer-events-none absolute left-1/2 top-1/2 -z-10 h-[500px] w-[500px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-25 blur-[120px]"
-        style={{
-          background:
-            "radial-gradient(circle, oklch(0.78 0.13 85 / 0.4) 0%, transparent 60%)",
-        }}
-      />
-
-      <figure className="mx-auto max-w-4xl text-center">
-        <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-gold">
+      <div className="mx-auto w-full max-w-[1320px] px-6 py-32 lg:px-10 lg:py-44">
+        <p className="text-[11px] uppercase tracking-[0.22em] text-foreground/55">
           Manifesto
-        </span>
-        <blockquote className="mt-6">
-          <p className="text-balance font-serif text-3xl leading-[1.15] tracking-tight text-foreground sm:text-4xl md:text-5xl lg:text-[56px]">
-            <span className="italic text-muted-foreground">
-              {"\u201C"}A advocacia não premia quem sabe o direito.
-            </span>{" "}
-            <span className="text-foreground">
-              Premia quem chega antes, mira melhor
-            </span>{" "}
-            <span className="gold-text">e não erra o gatilho.{"\u201D"}</span>
-          </p>
-        </blockquote>
-        <figcaption className="mt-10 flex items-center justify-center gap-3">
-          <span className="h-px w-10 bg-border" />
-          <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-            Better Call AI — Doutrina Interna
-          </span>
-          <span className="h-px w-10 bg-border" />
-        </figcaption>
-      </figure>
+        </p>
+
+        <h2 className="mt-8 font-serif text-[40px] italic leading-[1.05] tracking-[-0.02em] text-foreground sm:text-[64px] md:text-[88px] lg:text-[104px]">
+          <span className="block">A excelência</span>
+          <span className="block">jurídica,</span>
+          <span className="block text-foreground/45">aperfeiçoada.</span>
+        </h2>
+
+        <p className="mt-12 max-w-[58ch] text-pretty text-[15px] leading-[1.7] text-foreground/70 md:text-[16px]">
+          Specter não foi construída para automatizar a advocacia. Foi
+          construída para que os melhores advogados possam dedicar todo o
+          tempo ao que apenas eles fazem — pensar a tese, sentir o cliente,
+          desenhar a estratégia. O resto, a Specter executa em segundos, com
+          precisão de agulha.
+        </p>
+      </div>
     </section>
   )
 }

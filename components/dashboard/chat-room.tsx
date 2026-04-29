@@ -32,9 +32,10 @@ export function ChatRoom({ userName }: { userName: string }) {
   const [input, setInput] = useState("")
   const scrollRef = useRef<HTMLDivElement | null>(null)
 
-  const { messages, sendMessage, status, stop, setMessages, error } = useChat({
-    transport: new DefaultChatTransport({ api: "/api/chat" }),
-  })
+  const { messages, sendMessage, status, stop, setMessages, regenerate, error } =
+    useChat({
+      transport: new DefaultChatTransport({ api: "/api/chat" }),
+    })
 
   const isStreaming = status === "submitted" || status === "streaming"
   const isEmpty = messages.length === 0
@@ -158,13 +159,23 @@ export function ChatRoom({ userName }: { userName: string }) {
         )}
       </div>
 
-      {/* Error */}
+      {/* Error — sempre mensagem genérica, NUNCA expõe detalhe técnico */}
       {error ? (
         <div
           role="alert"
-          className="border-t border-destructive/40 bg-destructive/10 px-5 py-3 text-xs text-destructive-foreground"
+          className="flex flex-wrap items-center justify-between gap-3 border-t border-gold/30 bg-gold/5 px-5 py-3 text-xs text-foreground"
         >
-          {error.message || "Falha na comunicação com o Conselho IA."}
+          <span className="text-pretty">
+            Estamos com sobrecarga momentânea. Aguarde alguns segundos e tente
+            novamente.
+          </span>
+          <button
+            type="button"
+            onClick={() => regenerate()}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-gold/40 bg-gold/10 px-3 py-1 text-[11px] uppercase tracking-[0.18em] text-gold transition-colors hover:bg-gold/20"
+          >
+            Tentar novamente
+          </button>
         </div>
       ) : null}
 

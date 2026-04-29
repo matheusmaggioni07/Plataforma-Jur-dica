@@ -1,154 +1,92 @@
 import Image from "next/image"
-import { ArrowRight } from "lucide-react"
-import { PhoneWidget } from "@/components/phone-widget"
+import Link from "next/link"
 
+/**
+ * Hero editorial estilo harvey.ai:
+ *  - Manchete em DUAS cores tonais: parte solid (foreground) + parte muted.
+ *  - Fraunces em peso/itálico calibrado, tracking apertado.
+ *  - Imagem editorial larga abaixo — fade na base.
+ *  - Sem badges, sem neon, sem gradientes vibrantes. Calmo, prestige.
+ */
 export function Hero() {
   return (
-    <section className="relative isolate overflow-hidden pt-28 sm:pt-32">
-      {/* Ambient warmth — light premium look (no neon glow) */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute left-1/2 top-1/4 -z-10 h-[700px] w-[700px] -translate-x-1/2 rounded-full opacity-40 blur-[140px]"
-        style={{
-          background:
-            "radial-gradient(circle, oklch(0.74 0.06 70 / 0.18) 0%, transparent 60%)",
-        }}
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute right-0 top-32 -z-10 h-[400px] w-[400px] rounded-full opacity-35 blur-[120px]"
-        style={{
-          background:
-            "radial-gradient(circle, oklch(0.62 0.11 70 / 0.18) 0%, transparent 60%)",
-        }}
-      />
-
-      <div className="mx-auto w-full max-w-7xl px-6">
-        {/* Eyebrow */}
-        <div className="flex justify-center">
-          <div className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-secondary/40 px-3 py-1 backdrop-blur-md">
-            <span className="relative flex h-1.5 w-1.5">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-gold opacity-75" />
-              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-gold" />
-            </span>
-            <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
-              Plataforma Jurídica de Elite — Acesso Restrito
-            </span>
-          </div>
-        </div>
-
-        {/* Headline */}
-        <h1 className="mx-auto mt-8 max-w-5xl text-balance text-center font-serif text-5xl leading-[1.02] tracking-tight text-foreground sm:text-6xl md:text-7xl lg:text-[88px]">
-          Inteligência Jurídica
-          <br className="hidden sm:block" />{" "}
-          <span className="italic text-muted-foreground">para quem joga</span>{" "}
-          <span className="gold-text">para ganhar.</span>
+    <section className="relative isolate pt-32 sm:pt-36 lg:pt-40">
+      <div className="mx-auto w-full max-w-[1320px] px-6 lg:px-10">
+        {/* Headline — tipografia editorial gigante, two-tone */}
+        <h1 className="max-w-[15ch] font-serif text-[44px] leading-[1.02] tracking-[-0.02em] text-foreground sm:text-[64px] md:text-[80px] lg:text-[96px]">
+          <span className="block">A IA do Direito.</span>
+          <span className="block text-foreground/40">
+            Construída para quem
+          </span>
+          <span className="block text-foreground/40">
+            não pode errar.
+          </span>
         </h1>
 
-        <p className="mx-auto mt-6 max-w-2xl text-pretty text-center text-base leading-relaxed text-muted-foreground sm:text-lg">
-          A primeira IA construída para advogados que tratam o direito como
-          guerra. Geração de peças, leitura de magistrados, cálculos cirúrgicos
-          e dossiês completos — em um único terminal.
+        {/* Subhead — corpo curto, denso */}
+        <p className="mt-8 max-w-[44ch] text-pretty text-[17px] leading-[1.55] text-foreground/70 sm:text-[18px]">
+          Specter é a plataforma de inteligência artificial das bancas de elite
+          brasileiras. Pesquisa jurídica profunda, geração de peças, análise
+          preditiva de magistrados e investigação patrimonial — auditável,
+          segura e calibrada para o sistema brasileiro.
         </p>
 
         {/* CTAs */}
-        <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
-          <a
-            href="/login"
-            className="dark-button group inline-flex h-12 items-center gap-2 rounded-md px-7 text-sm font-medium tracking-wide transition-transform hover:scale-[1.02] active:scale-[0.99]"
+        <div className="mt-10 flex flex-wrap items-center gap-4">
+          <Link
+            href="/signup"
+            className="dark-button inline-flex h-12 items-center rounded-md px-7 text-[13.5px] font-medium tracking-[0.005em]"
           >
-            Entrar no Terminal
-            <ArrowRight
-              className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
-              strokeWidth={2}
-            />
-          </a>
-          <a
+            Solicitar demonstração
+          </Link>
+          <Link
             href="#plataforma"
-            className="inline-flex h-12 items-center gap-2 rounded-md border border-border bg-secondary/40 px-6 text-sm tracking-wide text-foreground backdrop-blur-md transition-colors hover:border-foreground/30 hover:bg-secondary/70"
+            className="text-[13.5px] tracking-[0.005em] text-foreground/75 underline-offset-[6px] transition-colors hover:text-foreground hover:underline"
           >
-            Ver demonstração
-          </a>
+            Conhecer a plataforma →
+          </Link>
         </div>
+      </div>
 
-        {/* Image with phone widget */}
-        <div className="relative mx-auto mt-16 w-full max-w-5xl">
-          {/* Subtle frame glow — bronze tones only, no neon */}
-          <div
-            aria-hidden
-            className="absolute -inset-px -z-10 rounded-2xl opacity-50"
-            style={{
-              background:
-                "linear-gradient(135deg, oklch(0.74 0.13 78 / 0.22) 0%, transparent 30%, oklch(0.5 0.1 65 / 0.22) 100%)",
-              filter: "blur(20px)",
-            }}
-          />
-
-          <div className="relative aspect-[16/9] w-full overflow-hidden rounded-2xl border border-border bg-foreground shadow-[0_30px_60px_-30px_oklch(0_0_0/0.25)]">
+      {/* Editorial image — full-bleed, fade na base */}
+      <div className="relative mt-20 sm:mt-24 lg:mt-28">
+        <div className="relative mx-auto w-full max-w-[1320px] overflow-hidden px-6 lg:px-10">
+          <div className="relative aspect-[16/8] w-full overflow-hidden rounded-[2px] sm:aspect-[16/7]">
             <Image
-              src="/saul.png"
-              alt="Better Call AI — terminal jurídico"
+              src="/specter-hero.jpg"
+              alt="Advogada trabalhando à noite em escritório boutique"
               fill
               priority
-              sizes="(max-width: 1024px) 100vw, 1024px"
-              className="object-cover"
+              sizes="(max-width: 1280px) 100vw, 1280px"
+              className="object-cover object-[center_30%]"
             />
-
-            {/* Bottom fade — softens the image base into a deep ink edge */}
+            {/* Fade na base — para a imagem morrer na cor de fundo da seção seguinte */}
             <div
               aria-hidden
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-2/5"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3"
               style={{
                 background:
-                  "linear-gradient(to bottom, transparent 0%, rgba(20,18,15,0.55) 55%, rgba(20,18,15,0.95) 100%)",
+                  "linear-gradient(to bottom, transparent 0%, oklch(0.975 0.005 80 / 0.75) 65%, oklch(0.975 0.005 80) 100%)",
               }}
             />
-            {/* Side vignettes */}
-            <div
-              aria-hidden
-              className="pointer-events-none absolute inset-0"
-              style={{
-                background:
-                  "radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.45) 100%)",
-              }}
-            />
-            {/* Grain */}
-            <div className="grain" />
-
-            {/* Floating phone widget */}
-            <div className="absolute right-4 top-4 z-10 sm:right-8 sm:top-8 animate-float">
-              <PhoneWidget />
-            </div>
-
-            {/* Subtle scan line over image */}
-            <div
-              aria-hidden
-              className="pointer-events-none absolute inset-0 overflow-hidden"
-            >
-              <div
-                className="absolute inset-x-0 h-32"
-                style={{
-                  background:
-                    "linear-gradient(to bottom, transparent, oklch(0.78 0.13 85 / 0.08), transparent)",
-                  animation: "scanLine 7s linear infinite",
-                }}
-              />
-            </div>
           </div>
-
-
         </div>
+      </div>
 
-        {/* Trust strip */}
-        <div className="relative z-10 mt-16 flex flex-wrap items-center justify-center gap-x-10 gap-y-4 sm:mt-24">
-          <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-muted-foreground/70">
-            Confiado por escritórios full-service em
-          </span>
+      {/* Trust strip — discreto, harvey-style */}
+      <div
+        id="clientes"
+        className="mx-auto mt-16 w-full max-w-[1320px] scroll-mt-24 px-6 lg:mt-20 lg:px-10"
+      >
+        <p className="text-[11px] uppercase tracking-[0.22em] text-foreground/55">
+          Adotada por escritórios full-service e bancas boutique em
+        </p>
+        <div className="mt-6 flex flex-wrap items-baseline gap-x-12 gap-y-4">
           {["São Paulo", "Brasília", "Rio de Janeiro", "Lisboa", "Miami"].map(
             (city) => (
               <span
                 key={city}
-                className="font-serif text-base text-muted-foreground/80"
+                className="font-serif text-[20px] tracking-[-0.01em] text-foreground/80"
               >
                 {city}
               </span>

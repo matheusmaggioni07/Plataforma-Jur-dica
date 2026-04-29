@@ -9,7 +9,7 @@ export function ToolOutput({
   error,
   emptyTitle,
   emptyDescription,
-  filename = "better-call-ai.txt",
+  filename = "specter.txt",
 }: {
   output: string
   isStreaming: boolean

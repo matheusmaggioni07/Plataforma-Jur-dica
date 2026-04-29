@@ -2,8 +2,8 @@ import Link from "next/link"
 import { LoginForm } from "./login-form"
 
 export const metadata = {
-  title: "Entrar — Better Call AI",
-  description: "Acesso ao Terminal Better Call AI.",
+  title: "Entrar — Specter",
+  description: "Acesso à plataforma Specter.",
 }
 
 export default async function LoginPage({
@@ -43,15 +43,9 @@ export default async function LoginPage({
       <div className="relative z-10 flex min-h-svh flex-col">
         {/* Top bar */}
         <header className="flex items-center justify-between px-6 py-6 lg:px-10">
-          <Link href="/" className="group flex items-center gap-2.5" aria-label="Better Call AI — início">
-            <span
-              aria-hidden
-              className="relative flex h-7 w-7 items-center justify-center rounded-full border border-foreground/15 bg-foreground"
-            >
-              <span className="h-1.5 w-1.5 rounded-full bg-gold-bright" />
-            </span>
-            <span className="font-serif text-lg tracking-tight text-foreground">
-              Better Call <span className="italic text-gold">AI</span>
+          <Link href="/" className="group flex items-center gap-2.5" aria-label="Specter — início">
+            <span className="font-serif text-[22px] leading-none tracking-[-0.01em] text-foreground">
+              Specter
             </span>
           </Link>
           <Link
@@ -67,14 +61,14 @@ export default async function LoginPage({
           <div className="w-full max-w-md">
             <div className="mb-10 flex flex-col items-center text-center">
               <span className="text-[10px] uppercase tracking-[0.32em] text-muted-foreground">
-                Acesso ao Terminal
+                Acesso à plataforma
               </span>
               <h1 className="mt-4 font-serif text-4xl leading-tight tracking-tight md:text-5xl">
-                Entre no <span className="gold-text italic">Terminal</span>
+                Entre na <span className="italic text-foreground/55">Specter</span>
               </h1>
               <p className="mt-4 max-w-sm text-pretty text-sm leading-relaxed text-muted-foreground">
                 Identifique-se com seu e-mail profissional para acessar a
-                inteligência jurídica mais letal do mercado.
+                plataforma de inteligência jurídica mais avançada do Brasil.
               </p>
             </div>
 
@@ -93,7 +87,7 @@ export default async function LoginPage({
         </div>
 
         <footer className="px-6 pb-8 text-center text-[10px] uppercase tracking-[0.3em] text-muted-foreground lg:px-10">
-          © 2026 Better Call AI · LGPD compliant
+          © 2026 Specter · LGPD compliant
         </footer>
       </div>
     </main>

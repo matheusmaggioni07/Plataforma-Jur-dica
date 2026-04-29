@@ -2,7 +2,7 @@ import Link from "next/link"
 import { AlertTriangle } from "lucide-react"
 
 export const metadata = {
-  title: "Falha de autenticação — Better Call AI",
+  title: "Falha de autenticação — Specter",
 }
 
 export default function AuthErrorPage() {
@@ -18,7 +18,7 @@ export default function AuthErrorPage() {
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
           Seu link expirou ou já foi utilizado. Tente entrar novamente — caso o
-          problema persista, contate o suporte do Terminal.
+          problema persista, contate o suporte da Specter.
         </p>
         <div className="mt-8 flex items-center gap-3">
           <Link

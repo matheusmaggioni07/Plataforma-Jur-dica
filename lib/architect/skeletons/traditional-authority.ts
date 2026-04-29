@@ -364,7 +364,7 @@ ${
     </div>
     <div class="mt-10 flex flex-col items-start justify-between gap-3 border-t border-ink/15 pt-7 sm:flex-row sm:items-center">
       <div class="text-[11px] uppercase tracking-[0.22em] text-muted">© ${new Date().getFullYear()} ${safe(c.firmName)} · ${safe(c.oabNumber)}</div>
-      <div class="text-[11px] uppercase tracking-[0.22em] text-muted">Powered by Better Call AI</div>
+      <div class="text-[11px] uppercase tracking-[0.22em] text-muted">Powered by Specter</div>
     </div>
   </div>
 </footer>

@@ -8,6 +8,8 @@
  * Modelo: llama-3.3-70b-versatile (Groq, plano gratuito).
  */
 
+import { logActivity } from "@/lib/activity/logger"
+
 export const runtime = "nodejs"
 export const maxDuration = 90
 
@@ -15,7 +17,7 @@ const GROQ_BASE = "https://api.groq.com/openai/v1"
 
 type Doc = { name: string; content: string }
 
-const SYSTEM_PROMPT = `Você é SAUL — analista forense de provas da Better Call AI.
+const SYSTEM_PROMPT = `Você é SAUL — analista forense de provas da Specter.
 
 Sua especialidade é detectar o que está nas entrelinhas de áudios de audiências, depoimentos e assembleias, cruzando com documentos do processo.
 
@@ -202,7 +204,46 @@ export async function POST(req: Request) {
 
   // Garante que devolvemos JSON parseável; se vier algo torto, embrulhamos.
   try {
-    const parsed = JSON.parse(raw)
+    const parsed = JSON.parse(raw) as {
+      contradictions?: unknown[]
+      hesitations?: unknown[]
+      lie_alerts?: unknown[]
+      summary?: string
+    }
+
+    const contradictions = Array.isArray(parsed.contradictions) ? parsed.contradictions.length : 0
+    const hesitations = Array.isArray(parsed.hesitations) ? parsed.hesitations.length : 0
+    const lies = Array.isArray(parsed.lie_alerts) ? parsed.lie_alerts.length : 0
+
+    const detailParts: string[] = []
+    if (contradictions > 0) detailParts.push(`${contradictions} contradição${contradictions > 1 ? "ões" : ""}`)
+    if (lies > 0) detailParts.push(`${lies} alerta${lies > 1 ? "s" : ""} de mentira`)
+    if (hesitations > 0) detailParts.push(`${hesitations} hesitaç${hesitations > 1 ? "ões" : "ão"}`)
+    if (detailParts.length === 0) detailParts.push("Análise tática concluída")
+
+    const ctxLabel = context.slice(0, 80) || "Audiência analisada"
+
+    void (async () => {
+      await logActivity({
+        module: "saul",
+        kind: "audience_analyzed",
+        title: ctxLabel,
+        detail: detailParts.join(" · "),
+        meta: {
+          contradictions,
+          hesitations,
+          lieAlerts: lies,
+          docs: documents.length,
+          transcriptChars: transcript.length,
+        },
+        notify: {
+          title: `Saul concluiu a análise tática`,
+          detail: detailParts.join(" · "),
+          link: "/dashboard/scanner",
+        },
+      })
+    })()
+
     return Response.json(parsed)
   } catch {
     return Response.json(

@@ -365,7 +365,7 @@ ${
       <div class="flex flex-col items-start gap-1.5 font-mono text-[11px] uppercase tracking-[0.18em] text-muted lg:items-end">
         <span>© ${new Date().getFullYear()} ${safe(c.firmName)}</span>
         <span>${safe(c.oabNumber)}</span>
-        <span class="text-primary">Powered by Better Call AI</span>
+        <span class="text-primary">Powered by Specter</span>
       </div>
     </div>
   </div>

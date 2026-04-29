@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server"
 import { firstNameFromUser } from "@/lib/user-display"
 
 export const metadata = {
-  title: "Conselho IA — Better Call AI",
+  title: "Conselho IA — Specter",
 }
 
 export default async function ChatPage() {
@@ -27,7 +27,7 @@ export default async function ChatPage() {
             tempo real.
           </>
         }
-        description={`Pergunte qualquer coisa, Dr(a). ${firstName}: teses, prazos, recursos cabíveis, súmulas. O Conselho IA responde com técnica brasileira e direciona para o módulo certo do Terminal.`}
+        description={`Pergunte qualquer coisa, Dr(a). ${firstName}: teses, prazos, recursos cabíveis, súmulas. O Conselho IA responde com técnica brasileira e direciona para o módulo certo da plataforma Specter.`}
       />
 
       <div className="px-6 py-8 lg:px-8">
