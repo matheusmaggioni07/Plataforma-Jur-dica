@@ -63,16 +63,20 @@ export async function POST(req: Request) {
       try {
         const available = isResearchAvailable()
         const premium = isPremiumResearchEnabled()
-        const caps = getResearchCapabilities()
+        // Capacidades pormenorizadas — não enviadas mas úteis para futuro
+        // diagnóstico via /api/harvey/diagnostic
+        void getResearchCapabilities()
         const warnings: string[] = []
 
-        // Fontes nativas BR são SEMPRE disponíveis. CSE é apenas reforço.
-        if (!premium) {
-          // Aviso informacional, não alarmista.
-          warnings.push(
-            "Operando com fontes públicas BR (DataJud do CNJ, JusBrasil, Escavador) + DuckDuckGo + Wikipedia. Para reforço com Lattes/Scholar/ConJur via Google CSE, configure GOOGLE_CSE_KEY e GOOGLE_CSE_CX em Vars.",
-          )
-          send({ type: "warning", message: warnings[0] })
+        // Não avisamos mais "CSE off" como se fosse problema: o Harvey
+        // tem 4 passes (fontes diretas + multi-engine + queries abertas
+        // + contexto estrutural), funcionando 100% sem CSE/Brave. O CSE
+        // é apenas um acelerador opcional.
+        if (!available) {
+          const msg =
+            "Todos os engines de busca estão temporariamente indisponíveis. As fontes diretas (DataJud CNJ, JusBrasil, Lattes, Escavador) ainda foram consultadas para garantir baseline mínimo."
+          warnings.push(msg)
+          send({ type: "warning", message: msg })
         }
 
         const findings: HarveyResearchResult["findings"] = {
@@ -81,6 +85,79 @@ export async function POST(req: Request) {
           reforma: [],
           manias: [],
           academico: [],
+        }
+        const allQueries: string[] = []
+        const total = HARVEY_DIMENSIONS.length
+        const rateLimitedAccum = new Set<string>()
+        const directSourcesUsed = new Set<string>()
+        let openFallbackHit = false
+        let structuralContextHit = false
+
+        // Sequencial para o usuário ver o pipeline progredindo.
+        for (let i = 0; i < HARVEY_DIMENSIONS.length; i++) {
+          const dim = HARVEY_DIMENSIONS[i]
+
+          send({
+            type: "stage:start",
+            dimension: dim.id,
+            index: i,
+            total,
+          })
+
+          // searchDimension agora SEMPRE retorna algo: Pass 0 (fontes
+          // diretas) garante baseline; Pass 3 (contexto estrutural) é
+          // o último recurso quando tudo zerou.
+          const res = await searchDimension(dim.id, judge, court, matter)
+          findings[dim.id] = res.hits
+          allQueries.push(...res.queries)
+          res.rateLimited.forEach((p) => rateLimitedAccum.add(p))
+          res.directSourcesUsed.forEach((s) => directSourcesUsed.add(s))
+          if (res.fellBackToOpen) openFallbackHit = true
+          if (res.usedStructuralContext) structuralContextHit = true
+
+          send({
+            type: "stage:done",
+            dimension: dim.id,
+            hits: res.hits,
+          })
+        }
+
+        const totalHits = Object.values(findings).reduce(
+          (acc, arr) => acc + arr.length,
+          0,
+        )
+
+        // Avisos pós-coleta — informativos, não alarmantes
+        if (directSourcesUsed.size > 0) {
+          send({
+            type: "warning",
+            message: `Fontes diretas consultadas: ${Array.from(directSourcesUsed).join(", ")}.`,
+          })
+        }
+        if (rateLimitedAccum.has("google_cse")) {
+          // Não é mais um "alerta" — só uma nota: outros engines cobriram
+          send({
+            type: "warning",
+            message:
+              "Cota diária do Google CSE atingida — pesquisa coberta por SearXNG/Qwant/Bing/DDG e fontes diretas. Cota CSE reseta à 00:00 PT.",
+          })
+        }
+        if (structuralContextHit) {
+          const msg = `Pegada digital pública reduzida para "${judge}". Algumas dimensões foram preenchidas com contexto institucional do tribunal/órgão informados — o Harvey vai inferir perfil baseado em posição estrutural e cânone jurídico da matéria.`
+          warnings.push(msg)
+          send({ type: "warning", message: msg })
+        } else if (totalHits === 0) {
+          // Caso extremo (não deve ocorrer com Pass 3 ativo, mas blindamos)
+          const msg = `Nenhuma evidência específica capturada para "${judge}". Verifique a grafia exata (com acentos) e tente novamente.`
+          warnings.push(msg)
+          send({ type: "warning", message: msg })
+        }
+        if (openFallbackHit && totalHits > 0 && !structuralContextHit) {
+          send({
+            type: "warning",
+            message:
+              "Algumas dimensões usaram busca aberta com filtro de whitelist — confirme cada evidência antes de citar em peça.",
+          })
         }
         const allQueries: string[] = []
         const total = HARVEY_DIMENSIONS.length

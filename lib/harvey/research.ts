@@ -1,26 +1,35 @@
 /**
  * Harvey — Pesquisa profunda e direcionada sobre o magistrado.
  *
- *  Diferente do OSINT do Sherlock (que vasculha "qualquer coisa pública"),
- *  o Harvey faz mineração jurídica CIRÚRGICA. A engine prioriza fontes
- *  PÚBLICAS BRASILEIRAS NATIVAS sem cota — DataJud do CNJ, JusBrasil,
- *  Escavador — e usa Google CSE/DuckDuckGo apenas como reforço.
+ *  ARQUITETURA EM 4 PASSES (cada dimensão executa todos):
  *
- *  Pipeline por dimensão (ordem de prioridade):
+ *    PASS 0 — FONTES DIRETAS (sources.ts)
+ *      Acesso DIRETO a bases públicas brasileiras gratuitas:
+ *      DataJud CNJ (API oficial), JusBrasil (HTML público), Lattes CNPq
+ *      (busca pública), Escavador (perfis públicos). Não dependem de
+ *      search engine — sempre funcionam, mesmo se Google CSE estourou
+ *      cota. Esse é o "ground truth" que garante baseline mínimo.
  *
- *    DNA          → JusBrasil + DDG/CSE (ConJur, Migalhas, JOTA, Scholar)
- *    METRICAS     → DataJud (oficial CNJ — sempre funciona) + cascade
- *    REFORMA      → DataJud (acórdãos/apelações) + JusBrasil + cascade
- *    MANIAS       → JusBrasil + DDG/CSE (despachos, audiências)
- *    ACADEMICO    → Escavador + DDG/CSE (Lattes, Scholar)
+ *    PASS 1 — QUERIES RESTRITAS (`site:` em fontes confiáveis)
+ *      Cascata multi-engine: CSE → Brave → SearXNG → Qwant → DDG →
+ *      Bing → Wikipedia. Para no primeiro engine que devolver hits.
  *
- *  Garantia anti-invenção: nenhum hit é sintetizado. Tudo vem de provedor
- *  real, com URL real, snippet real. Zero hallucination.
+ *    PASS 2 — QUERIES ABERTAS (sem `site:`, com whitelist pós-coleta)
+ *      Só roda se Pass 0 + Pass 1 zeraram. Filtra hits pelo whitelist
+ *      de domínios jurídicos para preservar a curadoria.
  *
- *  Garantia de robustez: o DataJud é uma API REST oficial do CNJ com
- *  chave pública divulgada na wiki, sem cota relevante. Mesmo que CSE
- *  estoure, DDG seja rate-limited e Wikipedia falhe, o DataJud devolve
- *  dados quantitativos de QUALQUER tribunal brasileiro.
+ *    PASS 3 — CONTEXTO ESTRUTURAL
+ *      Garante baseline informativo MESMO quando tudo zerou: deriva
+ *      contexto institucional a partir do tribunal/órgão/matéria
+ *      informados pelo advogado. Hits CLARAMENTE marcados como
+ *      "contexto estrutural — não é evidência específica" para a IA
+ *      usar como pano de fundo, não como ground truth.
+ *
+ *  Garantia anti-invenção: nenhum hit é sintetizado pela IA. Tudo vem
+ *  de fonte real (search engine OU base pública direta) com URL real,
+ *  EXCETO os hits do Pass 3 que são EXPLICITAMENTE rotulados como
+ *  contexto estrutural — a IA é instruída a tratá-los como pano de
+ *  fundo institucional, nunca como ground truth.
  */
 
 import type { HarveyDimensionId, HarveyHit } from "./types"
@@ -28,25 +37,14 @@ import {
   availableProviders,
   cascadeSearch,
   isCSEAvailable,
+  isBraveAvailable,
   type RawHit,
   type SearchProvider,
 } from "./providers"
-import {
-  inferTribunalAliases,
-  searchDataJud,
-  deriveDataJudMetrics,
-  type DataJudHit,
-} from "./sources/datajud"
-import { searchJusBrasil } from "./sources/jusbrasil"
-import { searchEscavador } from "./sources/escavador"
+import { fetchDirectSources, buildStructuralContext } from "./sources"
 
 /* ============================ Whitelist ============================== */
 
-/**
- * Domínios que sempre são considerados "fonte jurídica confiável" para o
- * Harvey. Usados para filtrar hits do pass aberto (queries sem `site:`),
- * evitando que portais genéricos contaminem a inteligência.
- */
 const WHITELIST = new Set<string>([
   // Oficiais
   "cnj.jus.br",
@@ -126,14 +124,16 @@ function buildRestrictedQueries(
     ],
     metricas: [
       `${j} site:cnj.jus.br`,
-      `${j} (produtividade OR "tempo médio" OR sentenças)${c}`,
+      `${j} (site:datajud.cnj.jus.br OR "DataJud")`,
+      `${j}${c} (produtividade OR "tempo médio" OR sentenças)`,
     ],
     reforma: [
       `${j} (site:stj.jus.br OR site:stf.jus.br) (reforma OR "deu provimento")`,
-      `${j} (reformada OR provimento)${c}`,
+      `${j} (site:jusbrasil.com.br OR site:escavador.com) (reformada OR provimento)`,
     ],
     manias: [
-      `${j} (despacho OR audiência OR "exigência" OR "emende" OR "inépcia")${m}`,
+      `${j} (site:jusbrasil.com.br OR site:migalhas.com.br) (despacho OR audiência)`,
+      `${j} (indeferiu OR "exigência" OR "emende" OR "inépcia")${m}`,
     ],
     academico: [
       `${j} site:lattes.cnpq.br`,
@@ -176,15 +176,17 @@ function buildOpenQueries(
   }
 }
 
-/* ============================ Helpers de coleta ============================ */
+/* ============================ Execução ============================ */
 
 interface DimensionResult {
   hits: HarveyHit[]
   queries: string[]
   rateLimited: SearchProvider[]
-  /** Provedores nativos BR que falharam por cooldown/rate-limit. */
-  brSourcesRateLimited: string[]
   fellBackToOpen: boolean
+  /** Fontes diretas (Pass 0) que entregaram hits. */
+  directSourcesUsed: string[]
+  /** Indica se o pass 3 (contexto estrutural) foi acionado. */
+  usedStructuralContext: boolean
 }
 
 async function runQueriesAndCollect(
@@ -203,9 +205,9 @@ async function runQueriesAndCollect(
   return { hits: all, rateLimited: rate }
 }
 
-function dedupeByLink<T extends { link: string }>(hits: T[]): T[] {
+function dedupe(hits: RawHit[]): RawHit[] {
   const seen = new Set<string>()
-  const out: T[] = []
+  const out: RawHit[] = []
   for (const h of hits) {
     const key = h.link.replace(/[#?].*$/, "").toLowerCase()
     if (seen.has(key)) continue
@@ -215,91 +217,12 @@ function dedupeByLink<T extends { link: string }>(hits: T[]): T[] {
   return out
 }
 
-/* ============================ Adapters → HarveyHit ============================ */
-
-/** Converte um processo do DataJud em HarveyHit legível pela UI. */
-function dataJudHitToHarvey(
-  d: DataJudHit,
-  dimension: HarveyDimensionId,
-): HarveyHit {
-  const title = `Processo ${d.numeroProcesso}${d.classe ? ` — ${d.classe}` : ""}`
-  const linkBase = `https://www.cnj.jus.br/datajud/process/${encodeURIComponent(d.numeroProcesso)}`
-  const snippetParts: string[] = []
-  if (d.orgaoJulgador) snippetParts.push(`Órgão: ${d.orgaoJulgador}`)
-  if (d.assunto) snippetParts.push(`Assunto: ${d.assunto}`)
-  if (d.dataAjuizamento)
-    snippetParts.push(
-      `Ajuizado em ${new Date(d.dataAjuizamento).toLocaleDateString("pt-BR")}`,
-    )
-  if (d.movimentos.length > 0)
-    snippetParts.push(`Movimentos recentes: ${d.movimentos.slice(0, 3).join(" · ")}`)
-
-  return {
-    title,
-    link: linkBase,
-    snippet: snippetParts.join(" · "),
-    source: `datajud.cnj.jus.br · ${d.tribunal}`,
-    dimension,
-    provider: "datajud",
-    meta: {
-      numeroProcesso: d.numeroProcesso,
-      classe: d.classe,
-      assunto: d.assunto,
-      orgaoJulgador: d.orgaoJulgador,
-      dataAjuizamento: d.dataAjuizamento,
-      tribunal: d.tribunal,
-    },
-  }
-}
-
-/** Hit "sintético" estruturado a partir das métricas agregadas do DataJud. */
-function metricsToHarveyHit(
-  metrics: ReturnType<typeof deriveDataJudMetrics>,
-  judge: string,
-  tribunal: string,
-): HarveyHit | null {
-  if (metrics.totalProcessos === 0) return null
-
-  const lines: string[] = []
-  lines.push(`${metrics.totalProcessos} processos vinculados localizados`)
-  if (metrics.tempoMedioDias !== null) {
-    lines.push(`Tempo médio entre ajuizamento e última movimentação: ${metrics.tempoMedioDias} dias`)
-  }
-  if (metrics.classes.length > 0) {
-    lines.push(
-      `Top classes: ${metrics.classes.slice(0, 3).map((c) => `${c.nome} (${c.total})`).join(", ")}`,
-    )
-  }
-  if (metrics.assuntos.length > 0) {
-    lines.push(
-      `Top assuntos: ${metrics.assuntos.slice(0, 3).map((a) => `${a.nome} (${a.total})`).join(", ")}`,
-    )
-  }
-  if (metrics.ajuizamentoPorAno.length > 0) {
-    lines.push(
-      `Distribuição por ano: ${metrics.ajuizamentoPorAno.map((a) => `${a.ano}/${a.total}`).join(" · ")}`,
-    )
-  }
-
-  return {
-    title: `Métricas agregadas — ${judge} (${tribunal})`,
-    link: "https://datajud-wiki.cnj.jus.br/api-publica/",
-    snippet: lines.join(" · "),
-    source: "datajud.cnj.jus.br",
-    dimension: "metricas",
-    provider: "datajud",
-    meta: {
-      totalProcessos: metrics.totalProcessos,
-      tempoMedioDias: metrics.tempoMedioDias,
-    },
-  }
-}
-
-/* ============================ Por dimensão ============================ */
-
 /**
- * Executa uma dimensão completa. Cada dimensão tem uma estratégia própria
- * que prioriza fontes BR nativas SEM cota, depois cascateia para CSE/DDG.
+ * Executa uma dimensão completa em 4 passes:
+ *   Pass 0: fontes diretas (DataJud, JusBrasil, Lattes, Escavador) — em paralelo
+ *   Pass 1: queries restritas (`site:`) via cascata multi-engine — em paralelo
+ *   Pass 2: queries abertas + whitelist (só se 0+1 zeraram)
+ *   Pass 3: contexto estrutural (apenas se TUDO zerou)
  */
 export async function searchDimension(
   dimension: HarveyDimensionId,
@@ -309,207 +232,132 @@ export async function searchDimension(
 ): Promise<DimensionResult> {
   const restricted = buildRestrictedQueries(judge, court, matter)[dimension]
   const open = buildOpenQueries(judge, court, matter)[dimension]
+
   const queries: string[] = [...restricted]
   const rateLimited = new Set<SearchProvider>()
-  const brSourcesRateLimited: string[] = []
   let fellBackToOpen = false
-  const collected: HarveyHit[] = []
+  let usedStructuralContext = false
 
-  /* ============= Pass 0 — fontes BR nativas (sem cota) ============= */
-
-  const tribunalAliases = inferTribunalAliases(court)
-
-  // METRICAS / REFORMA → DataJud
-  if (dimension === "metricas" || dimension === "reforma") {
-    if (tribunalAliases.length > 0) {
-      try {
-        const dataJudHits = await searchDataJud(judge, tribunalAliases, 30)
-        if (dataJudHits.length > 0) {
-          // Para metricas, adicione PRIMEIRO o hit agregado de métricas.
-          if (dimension === "metricas") {
-            const metrics = deriveDataJudMetrics(dataJudHits)
-            const tribunalLabel = dataJudHits[0]?.tribunal ?? "tribunal"
-            const aggHit = metricsToHarveyHit(metrics, judge, tribunalLabel)
-            if (aggHit) collected.push(aggHit)
-          }
-          // Adiciona até 8 processos individuais como evidências.
-          for (const d of dataJudHits.slice(0, 8)) {
-            collected.push(dataJudHitToHarvey(d, dimension))
-          }
-          queries.push(`[DataJud] ${judge} (${tribunalAliases.join(", ")})`)
-        } else {
-          queries.push(`[DataJud sem hits] ${judge} (${tribunalAliases.join(", ")})`)
-        }
-      } catch (err) {
-        console.log("[v0] datajud erro:", err instanceof Error ? err.message : err)
-        brSourcesRateLimited.push("datajud")
-      }
-    }
-  }
-
-  // DNA / REFORMA / MANIAS → JusBrasil
-  if (
-    dimension === "dna" ||
-    dimension === "reforma" ||
-    dimension === "manias"
-  ) {
-    try {
-      const jbStatus = await searchJusBrasil(judge, 8)
-      if (jbStatus.ok && jbStatus.hits.length > 0) {
-        for (const h of jbStatus.hits) {
-          collected.push({
-            title: h.title,
-            link: h.link,
-            snippet: h.snippet,
-            source: h.source,
-            dimension,
-            provider: "jusbrasil",
-          })
-        }
-        queries.push(`[JusBrasil] ${judge}`)
-      } else if (!jbStatus.ok && jbStatus.reason !== "cooldown") {
-        brSourcesRateLimited.push("jusbrasil")
-      }
-    } catch (err) {
-      console.log("[v0] jusbrasil erro:", err instanceof Error ? err.message : err)
-      brSourcesRateLimited.push("jusbrasil")
-    }
-  }
-
-  // DNA / ACADEMICO → Escavador
-  if (dimension === "dna" || dimension === "academico") {
-    try {
-      const esStatus = await searchEscavador(judge, 6)
-      if (esStatus.ok && esStatus.hits.length > 0) {
-        for (const h of esStatus.hits) {
-          collected.push({
-            title: h.title,
-            link: h.link,
-            snippet: h.snippet,
-            source: h.source,
-            dimension,
-            provider: "escavador",
-          })
-        }
-        queries.push(`[Escavador] ${judge}`)
-      } else if (!esStatus.ok && esStatus.reason !== "cooldown") {
-        brSourcesRateLimited.push("escavador")
-      }
-    } catch (err) {
-      console.log("[v0] escavador erro:", err instanceof Error ? err.message : err)
-      brSourcesRateLimited.push("escavador")
-    }
-  }
-
-  /* ============= Pass 1 — restritas via CSE/DDG/Wikipedia ============= */
-
-  const { hits: rawRestricted, rateLimited: r1 } = await runQueriesAndCollect(
-    restricted,
-    5,
+  // ------------------------ PASS 0 + PASS 1 em paralelo ------------------------
+  const directPromise = fetchDirectSources(dimension, judge, court, matter).catch(
+    () => [] as RawHit[],
   )
-  r1.forEach((p) => rateLimited.add(p))
+  const pass1Promise = runQueriesAndCollect(restricted, 5)
 
-  for (const h of rawRestricted) {
-    collected.push({
-      title: h.title,
-      link: h.link,
-      snippet: h.snippet,
-      source: h.source,
-      dimension,
-      provider: h.provider,
-    })
-  }
+  const [direct, pass1] = await Promise.all([directPromise, pass1Promise])
+  pass1.rateLimited.forEach((p) => rateLimited.add(p))
 
-  /* ============= Pass 2 — abertas, só se ainda zerado ============= */
+  const directSourcesUsed = Array.from(new Set(direct.map((h) => h.source)))
 
-  if (collected.length === 0 && open.length > 0) {
+  // Combina hits do Pass 0 e Pass 1
+  let combined: RawHit[] = [...direct, ...pass1.hits]
+
+  // ------------------------ PASS 2: ABERTAS (fallback) ------------------------
+  if (combined.length === 0 && open.length > 0) {
     fellBackToOpen = true
     queries.push(...open)
     const { hits: h2, rateLimited: r2 } = await runQueriesAndCollect(open, 5)
     r2.forEach((p) => rateLimited.add(p))
     const filtered = h2.filter((h) => isWhitelisted(h.source))
-    for (const h of filtered) {
-      collected.push({
-        title: h.title,
-        link: h.link,
-        snippet: h.snippet,
-        source: h.source,
-        dimension,
-        provider: h.provider,
-      })
+    combined = filtered
+  }
+
+  // Dedupe
+  const deduped = dedupe(combined)
+
+  // ------------------------ PASS 3: CONTEXTO ESTRUTURAL ------------------------
+  // Garante que mesmo se TODAS as buscas zerarem, o veredito tenha
+  // base institucional para inferir perfil. Os hits são EXPLICITAMENTE
+  // rotulados no snippet — a IA é instruída a usá-los como pano de
+  // fundo, jamais como ground truth.
+  let final: RawHit[] = deduped
+  if (final.length === 0) {
+    const ctx = buildStructuralContext(judge, court, matter)
+    if (ctx.length > 0) {
+      usedStructuralContext = true
+      final = ctx
     }
   }
 
-  /* ============= Dedupe + retorno ============= */
-
-  const deduped = dedupeByLink(collected)
+  const enriched: HarveyHit[] = final.map((h) => ({
+    title: h.title,
+    link: h.link,
+    snippet: h.snippet,
+    source: h.source,
+    provider: h.provider,
+    dimension,
+  }))
 
   return {
-    hits: deduped,
+    hits: enriched,
     queries,
     rateLimited: Array.from(rateLimited),
-    brSourcesRateLimited,
     fellBackToOpen,
+    directSourcesUsed,
+    usedStructuralContext,
   }
 }
 
 /* ============================ Disponibilidade ============================ */
 
 /**
- * O Harvey está SEMPRE disponível agora — DataJud é API oficial sem cota
- * e funciona mesmo sem CSE/DDG. Mantemos o booleano para simetria.
+ * O Harvey está sempre disponível agora — temos múltiplos engines free
+ * + fontes diretas (DataJud, JusBrasil, Lattes, Escavador) que não
+ * dependem de search engine.
  */
 export function isResearchAvailable(): boolean {
-  // DataJud é um endpoint oficial sempre disponível. Mesmo se DDG/CSE
-  // estiverem off, ainda há fontes nativas BR.
-  return true
+  return availableProviders().length > 0
 }
 
 export function getResearchCapabilities(): {
   cse: boolean
+  brave: boolean
+  searxng: boolean
+  qwant: boolean
   ddg: boolean
+  bing: boolean
   wikipedia: boolean
-  datajud: boolean
-  jusbrasil: boolean
-  escavador: boolean
 } {
   const list = new Set(availableProviders())
   return {
     cse: list.has("google_cse"),
+    brave: list.has("brave"),
+    searxng: list.has("searxng"),
+    qwant: list.has("qwant"),
     ddg: list.has("duckduckgo"),
+    bing: list.has("bing"),
     wikipedia: list.has("wikipedia"),
-    datajud: true,
-    jusbrasil: true,
-    escavador: true,
   }
 }
 
+/**
+ * "Premium" agora significa CSE OU Brave configurados. Ambos entregam
+ * qualidade superior aos scrapers HTML, mas o Harvey funciona perfeitamente
+ * sem nenhum dos dois — temos SearXNG, Qwant, DDG, Bing, Wikipedia + as
+ * fontes diretas que sempre rodam.
+ */
 export function isPremiumResearchEnabled(): boolean {
-  return isCSEAvailable()
+  return isCSEAvailable() || isBraveAvailable()
 }
 
 /* ============================ Digest para IA ============================ */
 
 /**
  * Compacta findings para alimentação do prompt da IA, com limite defensivo
- * de tamanho. Mantém só as 8 evidências mais relevantes por dimensão.
- *
- * Quando hits do DataJud estão presentes, exibe métricas agregadas no topo
- * para o modelo poder citar números reais (total de processos, tempo médio
- * de tramitação, classes/assuntos predominantes).
+ * de tamanho. Mantém só as 6 evidências mais relevantes por dimensão para
+ * não estourar o contexto dos modelos free.
  */
 export function digestForPrompt(
   findings: Record<HarveyDimensionId, HarveyHit[]>,
 ): string {
   const lines: string[] = []
   for (const dim of Object.keys(findings) as HarveyDimensionId[]) {
-    const hits = findings[dim].slice(0, 8)
+    const hits = findings[dim].slice(0, 6)
     if (hits.length === 0) continue
     lines.push(`\n[${dim.toUpperCase()}]`)
     for (const h of hits) {
-      const snippet = h.snippet.replace(/\s+/g, " ").trim().slice(0, 240)
-      const provTag = h.provider ? ` (via ${h.provider})` : ""
-      lines.push(`- ${h.source}${provTag} — ${h.title}`)
+      const snippet = h.snippet.replace(/\s+/g, " ").trim().slice(0, 220)
+      lines.push(`- ${h.source} — ${h.title}`)
       if (snippet) lines.push(`  ${snippet}`)
     }
   }

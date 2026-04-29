@@ -474,7 +474,8 @@ export default function HarveyPage() {
               error={totalRefineError}
               emptyTitle="Refinando peça…"
               emptyDescription="A peça é reescrita à luz das evidências do dossiê. Aguarde a inferência terminar."
-              filename={`harvey-${slugify(judge.trim() || "peca")}.txt`}
+              filename={`harvey-${slugify(judge.trim() || "peca")}`}
+              documentTitle={`Peça calibrada — ${judge.trim() || "magistrado"}`}
             />
 
             {pecaRefinada.trim() && !pecaStreaming ? (
