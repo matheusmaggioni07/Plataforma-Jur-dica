@@ -6,12 +6,22 @@
  *  `stage:done` (com os hits coletados). Ao final emite `result` com o
  *  payload consolidado pronto para alimentar o refino.
  *
- *  Não chama IA aqui — é puramente coleta determinística. Latência típica:
- *  6–10 segundos no caminho feliz.
+ *  Não chama IA aqui — é puramente coleta determinística com cascata de
+ *  provedores (Google CSE → DuckDuckGo HTML → Wikipedia). Latência típica:
+ *  6–12 segundos no caminho feliz.
  */
 
-import { HARVEY_DIMENSIONS, type HarveyEvent, type HarveyHit, type HarveyResearchResult } from "@/lib/harvey/types"
-import { isResearchAvailable, searchDimension } from "@/lib/harvey/research"
+import {
+  HARVEY_DIMENSIONS,
+  type HarveyEvent,
+  type HarveyResearchResult,
+} from "@/lib/harvey/types"
+import {
+  getResearchCapabilities,
+  isPremiumResearchEnabled,
+  isResearchAvailable,
+  searchDimension,
+} from "@/lib/harvey/research"
 
 export const maxDuration = 60
 
@@ -52,15 +62,24 @@ export async function POST(req: Request) {
 
       try {
         const available = isResearchAvailable()
+        const premium = isPremiumResearchEnabled()
+        const caps = getResearchCapabilities()
         const warnings: string[] = []
-        if (!available) {
+
+        // Aviso preventivo: CSE off, mas DDG/Wikipedia ainda funcionam.
+        if (!premium) {
           warnings.push(
-            "Mineração jurídica desativada — adicione GOOGLE_CSE_KEY e GOOGLE_CSE_CX em Vars para habilitar pesquisa em Lattes, ConJur, Migalhas, JOTA, JusBrasil e tribunais.",
+            "Mineração premium do Google CSE não está ativa — operando em modo gratuito (DuckDuckGo + Wikipedia). Para máxima precisão, configure GOOGLE_CSE_KEY e GOOGLE_CSE_CX em Vars.",
           )
-          send({
-            type: "warning",
-            message: warnings[0],
-          })
+          send({ type: "warning", message: warnings[0] })
+        }
+        if (!available) {
+          // Realmente sem nada — não deve acontecer porque DDG sempre está
+          // listado salvo cooldown. Mas é bom blindar.
+          const msg =
+            "Nenhum provedor de busca disponível agora. Aguarde alguns minutos e tente novamente."
+          warnings.push(msg)
+          send({ type: "warning", message: msg })
         }
 
         const findings: HarveyResearchResult["findings"] = {
@@ -72,10 +91,10 @@ export async function POST(req: Request) {
         }
         const allQueries: string[] = []
         const total = HARVEY_DIMENSIONS.length
+        const rateLimitedAccum = new Set<string>()
+        let openFallbackHit = false
 
-        // Roda dimensões SEQUENCIALMENTE para que o usuário veja o pipeline
-        // progredir etapa a etapa (em vez de tudo aparecer junto). Cada
-        // dimensão internamente já paraleliza suas queries.
+        // Sequencial para o usuário ver o pipeline progredindo.
         for (let i = 0; i < HARVEY_DIMENSIONS.length; i++) {
           const dim = HARVEY_DIMENSIONS[i]
 
@@ -86,12 +105,14 @@ export async function POST(req: Request) {
             total,
           })
 
-          let hits: HarveyHit[] = []
+          let hits: HarveyResearchResult["findings"][typeof dim.id] = []
           if (available) {
             const res = await searchDimension(dim.id, judge, court, matter)
             hits = res.hits
             allQueries.push(...res.queries)
             findings[dim.id] = hits
+            res.rateLimited.forEach((p) => rateLimitedAccum.add(p))
+            if (res.fellBackToOpen) openFallbackHit = true
           }
 
           send({
@@ -105,6 +126,34 @@ export async function POST(req: Request) {
           (acc, arr) => acc + arr.length,
           0,
         )
+
+        // Avisos pós-coleta
+        if (rateLimitedAccum.has("google_cse")) {
+          const msg =
+            "Cota diária do Google CSE atingida (100 buscas/dia no plano free). Pesquisa concluída via DuckDuckGo. Cota reseta à 00:00 PT."
+          warnings.push(msg)
+          send({ type: "warning", message: msg })
+        }
+        if (rateLimitedAccum.has("duckduckgo")) {
+          const msg =
+            "DuckDuckGo aplicou rate-limit temporário neste IP. Resultados podem estar incompletos."
+          warnings.push(msg)
+          send({ type: "warning", message: msg })
+        }
+        if (totalHits === 0 && available) {
+          const msg = premium
+            ? `Nenhuma evidência pública encontrada sobre "${judge}" nas fontes monitoradas (CSE, DuckDuckGo, Wikipedia). Verifique a grafia exata do nome (com acentos) e o tribunal. Magistrados de instâncias inferiores ou recém-empossados podem ter pegada digital reduzida.`
+            : `Nenhuma evidência pública encontrada sobre "${judge}" via DuckDuckGo + Wikipedia. Configure o Google CSE em Vars (GOOGLE_CSE_KEY + GOOGLE_CSE_CX) para acessar Lattes, ConJur, Migalhas, JOTA e tribunais oficiais.`
+          warnings.push(msg)
+          send({ type: "warning", message: msg })
+        }
+        if (openFallbackHit && totalHits > 0) {
+          send({
+            type: "warning",
+            message:
+              "Algumas dimensões usaram busca aberta com filtro de whitelist — confirme cada evidência antes de citar em peça.",
+          })
+        }
 
         const result: HarveyResearchResult = {
           judge,
