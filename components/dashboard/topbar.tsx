@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { Search } from "lucide-react"
 import { NotificationBell } from "@/components/dashboard/notification-bell"
 
@@ -32,13 +33,14 @@ export function DashboardTopbar({ subtitle }: { subtitle?: string }) {
 
         <NotificationBell variant="topbar" />
 
-        <span className="hidden items-center gap-2 rounded-full border border-foreground/15 bg-foreground/[0.04] px-3 py-1.5 text-[10px] uppercase tracking-[0.22em] text-foreground lg:inline-flex">
-          <span
-            aria-hidden
-            className="h-1 w-1 rounded-full bg-foreground"
-          />
-          Plano Letal
-        </span>
+        <Link
+          href="/planos"
+          aria-label="Ver planos"
+          className="hidden items-center gap-2 rounded-full border border-foreground/15 bg-foreground/[0.04] px-3 py-1.5 text-[10px] uppercase tracking-[0.22em] text-foreground transition-colors hover:border-foreground/35 hover:bg-foreground/[0.08] focus-visible:border-foreground/35 focus-visible:bg-foreground/[0.08] focus-visible:outline-none lg:inline-flex"
+        >
+          <span aria-hidden className="h-1 w-1 rounded-full bg-foreground" />
+          Planos
+        </Link>
       </div>
     </header>
   )
