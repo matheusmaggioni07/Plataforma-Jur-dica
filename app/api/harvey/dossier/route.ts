@@ -179,6 +179,16 @@ ${evidence || "Nenhuma evidência pública robusta foi capturada nesta varredura
         detail: `Dashboard de combate · ${court || matter || "perfil jurimétrico"}`,
         meta: { judge, court, matter, hits: totalHits, usedModel },
       },
+      // Persiste o dashboard inteiro para revisão posterior em
+      // /dashboard/peca/[eventId]. Sem isso, o item aparece na atividade
+      // recente mas não há conteúdo para reabrir.
+      savePecaAs: {
+        userId,
+        module: "harvey",
+        pecaType: "judge_dashboard",
+        title: `Dashboard de combate — ${judge}`,
+        meta: { judge, court, matter, hits: totalHits, usedModel },
+      },
       minOutputChars: 400,
     })
     return legalTextResponse(instrumented, usedModel)
