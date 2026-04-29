@@ -149,18 +149,34 @@ function isRateLimitError(msg: string): boolean {
 }
 
 function isFatal(reason: string): boolean {
-  return /\b(401|403|invalid_api_key|insufficient_quota|no auth)\b/i.test(reason)
+  return /\b(401|403|invalid_api_key|no auth|api key.*invalid|unauthorized)\b/i.test(
+    reason,
+  )
+}
+
+/**
+ * 402 Payment Required / saldo insuficiente — não é fatal global (a
+ * chave funciona), mas o slug em questão exige saldo que não temos.
+ * Cooldown médio (1h) para evitar repetir nesse mesmo slug logo.
+ */
+function isInsufficientBalanceError(reason: string): boolean {
+  return /\b(402|payment.?required|insufficient.?balance|insufficient.?credits|requires.?credits|out.?of.?credits)\b/i.test(
+    reason,
+  )
 }
 
 /**
  * Detecta erros de modelo inválido/descontinuado/mal formado.
  * Não é rate-limit nem é fatal de auth — é específico do slug.
- * Quando dispara, marcamos cooldown LONGO (12h) para esse slug, pois
- * tentar de novo imediatamente vai falhar igual e desperdiçar tentativas
- * de fallback.
+ *
+ * IMPORTANTE: a regex foi endurecida para NÃO mais casar `400` ou `404`
+ * sozinhos, porque OpenRouter devolve esses códigos para vários problemas
+ * temporários (formato de prompt, JSON inválido, parâmetro fora de range)
+ * que NÃO indicam slug morto. Casar números soltos antes deixava todo
+ * modelo em cooldown de 12h após um único Bad Request, esvaziando a chain.
  */
 function isInvalidModelError(reason: string): boolean {
-  return /\b(400|404|model.?not.?found|not_found_error|no endpoints found|not a valid model|unknown model|deprecated|unsupported model|invalid.?model)\b/i.test(
+  return /\b(model.?not.?found|no endpoints found|not a valid model|unknown.?model|model.?deprecated|unsupported.?model|invalid.?model.?id|model.?does.?not.?exist)\b/i.test(
     reason,
   )
 }
@@ -203,17 +219,18 @@ function isInvalidModelError(reason: string): boolean {
  */
 
 /**
- * Os meta-routers do OpenRouter aparecem PRIMEIROS em todas as chains.
- * Caso o roteador rejeite (raro), caímos no catálogo manual abaixo.
+ * Meta-router oficial gratuito do OpenRouter, primário em todas as chains.
+ * Caso ele rejeite (cota global do free/200K context excedido), caímos no
+ * catálogo manual abaixo.
  *
- * `openrouter/free` é o slug oficial recomendado para apps que querem ficar
- * 100% no plano gratuito sem se preocupar com cota individual de cada modelo.
- * `openrouter/auto` é a versão sem restrição, que pode pegar paid se houver
- * saldo — fica como rede secundária.
+ * IMPORTANTE: NÃO usamos mais `openrouter/auto`. Ele tem "Pricing varied" e
+ * roteia para modelos PAGOS — sem saldo na conta, todo request retorna 402
+ * Payment Required, fazendo cada interação gastar uma rodada de probe
+ * inútil antes de cair no fallback. `openrouter/free` é o único meta-router
+ * apropriado para 100% gratuito.
  */
 const META_ROUTERS: Candidate[] = [
-  { provider: "openrouter", slug: "openrouter/free" }, // free-only, recomendado
-  { provider: "openrouter", slug: "openrouter/auto" }, // auto, qualquer modelo
+  { provider: "openrouter", slug: "openrouter/free" },
 ]
 
 /**
@@ -351,13 +368,18 @@ export async function streamLegalText(
 
     console.log(`[v0] ai fail [${labelOf(candidate)}] — ${attempt.reason}`)
 
-    // Slug inválido/depreciado — cooldown longo (12h) para não retentar.
+    // Slug realmente inválido/depreciado (regex endurecida) — 1h de
+    // cooldown. Antes era 12h, mas isso vinha esvaziando a chain após
+    // qualquer Bad Request mal classificado.
     if (isInvalidModelError(attempt.reason)) {
-      markCooldown(labelOf(candidate), 12 * 60 * 60 * 1000)
+      markCooldown(labelOf(candidate), 60 * 60 * 1000)
+    } else if (isInsufficientBalanceError(attempt.reason)) {
+      // 402 — slug exige saldo. Bloqueia por 1h.
+      markCooldown(labelOf(candidate), 60 * 60 * 1000)
     }
 
     if (isFatal(attempt.reason)) {
-      // Não revela ao cliente — usa mensagem genérica.
+      // Auth global quebrada. Não revela detalhe ao cliente.
       break
     }
   }
@@ -393,10 +415,17 @@ export interface StreamChatArgs {
 
 /**
  * Tenta gerar resposta de chat (UI Message Stream) com fallback REAL através
- * da cadeia. Diferente de simplesmente chamar `streamText().toUIMessageStreamResponse()`,
- * aqui provamos o primeiro chunk com `generateText` curto antes de comprometer
- * o stream para a UI — assim erros 429/TPD que ocorrem em runtime acionam o
- * fallback corretamente.
+ * da cadeia.
+ *
+ * Estratégia (revisada): usamos `generateText` (non-stream) para validar o
+ * candidato — se ele responder com sucesso, materializamos o texto em um
+ * UI Message Stream sintético. Isso elimina a necessidade de fazer 2
+ * chamadas (probe + stream) por interação, que dobrava o consumo de cota
+ * e ainda deixava brechas em que o probe passava mas o stream estourava.
+ *
+ * Trade-off: perde-se o efeito "palavra-a-palavra" — a UI recebe o texto
+ * de uma vez. Em troca, ganhamos confiabilidade total e meia cota de
+ * gasto. O efeito é compensado por um typing-indicator no front.
  */
 export async function streamChatWithFallback(
   opts: StreamChatArgs,
@@ -416,52 +445,44 @@ export async function streamChatWithFallback(
     const lm = resolveModel(candidate)
     if (!lm) continue
 
-    // 1) Prova o modelo com uma chamada CURTA non-stream (16 tokens).
-    //    Isso detecta 429/TPD/auth ANTES de comprometer o stream para a UI.
-    const probe = await probeChatModel({
-      languageModel: lm,
-      candidate,
-      system: opts.system,
-      messages: modelMessages,
-      temperature,
-    })
+    const abort = new AbortController()
+    const timer = setTimeout(() => abort.abort(), FIRST_CHUNK_TIMEOUT_MS + 8_000)
 
-    if (!probe.ok) {
-      console.log(
-        `[v0] chat probe fail [${labelOf(candidate)}] — ${probe.reason}`,
-      )
-      if (isInvalidModelError(probe.reason)) {
-        markCooldown(labelOf(candidate), 12 * 60 * 60 * 1000)
-      }
-      continue
-    }
-
-    // 2) Probe passou — abrimos o stream real.
     try {
-      const result = streamText({
+      const { text } = await generateText({
         model: lm,
         system: opts.system,
         messages: modelMessages,
         temperature,
         maxOutputTokens: maxTokens,
-        onError({ error }) {
-          const msg = error instanceof Error ? error.message : String(error)
-          console.log(`[v0] chat onError [${labelOf(candidate)}]:`, msg)
-          if (isRateLimitError(msg)) {
-            markCooldown(labelOf(candidate), parseRetryAfterMs(msg))
-          }
-        },
+        abortSignal: abort.signal,
       })
-      console.log(`[v0] chat streaming via ${labelOf(candidate)}`)
+      clearTimeout(timer)
+
+      if (!text || !text.trim()) {
+        console.log(`[v0] chat empty response [${labelOf(candidate)}] — pulando`)
+        continue
+      }
+
+      console.log(`[v0] chat ok via ${labelOf(candidate)}`)
       return {
-        response: result.toUIMessageStreamResponse(),
+        response: streamTextAsUIMessage(text),
         usedModel: labelOf(candidate),
       }
     } catch (err) {
+      clearTimeout(timer)
       const msg = err instanceof Error ? err.message : String(err)
-      console.log(`[v0] chat stream construct fail [${labelOf(candidate)}]:`, msg)
+      console.log(`[v0] chat fail [${labelOf(candidate)}]:`, msg.slice(0, 220))
+
       if (isRateLimitError(msg)) {
         markCooldown(labelOf(candidate), parseRetryAfterMs(msg))
+      } else if (isInsufficientBalanceError(msg)) {
+        markCooldown(labelOf(candidate), 60 * 60 * 1000)
+      } else if (isInvalidModelError(msg)) {
+        markCooldown(labelOf(candidate), 60 * 60 * 1000)
+      } else if (isFatal(msg)) {
+        // Auth global — interrompe a chain.
+        break
       }
       continue
     }
@@ -473,36 +494,55 @@ export async function streamChatWithFallback(
   )
 }
 
-/** Probe rápido para detectar rate limit antes de comprometer stream para UI. */
-async function probeChatModel(args: {
-  languageModel: LanguageModel
-  candidate: Candidate
-  system: string
-  messages: Awaited<ReturnType<typeof convertToModelMessages>>
-  temperature: number
-}): Promise<{ ok: true } | { ok: false; reason: string }> {
-  const abort = new AbortController()
-  const timer = setTimeout(() => abort.abort(), FIRST_CHUNK_TIMEOUT_MS)
+/**
+ * Converte um texto pronto em UI Message Stream Response no protocolo
+ * que o `useChat` do AI SDK espera. Emite o texto em chunks de ~64 chars
+ * para preservar o efeito de digitação, sem precisar manter conexão real
+ * com o provedor.
+ */
+function streamTextAsUIMessage(text: string): Response {
+  const messageId = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+  const encoder = new TextEncoder()
 
-  try {
-    await generateText({
-      model: args.languageModel,
-      system: args.system,
-      messages: args.messages,
-      temperature: args.temperature,
-      maxOutputTokens: 16,
-      abortSignal: abort.signal,
-    })
-    clearTimeout(timer)
-    return { ok: true }
-  } catch (err) {
-    clearTimeout(timer)
-    const msg = err instanceof Error ? err.message : String(err)
-    if (isRateLimitError(msg)) {
-      markCooldown(labelOf(args.candidate), parseRetryAfterMs(msg))
-    }
-    return { ok: false, reason: msg.slice(0, 220) }
-  }
+  const body = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (obj: unknown) => {
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`))
+      }
+
+      send({ type: "start" })
+      send({ type: "start-step" })
+      send({ type: "text-start", id: messageId })
+
+      // Emite o texto em pedaços ~64 chars para sensação de digitação,
+      // sem manter conexão com o provedor.
+      const chunkSize = 64
+      for (let i = 0; i < text.length; i += chunkSize) {
+        send({
+          type: "text-delta",
+          id: messageId,
+          delta: text.slice(i, i + chunkSize),
+        })
+        // Pequeno yield para o browser ir renderizando.
+        await new Promise((r) => setTimeout(r, 8))
+      }
+
+      send({ type: "text-end", id: messageId })
+      send({ type: "finish-step" })
+      send({ type: "finish" })
+      controller.enqueue(encoder.encode(`data: [DONE]\n\n`))
+      controller.close()
+    },
+  })
+
+  return new Response(body, {
+    headers: {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "x-vercel-ai-ui-message-stream": "v1",
+    },
+  })
 }
 
 /* ====================== Geração de JSON estruturado ====================== */
@@ -559,8 +599,10 @@ export async function generateLegalJson<T = unknown>(
       console.log(`[v0] ai json fail [${labelOf(candidate)}]:`, msg.slice(0, 160))
       if (isRateLimitError(msg)) {
         markCooldown(labelOf(candidate), parseRetryAfterMs(msg))
+      } else if (isInsufficientBalanceError(msg)) {
+        markCooldown(labelOf(candidate), 60 * 60 * 1000)
       } else if (isInvalidModelError(msg)) {
-        markCooldown(labelOf(candidate), 12 * 60 * 60 * 1000)
+        markCooldown(labelOf(candidate), 60 * 60 * 1000)
       }
     }
   }
@@ -668,6 +710,8 @@ async function tryModelText(args: {
           : String(firstChunk.err)
       if (isRateLimitError(msg)) {
         markCooldown(labelOf(args.candidate), parseRetryAfterMs(msg))
+      } else if (isInsufficientBalanceError(msg)) {
+        markCooldown(labelOf(args.candidate), 60 * 60 * 1000)
       }
       return { ok: false, reason: msg.slice(0, 220) }
     }

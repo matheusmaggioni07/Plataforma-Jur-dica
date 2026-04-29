@@ -3,16 +3,15 @@
 import { useEffect, useState } from "react"
 
 /**
- * Solutions section — espelha "The top legal teams use Harvey for…":
- *  - Esquerda: rótulo curto fixo
- *  - Centro: UMA palavra serifada gigante por vez, com fade-out/fade-in
- *    profissional em loop infinito (estilo Harvey). A palavra atual
- *    desaparece, sobe levemente, depois a próxima entra de baixo.
- *  - Direita: CTA âncora "Conhecer a plataforma"
+ * Solutions section — layout editorial estilo Harvey:
+ *  - Esquerda: rótulo curto fixo ("As principais bancas usam Specter para")
+ *  - Centro: lista EMPILHADA das 7 soluções, todas visíveis ao mesmo
+ *    tempo em cinza claro. A solução ativa ganha um overlay preto que
+ *    faz fade-out/fade-in profissional em loop infinito — passando por
+ *    cada item de cima para baixo.
+ *  - Direita: CTA "Conhecer a plataforma"
  *
- *  Sem hype: estática, editorial, palavra enorme em Fraunces. O ciclo
- *  inteiro acontece em ~2.4s por palavra (200ms fade-out + 600ms espera +
- *  200ms fade-in + 1400ms hold).
+ *  Ciclo: hold 2.2s + fade-out 420ms + fade-in 420ms = ~3s por solução.
  */
 
 const ITEMS = [
@@ -25,8 +24,8 @@ const ITEMS = [
   "Sites institucionais",
 ] as const
 
-const HOLD_MS = 2200 // tempo da palavra parada visível
-const FADE_MS = 420 // duração do fade in/out
+const HOLD_MS = 2200
+const FADE_MS = 420
 
 export function Solutions() {
   const [activeIndex, setActiveIndex] = useState(0)
@@ -34,22 +33,21 @@ export function Solutions() {
 
   useEffect(() => {
     let cancelled = false
+    const timers: ReturnType<typeof setTimeout>[] = []
 
     const cycle = () => {
       if (cancelled) return
-      // 1) Mantém a palavra visível por HOLD_MS
+      // 1) Mantém o item ativo destacado por HOLD_MS
       setPhase("hold")
       const holdTimer = setTimeout(() => {
         if (cancelled) return
-        // 2) Fade-out da palavra atual
+        // 2) Fade-out do destaque atual
         setPhase("out")
         const outTimer = setTimeout(() => {
           if (cancelled) return
-          // 3) Troca para a próxima palavra e dispara fade-in
+          // 3) Avança para próximo item e fade-in
           setActiveIndex((i) => (i + 1) % ITEMS.length)
           setPhase("in")
-          // Quando o fade-in terminar, recomeça o ciclo via efeito
-          // (o próximo render dispara um novo cycle por dependência).
           const inTimer = setTimeout(cycle, FADE_MS)
           timers.push(inTimer)
         }, FADE_MS)
@@ -58,7 +56,6 @@ export function Solutions() {
       timers.push(holdTimer)
     }
 
-    const timers: ReturnType<typeof setTimeout>[] = []
     cycle()
 
     return () => {
@@ -68,7 +65,7 @@ export function Solutions() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const visible = phase === "in" || phase === "hold"
+  const highlightVisible = phase === "in" || phase === "hold"
 
   return (
     <section
@@ -85,25 +82,45 @@ export function Solutions() {
           </p>
         </div>
 
-        {/* Single rotating word — fade in/out profissional */}
-        <div
-          className="relative flex min-h-[1.05em] items-center"
+        {/* Lista empilhada: todos os itens visíveis em cinza,
+            ativo ganha overlay escuro com fade in/out infinito */}
+        <ul
+          className="flex flex-col"
           aria-live="polite"
           aria-atomic="true"
-          aria-label="O que a Specter executa"
+          aria-label="Soluções da Specter"
         >
-          <span
-            key={activeIndex}
-            className="specter-rotating-word block font-serif text-[42px] leading-[1.05] tracking-[-0.018em] text-foreground sm:text-[56px] md:text-[68px]"
-            style={{
-              opacity: visible ? 1 : 0,
-              transform: visible ? "translateY(0)" : "translateY(-6px)",
-              transition: `opacity ${FADE_MS}ms cubic-bezier(0.22, 0.61, 0.36, 1), transform ${FADE_MS}ms cubic-bezier(0.22, 0.61, 0.36, 1)`,
-            }}
-          >
-            {ITEMS[activeIndex]}
-          </span>
-        </div>
+          {ITEMS.map((item, i) => {
+            const isActive = i === activeIndex
+            return (
+              <li key={item} className="relative leading-[1.05]">
+                {/* Camada base — sempre visível, cinza claro */}
+                <span
+                  aria-hidden={isActive}
+                  className="block font-serif text-[42px] tracking-[-0.018em] text-foreground/15 sm:text-[56px] md:text-[68px]"
+                >
+                  {item}
+                </span>
+                {/* Camada destaque — só renderiza no item ativo,
+                    fade in/out profissional */}
+                {isActive ? (
+                  <span
+                    className="pointer-events-none absolute inset-0 block font-serif text-[42px] tracking-[-0.018em] text-foreground sm:text-[56px] md:text-[68px]"
+                    style={{
+                      opacity: highlightVisible ? 1 : 0,
+                      transform: highlightVisible
+                        ? "translateY(0)"
+                        : "translateY(-6px)",
+                      transition: `opacity ${FADE_MS}ms cubic-bezier(0.22, 0.61, 0.36, 1), transform ${FADE_MS}ms cubic-bezier(0.22, 0.61, 0.36, 1)`,
+                    }}
+                  >
+                    {item}
+                  </span>
+                ) : null}
+              </li>
+            )
+          })}
+        </ul>
 
         {/* CTA */}
         <div className="flex items-end justify-start lg:justify-end">
