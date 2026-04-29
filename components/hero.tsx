@@ -1,92 +1,111 @@
-import Image from "next/image"
 import Link from "next/link"
 
 /**
- * Hero editorial estilo harvey.ai:
- *  - Manchete em DUAS cores tonais: parte solid (foreground) + parte muted.
- *  - Fraunces em peso/itálico calibrado, tracking apertado.
- *  - Imagem editorial larga abaixo — fade na base.
- *  - Sem badges, sem neon, sem gradientes vibrantes. Calmo, prestige.
+ * Hero — estilo "harvey.ai homepage 2026":
+ *  - Vídeo cinematográfico cobrindo a viewport inteira, com gradiente
+ *    escurecedor sobre toda a base e uma sombra mais forte na parte de
+ *    baixo para garantir contraste do CTA.
+ *  - Manchete display em Fraunces, branca, em duas linhas.
+ *  - Subtítulo curto em cinza-claro.
+ *  - CTA principal sólido branco com texto ink (alta legibilidade).
+ *  - Faixa de cidades-cliente embaixo do vídeo, herdando o look discreto
+ *    da fila de logos do harvey.ai.
+ *
+ * Sobre o vídeo:
+ *  - O <video> aponta para `/videos/specter-hero.mp4`. Enquanto esse
+ *    arquivo não existir, o navegador exibe automaticamente o `poster`
+ *    (imagem cinematográfica em /specter-hero-poster.jpg). Quando o
+ *    arquivo de vídeo for adicionado em `public/videos/specter-hero.mp4`,
+ *    a animação inicia sozinha (autoplay/muted/loop, padrão do harvey).
  */
 export function Hero() {
   return (
-    <section className="relative isolate pt-32 sm:pt-36 lg:pt-40">
-      <div className="mx-auto w-full max-w-[1320px] px-6 lg:px-10">
-        {/* Headline — tipografia editorial gigante, two-tone */}
-        <h1 className="max-w-[15ch] font-serif text-[44px] leading-[1.02] tracking-[-0.02em] text-foreground sm:text-[64px] md:text-[80px] lg:text-[96px]">
-          <span className="block">A IA do Direito.</span>
-          <span className="block text-foreground/40">
-            Construída para quem
-          </span>
-          <span className="block text-foreground/40">
-            não pode errar.
-          </span>
+    <section
+      id="inicio"
+      aria-label="Specter — capa"
+      className="relative isolate flex min-h-[100svh] w-full flex-col overflow-hidden bg-ink text-ink-foreground"
+    >
+      {/* Vídeo / poster — camada de fundo */}
+      <video
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+        autoPlay
+        muted
+        loop
+        playsInline
+        preload="metadata"
+        poster="/specter-hero-poster.jpg"
+        aria-hidden="true"
+      >
+        <source src="/videos/specter-hero.mp4" type="video/mp4" />
+      </video>
+
+      {/* Gradiente para legibilidade da tipografia */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            "linear-gradient(180deg, oklch(0.08 0.005 80 / 0.55) 0%, oklch(0.08 0.005 80 / 0.35) 35%, oklch(0.08 0.005 80 / 0.6) 75%, oklch(0.08 0.005 80 / 0.92) 100%)",
+        }}
+      />
+
+      {/* Vinheta lateral leve para focar o olhar no texto */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            "radial-gradient(ellipse at 30% 50%, transparent 0%, transparent 35%, oklch(0.08 0.005 80 / 0.45) 100%)",
+        }}
+      />
+
+      {/* Conteúdo */}
+      <div className="relative z-10 mx-auto flex w-full max-w-[1320px] flex-1 flex-col justify-end px-6 pb-20 pt-40 sm:pb-24 sm:pt-44 lg:px-10 lg:pb-28 lg:pt-48">
+        {/* Headline display, two-line, white */}
+        <h1 className="max-w-[20ch] font-serif text-[44px] leading-[1.02] tracking-[-0.022em] text-ink-foreground sm:text-[64px] md:text-[88px] lg:text-[112px]">
+          <span className="block">A excelência</span>
+          <span className="block">jurídica, executada.</span>
         </h1>
 
-        {/* Subhead — corpo curto, denso */}
-        <p className="mt-8 max-w-[44ch] text-pretty text-[17px] leading-[1.55] text-foreground/70 sm:text-[18px]">
-          Specter é a plataforma de inteligência artificial das bancas de elite
-          brasileiras. Pesquisa jurídica profunda, geração de peças, análise
-          preditiva de magistrados e investigação patrimonial — auditável,
-          segura e calibrada para o sistema brasileiro.
+        {/* Subhead — corpo curto, branco/70 */}
+        <p className="mt-8 max-w-[58ch] text-pretty text-[15px] leading-[1.55] text-ink-foreground/75 sm:text-[16.5px] md:text-[18px]">
+          As bancas mais exigentes do Brasil confiam à Specter o que antes
+          consumia noites: pesquisa profunda, geração de peças, análise
+          preditiva de magistrados e investigação patrimonial — em uma
+          plataforma única, segura e auditável.
         </p>
 
         {/* CTAs */}
-        <div className="mt-10 flex flex-wrap items-center gap-4">
+        <div className="mt-10 flex flex-wrap items-center gap-x-8 gap-y-4 sm:mt-12">
           <Link
             href="/signup"
-            className="dark-button inline-flex h-12 items-center rounded-md px-7 text-[13.5px] font-medium tracking-[0.005em]"
+            className="inline-flex h-12 items-center rounded-md bg-ink-foreground px-7 text-[13.5px] font-medium tracking-[0.005em] text-ink shadow-[0_8px_24px_-12px_oklch(0_0_0/0.6)] transition-[transform,filter] duration-200 hover:scale-[1.01] hover:brightness-[1.03]"
           >
             Solicitar demonstração
           </Link>
           <Link
             href="#plataforma"
-            className="text-[13.5px] tracking-[0.005em] text-foreground/75 underline-offset-[6px] transition-colors hover:text-foreground hover:underline"
+            className="text-[13.5px] tracking-[0.005em] text-ink-foreground/85 underline-offset-[6px] transition-colors hover:text-ink-foreground hover:underline"
           >
             Conhecer a plataforma →
           </Link>
         </div>
       </div>
 
-      {/* Editorial image — full-bleed, fade na base */}
-      <div className="relative mt-20 sm:mt-24 lg:mt-28">
-        <div className="relative mx-auto w-full max-w-[1320px] overflow-hidden px-6 lg:px-10">
-          <div className="relative aspect-[16/8] w-full overflow-hidden rounded-[2px] sm:aspect-[16/7]">
-            <Image
-              src="/specter-hero.jpg"
-              alt="Advogada trabalhando à noite em escritório boutique"
-              fill
-              priority
-              sizes="(max-width: 1280px) 100vw, 1280px"
-              className="object-cover object-[center_30%]"
-            />
-            {/* Fade na base — para a imagem morrer na cor de fundo da seção seguinte */}
-            <div
-              aria-hidden
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3"
-              style={{
-                background:
-                  "linear-gradient(to bottom, transparent 0%, oklch(0.975 0.005 80 / 0.75) 65%, oklch(0.975 0.005 80) 100%)",
-              }}
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Trust strip — discreto, harvey-style */}
+      {/* Cities strip — fila discreta no rodapé do hero */}
       <div
         id="clientes"
-        className="mx-auto mt-16 w-full max-w-[1320px] scroll-mt-24 px-6 lg:mt-20 lg:px-10"
+        className="relative z-10 w-full scroll-mt-24 border-t border-ink-foreground/10 bg-ink/40 backdrop-blur-[2px]"
       >
-        <p className="text-[11px] uppercase tracking-[0.22em] text-foreground/55">
-          Adotada por escritórios full-service e bancas boutique em
-        </p>
-        <div className="mt-6 flex flex-wrap items-baseline gap-x-12 gap-y-4">
+        <div className="mx-auto flex w-full max-w-[1320px] flex-wrap items-baseline gap-x-10 gap-y-3 px-6 py-6 lg:px-10">
+          <p className="text-[10.5px] uppercase tracking-[0.24em] text-ink-foreground/55">
+            Adotada em
+          </p>
           {["São Paulo", "Brasília", "Rio de Janeiro", "Lisboa", "Miami"].map(
             (city) => (
               <span
                 key={city}
-                className="font-serif text-[20px] tracking-[-0.01em] text-foreground/80"
+                className="font-serif text-[18px] tracking-[-0.01em] text-ink-foreground/85 sm:text-[20px]"
               >
                 {city}
               </span>

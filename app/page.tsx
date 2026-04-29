@@ -1,5 +1,6 @@
 import { SiteHeader } from "@/components/site-header"
 import { Hero } from "@/components/hero"
+import { IntroStatement } from "@/components/intro-statement"
 import { Solutions } from "@/components/solutions"
 import { Stats } from "@/components/stats"
 import { Features } from "@/components/features"
@@ -10,17 +11,18 @@ import { CtaFinal } from "@/components/cta-final"
 import { SiteFooter } from "@/components/site-footer"
 
 /**
- * Landing Specter — composição editorial estilo harvey.ai.
+ * Landing Specter — composição editorial estilo harvey.ai homepage.
  *
  *  Cadência de seções:
- *    1. Hero (cream)        — manchete editorial + foto
- *    2. Solutions (cream)   — palavras gigantes rotativas
- *    3. Stats (ink)         — métricas em números enormes
- *    4. Features (cream)    — 6 produtos em grid editorial
- *    5. Testimonial (cream) — citação grande + foto retrato
- *    6. Security (ink)      — selos de conformidade
- *    7. Manifesto (cream)   — manifesto institucional
- *    8. CTA + Footer (ink)  — banda escura final
+ *    1. Hero (ink + vídeo)    — capa cinematográfica full-bleed
+ *    2. IntroStatement (cream)— frase serifada two-tone proposta editorial
+ *    3. Solutions (cream)     — palavras gigantes rotativas
+ *    4. Stats (ink)           — métricas em números enormes
+ *    5. Features (cream)      — 6 produtos em grid editorial
+ *    6. Testimonial (cream)   — citação grande + foto retrato
+ *    7. Security (ink)        — selos de conformidade
+ *    8. Manifesto (cream)     — manifesto institucional
+ *    9. CTA + Footer (ink)    — banda escura final
  */
 export default function Page() {
   return (
@@ -28,6 +30,7 @@ export default function Page() {
       <SiteHeader />
       <main>
         <Hero />
+        <IntroStatement />
         <Solutions />
         <Stats />
         <Features />
