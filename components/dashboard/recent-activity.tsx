@@ -1,5 +1,7 @@
 "use client"
 
+import Link from "next/link"
+import { ChevronRight } from "lucide-react"
 import { useEffect, useState } from "react"
 import { useActivityFeed, type ActivityEvent } from "@/hooks/use-activity"
 import { relativeTime } from "@/lib/format/relative-time"
@@ -57,25 +59,39 @@ export function RecentActivity({ initial }: Props) {
           {events.slice(0, 6).map((a) => {
             const label = MODULE_LABEL[a.module] ?? a.module.toUpperCase()
             return (
-              <li key={a.id} className="flex min-w-0 flex-col gap-2 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                  <span className="inline-flex min-w-0 items-center gap-2 text-[10px] uppercase tracking-[0.18em] text-foreground sm:tracking-[0.22em]">
-                    <span
+              <li key={a.id} className="flex min-w-0">
+                <Link
+                  href={`/dashboard/peca/${a.id}`}
+                  className="group flex min-w-0 flex-1 flex-col gap-2 p-4 transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none"
+                  aria-label={`Abrir ${a.title}`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                    <span className="inline-flex min-w-0 items-center gap-2 text-[10px] uppercase tracking-[0.18em] text-foreground sm:tracking-[0.22em]">
+                      <span
+                        aria-hidden
+                        className="h-1.5 w-1.5 shrink-0 rounded-full bg-foreground"
+                      />
+                      <span className="truncate">{label}</span>
+                    </span>
+                    <span className="shrink-0 text-[10px] uppercase tracking-[0.16em] text-muted-foreground sm:tracking-[0.18em]">
+                      {relativeTime(a.created_at, now)}
+                    </span>
+                  </div>
+                  <div className="flex items-start gap-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-pretty text-sm text-foreground">{a.title}</p>
+                      {a.detail ? (
+                        <p className="mt-1 text-pretty text-xs leading-relaxed text-muted-foreground">
+                          {a.detail}
+                        </p>
+                      ) : null}
+                    </div>
+                    <ChevronRight
                       aria-hidden
-                      className="h-1.5 w-1.5 shrink-0 rounded-full bg-foreground"
+                      className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
                     />
-                    <span className="truncate">{label}</span>
-                  </span>
-                  <span className="shrink-0 text-[10px] uppercase tracking-[0.16em] text-muted-foreground sm:tracking-[0.18em]">
-                    {relativeTime(a.created_at, now)}
-                  </span>
-                </div>
-                <p className="text-pretty text-sm text-foreground">{a.title}</p>
-                {a.detail ? (
-                  <p className="text-pretty text-xs leading-relaxed text-muted-foreground">
-                    {a.detail}
-                  </p>
-                ) : null}
+                  </div>
+                </Link>
               </li>
             )
           })}
