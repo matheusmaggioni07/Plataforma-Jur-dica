@@ -51,13 +51,18 @@ export function SiteHeader() {
 
   return (
     <>
-      {/* Utility bar — discreta, no topo */}
+      {/*
+       * Utility bar — contraste invertido em relação ao fundo,
+       * espelhando harvey.ai:
+       *   over-hero (vídeo escuro)   → faixa BRANCA com texto ink
+       *   on-cream  (fundo claro)    → faixa INK com texto branco
+       */}
       <div
         className={cn(
-          "fixed inset-x-0 top-0 z-[60] hidden h-9 items-center justify-center gap-3 border-b text-[12px] transition-colors duration-300 sm:flex",
+          "fixed inset-x-0 top-0 z-[60] hidden h-9 items-center justify-center gap-3 text-[12px] transition-colors duration-300 sm:flex",
           scrolled
-            ? "border-foreground/10 bg-foreground text-background"
-            : "border-white/15 bg-black/45 text-white backdrop-blur-sm",
+            ? "bg-foreground text-background"
+            : "bg-white text-ink",
         )}
       >
         <span>Specter chega ao Brasil para os escritórios mais exigentes.</span>
@@ -99,20 +104,30 @@ export function SiteHeader() {
             </span>
           </Link>
 
-          {/* Nav — centro absoluto da viewport */}
+          {/*
+           * Nav central — só aparece enquanto o usuário está sobre
+           * o Hero. Ao rolar para a área cream do IntroStatement,
+           * faz fade-out (opacity + pointer-events), ficando apenas
+           * o wordmark à esquerda e os CTAs à direita, como Harvey.
+           */}
           <nav
-            className="pointer-events-none absolute left-1/2 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 items-center gap-9 md:flex"
             aria-label="Navegação principal"
+            aria-hidden={scrolled}
+            className={cn(
+              "pointer-events-none absolute left-1/2 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 items-center gap-9 transition-opacity duration-300 md:flex",
+              scrolled ? "opacity-0" : "opacity-100",
+            )}
           >
             {NAV.map((item) => (
               <a
                 key={item.href}
                 href={item.href}
+                tabIndex={scrolled ? -1 : 0}
                 className={cn(
-                  "pointer-events-auto text-[13.5px] tracking-[0.005em] transition-colors duration-200",
+                  "text-[13.5px] tracking-[0.005em] transition-colors duration-200",
                   scrolled
-                    ? "text-foreground/75 hover:text-foreground"
-                    : "text-white/80 hover:text-white",
+                    ? "pointer-events-none text-white/0"
+                    : "pointer-events-auto text-white/80 hover:text-white",
                 )}
               >
                 {item.label}
