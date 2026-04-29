@@ -5,17 +5,20 @@ import { useEffect, useState } from "react"
 import { cn } from "@/lib/utils"
 
 /**
- * Header editorial estilo harvey.ai homepage 2026:
- *  - Wordmark "Specter" serifado, sem ícone.
- *  - Nav inline com tracking levemente expandido.
- *  - CTAs: "Entrar" texto + "Solicitar demonstração" botão sólido.
- *  - Utility bar superior fina anunciando a chegada da plataforma.
+ * Header editorial estilo harvey.ai homepage 2026.
+ *
+ * Posicionamento (corrigido):
+ *  - Wordmark "Specter" ENCOSTADO no canto superior esquerdo da
+ *    viewport (não ao container central). Padding lateral grande
+ *    em telas largas para respirar sem perder o "canto".
+ *  - Nav inline centrada de forma absoluta (centro real da tela).
+ *  - Actions ("Entrar" + "Solicitar demonstração") encostados no
+ *    canto superior direito da viewport.
  *
  * Modos visuais:
- *   - over-hero: fundo transparente, texto branco — usado enquanto
- *     o usuário ainda está sobre o vídeo escuro do Hero.
- *   - on-cream: fundo cream com blur e texto ink — quando rola e o
- *     vídeo sai de cena.
+ *  - over-hero: fundo transparente, texto branco — usado enquanto
+ *    o usuário ainda está sobre a cena cinematográfica do Hero.
+ *  - on-cream: fundo cream com blur e texto ink — depois do scroll.
  */
 
 const NAV = [
@@ -30,7 +33,7 @@ export function SiteHeader() {
   const [scrolled, setScrolled] = useState(false)
 
   useEffect(() => {
-    // Threshold ~ 70% da viewport: enquanto o vídeo do Hero ainda
+    // Threshold ~ 70% da viewport: enquanto a cena do Hero ainda
     // ocupar a maior parte da tela, mantemos o header em modo escuro.
     const compute = () => {
       const threshold = Math.max(window.innerHeight * 0.7, 360)
@@ -56,9 +59,7 @@ export function SiteHeader() {
             : "border-white/15 bg-black/45 text-white backdrop-blur-sm",
         )}
       >
-        <span>
-          Specter chega ao Brasil para os escritórios mais exigentes.
-        </span>
+        <span>Specter chega ao Brasil para os escritórios mais exigentes.</span>
         <Link href="#manifesto" className="underline-offset-4 hover:underline">
           Saiba mais
         </Link>
@@ -73,9 +74,20 @@ export function SiteHeader() {
             : "border-b border-transparent bg-transparent text-white",
         )}
       >
-        <div className="mx-auto flex h-16 w-full max-w-[1320px] items-center justify-between px-6 lg:px-10">
-          {/* Wordmark */}
-          <Link href="/" aria-label="Specter — início" className="group">
+        {/*
+         * Layout em 3 zonas largura-total da viewport:
+         *   left  → wordmark colado na borda esquerda real
+         *   center → nav posicionada absoluta no centro da tela
+         *   right → actions coladas na borda direita real
+         * Padding lateral cresce com a largura: 24px → 40px → 56px → 80px.
+         */}
+        <div className="relative flex h-16 w-full items-center px-6 sm:px-10 lg:px-14 xl:px-20">
+          {/* Wordmark — canto superior esquerdo real */}
+          <Link
+            href="/"
+            aria-label="Specter — início"
+            className="z-10 flex shrink-0 items-center"
+          >
             <span
               className={cn(
                 "font-serif text-[26px] leading-none tracking-tight transition-colors duration-300",
@@ -86,14 +98,17 @@ export function SiteHeader() {
             </span>
           </Link>
 
-          {/* Nav */}
-          <nav className="hidden items-center gap-9 md:flex">
+          {/* Nav — centro absoluto da viewport */}
+          <nav
+            className="pointer-events-none absolute left-1/2 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 items-center gap-9 md:flex"
+            aria-label="Navegação principal"
+          >
             {NAV.map((item) => (
               <a
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "text-[13.5px] tracking-[0.005em] transition-colors duration-200",
+                  "pointer-events-auto text-[13.5px] tracking-[0.005em] transition-colors duration-200",
                   scrolled
                     ? "text-foreground/75 hover:text-foreground"
                     : "text-white/80 hover:text-white",
@@ -104,8 +119,8 @@ export function SiteHeader() {
             ))}
           </nav>
 
-          {/* Actions */}
-          <div className="flex items-center gap-5">
+          {/* Actions — canto superior direito real */}
+          <div className="z-10 ml-auto flex shrink-0 items-center gap-5">
             <Link
               href="/login"
               className={cn(

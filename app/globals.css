@@ -423,3 +423,123 @@
   );
   height: 1px;
 }
+
+/* ============================================================
+   Specter Hero — Cinematic motion layers (Harvey-style "video"
+   feel synthesized purely in CSS over a single hero poster).
+   No mp4 needed: Ken Burns + lamp flicker + grain + bloom drift.
+   ============================================================ */
+
+/* Slow camera breathing: zoom 1.0 → 1.10, drift up-left a hair. */
+@keyframes specterKenBurns {
+  0% {
+    transform: scale(1.02) translate3d(0, 0, 0);
+  }
+  100% {
+    transform: scale(1.12) translate3d(-1.6%, -1.1%, 0);
+  }
+}
+
+/* Warm tungsten lamp on the left: a candle-like flicker that
+   never dies all the way down — analog film vibe. */
+@keyframes specterLampFlicker {
+  0%   { opacity: 0.78; }
+  12%  { opacity: 0.92; }
+  24%  { opacity: 0.66; }
+  37%  { opacity: 0.88; }
+  48%  { opacity: 0.74; }
+  61%  { opacity: 0.96; }
+  73%  { opacity: 0.7; }
+  86%  { opacity: 0.9; }
+  100% { opacity: 0.8; }
+}
+
+/* Subtle horizontal bloom drifting across the frame, like a
+   soft rim-light on the lawyer's silhouette. */
+@keyframes specterBloomDrift {
+  0%   { transform: translate3d(-6%, 0, 0); opacity: 0.0; }
+  10%  { opacity: 0.45; }
+  50%  { transform: translate3d(8%, 0, 0); opacity: 0.55; }
+  90%  { opacity: 0.4; }
+  100% { transform: translate3d(18%, 0, 0); opacity: 0.0; }
+}
+
+/* Procedural film grain — small jitter loop that reads as
+   "celluloid running" without drawing attention. */
+@keyframes specterGrainShift {
+  0%   { transform: translate3d(0, 0, 0); }
+  10%  { transform: translate3d(-4%, -3%, 0); }
+  20%  { transform: translate3d(3%, -5%, 0); }
+  30%  { transform: translate3d(-2%, 4%, 0); }
+  40%  { transform: translate3d(2%, 5%, 0); }
+  50%  { transform: translate3d(-5%, -1%, 0); }
+  60%  { transform: translate3d(4%, 1%, 0); }
+  70%  { transform: translate3d(-1%, 5%, 0); }
+  80%  { transform: translate3d(3%, -4%, 0); }
+  90%  { transform: translate3d(-2%, 2%, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+
+/* Vignette breathing: depth of field "settling". */
+@keyframes specterVignettePulse {
+  0%, 100% { opacity: 0.55; }
+  50%      { opacity: 0.72; }
+}
+
+.specter-kenburns {
+  animation: specterKenBurns 28s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.specter-lamp {
+  /* Warm radial glow pinned over the lamp area on the left. */
+  background: radial-gradient(
+    520px circle at 14% 44%,
+    oklch(0.85 0.16 70 / 0.55) 0%,
+    oklch(0.7 0.14 65 / 0.18) 35%,
+    transparent 65%
+  );
+  mix-blend-mode: screen;
+  animation: specterLampFlicker 5.5s ease-in-out infinite;
+  will-change: opacity;
+}
+
+.specter-bloom {
+  background: radial-gradient(
+    900px 380px at 30% 50%,
+    oklch(0.95 0.04 80 / 0.18) 0%,
+    transparent 60%
+  );
+  mix-blend-mode: screen;
+  animation: specterBloomDrift 18s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.specter-vignette {
+  background: radial-gradient(
+    ellipse at center,
+    transparent 35%,
+    oklch(0.05 0.005 80 / 0.55) 100%
+  );
+  animation: specterVignettePulse 11s ease-in-out infinite;
+  will-change: opacity;
+}
+
+.specter-grain {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 400 400' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+  background-size: 280px 280px;
+  opacity: 0.18;
+  mix-blend-mode: overlay;
+  animation: specterGrainShift 1.6s steps(6, end) infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .specter-kenburns,
+  .specter-lamp,
+  .specter-bloom,
+  .specter-vignette,
+  .specter-grain {
+    animation: none !important;
+  }
+}
