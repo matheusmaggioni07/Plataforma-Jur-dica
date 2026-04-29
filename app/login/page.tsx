@@ -6,6 +6,13 @@ export const metadata = {
   description: "Acesso à plataforma Specter.",
 }
 
+/**
+ * Página de login na estética editorial cream da Specter.
+ * Layout dividido em duas colunas:
+ *   - Esquerda (formulário): cream, formulário compacto, headline serif.
+ *   - Direita (testemunho): banda escura com citação institucional.
+ *     Some em mobile.
+ */
 export default async function LoginPage({
   searchParams,
 }: {
@@ -15,81 +22,107 @@ export default async function LoginPage({
   const from = params?.from ?? "/dashboard"
 
   return (
-    <main className="relative min-h-svh w-full overflow-hidden bg-background text-foreground">
-      {/* Background grid + glow */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 opacity-[0.05]"
-        style={{
-          backgroundImage:
-            "linear-gradient(oklch(0.18 0.005 80) 1px, transparent 1px), linear-gradient(90deg, oklch(0.18 0.005 80) 1px, transparent 1px)",
-          backgroundSize: "56px 56px",
-          maskImage:
-            "radial-gradient(ellipse 80% 60% at 50% 40%, black 30%, transparent 80%)",
-          WebkitMaskImage:
-            "radial-gradient(ellipse 80% 60% at 50% 40%, black 30%, transparent 80%)",
-        }}
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute left-1/2 top-1/2 h-[600px] w-[600px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,oklch(0.62_0.11_70_/_0.10)_0%,transparent_70%)]"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute right-1/4 top-1/3 h-[400px] w-[400px] rounded-full bg-[radial-gradient(circle,oklch(0.78_0.13_85_/_0.10)_0%,transparent_70%)]"
-      />
-      <div className="grain" />
-
-      <div className="relative z-10 flex min-h-svh flex-col">
+    <main className="relative grid min-h-svh w-full grid-cols-1 bg-background text-foreground lg:grid-cols-[minmax(0,1fr)_minmax(0,0.95fr)]">
+      {/* ── Coluna esquerda: formulário ───────────────────────────── */}
+      <section className="relative flex min-h-svh flex-col px-6 py-7 sm:px-10 lg:px-14 xl:px-20">
         {/* Top bar */}
-        <header className="flex items-center justify-between px-6 py-6 lg:px-10">
-          <Link href="/" className="group flex items-center gap-2.5" aria-label="Specter — início">
-            <span className="font-serif text-[22px] leading-none tracking-[-0.01em] text-foreground">
-              Specter
-            </span>
+        <header className="flex items-center justify-between">
+          <Link
+            href="/"
+            aria-label="Specter — início"
+            className="font-serif text-[22px] leading-none tracking-[-0.01em] text-foreground"
+          >
+            Specter
           </Link>
           <Link
             href="/"
-            className="text-xs uppercase tracking-[0.22em] text-muted-foreground transition-colors hover:text-foreground"
+            className="text-[12px] tracking-[0.005em] text-muted-foreground transition-colors hover:text-foreground"
           >
             ← Voltar ao site
           </Link>
         </header>
 
-        {/* Centered card */}
-        <div className="flex flex-1 items-center justify-center px-6 pb-16 pt-4 lg:px-10">
-          <div className="w-full max-w-md">
-            <div className="mb-10 flex flex-col items-center text-center">
-              <span className="text-[10px] uppercase tracking-[0.32em] text-muted-foreground">
-                Acesso à plataforma
-              </span>
-              <h1 className="mt-4 font-serif text-4xl leading-tight tracking-tight md:text-5xl">
-                Entre na <span className="italic text-foreground/55">Specter</span>
-              </h1>
-              <p className="mt-4 max-w-sm text-pretty text-sm leading-relaxed text-muted-foreground">
-                Identifique-se com seu e-mail profissional para acessar a
-                plataforma de inteligência jurídica mais avançada do Brasil.
-              </p>
-            </div>
+        {/* Centro */}
+        <div className="flex flex-1 items-center">
+          <div className="w-full max-w-[440px]">
+            <span className="text-[10.5px] uppercase tracking-[0.28em] text-muted-foreground">
+              Acesso à plataforma
+            </span>
+            <h1 className="mt-5 font-serif text-[44px] leading-[1.04] tracking-[-0.02em] text-foreground sm:text-[52px]">
+              Entrar.
+            </h1>
+            <p className="mt-4 max-w-[44ch] text-pretty text-[15px] leading-[1.6] text-muted-foreground">
+              Use seu e-mail profissional para acessar a plataforma de
+              inteligência jurídica reservada às bancas mais exigentes
+              do Brasil.
+            </p>
 
-            <div className="glass-card relative overflow-hidden rounded-2xl p-8">
-              <span
-                aria-hidden
-                className="pointer-events-none absolute -right-24 -top-24 h-56 w-56 rounded-full bg-[radial-gradient(circle,oklch(0.78_0.13_85_/_0.18)_0%,transparent_70%)]"
-              />
+            <div className="mt-10">
               <LoginForm fromPath={from} />
             </div>
 
-            <p className="mt-6 text-center text-[11px] uppercase tracking-[0.22em] text-muted-foreground">
+            <p className="mt-10 text-[11px] uppercase tracking-[0.24em] text-muted-foreground/85">
               Sessão criptografada · Auditoria forense ativa
             </p>
           </div>
         </div>
 
-        <footer className="px-6 pb-8 text-center text-[10px] uppercase tracking-[0.3em] text-muted-foreground lg:px-10">
-          © 2026 Specter · LGPD compliant
+        {/* Footer */}
+        <footer className="text-[10.5px] uppercase tracking-[0.28em] text-muted-foreground">
+          © 2026 Specter · LGPD
         </footer>
-      </div>
+      </section>
+
+      {/* ── Coluna direita: citação editorial em banda escura ─────── */}
+      <aside
+        aria-hidden
+        className="relative hidden overflow-hidden bg-foreground text-background lg:block"
+      >
+        {/* Vinheta sutil de profundidade */}
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              "radial-gradient(ellipse at 60% 30%, oklch(0.28 0.012 80 / 0.6) 0%, transparent 60%), radial-gradient(ellipse at 30% 90%, oklch(0.22 0.008 70 / 0.5) 0%, transparent 60%)",
+          }}
+        />
+        {/* Grid sutil */}
+        <div
+          className="pointer-events-none absolute inset-0 opacity-[0.05]"
+          style={{
+            backgroundImage:
+              "linear-gradient(oklch(0.95 0.005 80) 1px, transparent 1px), linear-gradient(90deg, oklch(0.95 0.005 80) 1px, transparent 1px)",
+            backgroundSize: "64px 64px",
+            maskImage:
+              "radial-gradient(ellipse 80% 70% at 60% 40%, black 30%, transparent 80%)",
+            WebkitMaskImage:
+              "radial-gradient(ellipse 80% 70% at 60% 40%, black 30%, transparent 80%)",
+          }}
+        />
+
+        <div className="relative z-10 flex h-full flex-col justify-between px-14 py-12 xl:px-20">
+          <span className="text-[10.5px] uppercase tracking-[0.28em] text-background/55">
+            Manifesto Specter
+          </span>
+
+          <blockquote className="max-w-[28ch]">
+            <p className="font-serif text-[40px] italic leading-[1.06] tracking-[-0.02em] text-background xl:text-[52px]">
+              A prática leva à perfeição.
+            </p>
+            <footer className="mt-8 text-[12.5px] tracking-[0.005em] text-background/65">
+              Specter · IA reservada às bancas de elite.
+            </footer>
+          </blockquote>
+
+          <div className="flex items-baseline gap-8 text-[10.5px] uppercase tracking-[0.28em] text-background/45">
+            <span>São Paulo</span>
+            <span>Brasília</span>
+            <span>Rio de Janeiro</span>
+            <span>Lisboa</span>
+            <span>Miami</span>
+          </div>
+        </div>
+      </aside>
     </main>
   )
 }

@@ -1,5 +1,6 @@
 import Image from "next/image"
 import Link from "next/link"
+import { SpecterLink } from "./specter-link"
 
 /**
  * Hero — capa cinematográfica estilo "harvey.ai homepage 2026".
@@ -90,12 +91,12 @@ export function Hero() {
 
         {/* CTAs */}
         <div className="mt-10 flex flex-wrap items-center gap-x-8 gap-y-4 sm:mt-12">
-          <Link
+          <SpecterLink
             href="/signup"
             className="inline-flex h-12 items-center rounded-md bg-ink-foreground px-7 text-[13.5px] font-medium tracking-[0.005em] text-ink shadow-[0_8px_24px_-12px_oklch(0_0_0/0.6)] transition-[transform,filter] duration-200 hover:scale-[1.01] hover:brightness-[1.03]"
           >
             Solicitar demonstração
-          </Link>
+          </SpecterLink>
           <Link
             href="#plataforma"
             className="text-[13.5px] tracking-[0.005em] text-ink-foreground/85 underline-offset-[6px] transition-colors hover:text-ink-foreground hover:underline"

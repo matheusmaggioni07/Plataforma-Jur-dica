@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react"
 import Link from "next/link"
 import { useFormStatus } from "react-dom"
-import { Eye, EyeOff, Loader2, ShieldCheck } from "lucide-react"
+import { Eye, EyeOff, Loader2 } from "lucide-react"
 import { loginAction } from "@/lib/auth-actions"
 import { initialAuthState } from "@/lib/auth-types"
 
@@ -13,7 +13,7 @@ function SubmitButton() {
     <button
       type="submit"
       disabled={pending}
-      className="gold-button mt-2 inline-flex h-12 items-center justify-center gap-2 rounded-lg text-sm font-medium tracking-wide text-black disabled:opacity-70"
+      className="dark-button mt-2 inline-flex h-12 items-center justify-center gap-2 rounded-md text-[13.5px] font-medium tracking-[0.005em] disabled:cursor-not-allowed disabled:opacity-70"
     >
       {pending ? (
         <>
@@ -21,10 +21,7 @@ function SubmitButton() {
           Autenticando…
         </>
       ) : (
-        <>
-          <ShieldCheck className="h-4 w-4" />
-          Entrar no Terminal
-        </>
+        <>Entrar na Specter</>
       )}
     </button>
   )
@@ -35,18 +32,14 @@ export function LoginForm({ fromPath = "/dashboard" }: { fromPath?: string }) {
   const [showPassword, setShowPassword] = useState(false)
 
   return (
-    <form
-      action={formAction}
-      className="relative z-10 flex flex-col gap-5"
-      noValidate
-    >
+    <form action={formAction} className="flex flex-col gap-5" noValidate>
       <input type="hidden" name="next" value={fromPath} />
 
-      {/* Email */}
+      {/* E-mail */}
       <div className="flex flex-col gap-2">
         <label
           htmlFor="email"
-          className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground"
+          className="text-[10.5px] uppercase tracking-[0.24em] text-muted-foreground"
         >
           E-mail profissional
         </label>
@@ -57,7 +50,7 @@ export function LoginForm({ fromPath = "/dashboard" }: { fromPath?: string }) {
           autoComplete="email"
           placeholder="advogado@escritorio.adv.br"
           defaultValue={state?.values?.email ?? ""}
-          className="h-12 rounded-lg border border-border/80 bg-background/60 px-4 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20"
+          className="h-12 rounded-md border border-border bg-card px-4 text-[14px] text-foreground placeholder:text-muted-foreground/55 outline-none transition-all focus:border-foreground/40 focus:ring-2 focus:ring-foreground/10"
           required
         />
       </div>
@@ -67,13 +60,16 @@ export function LoginForm({ fromPath = "/dashboard" }: { fromPath?: string }) {
         <div className="flex items-center justify-between">
           <label
             htmlFor="password"
-            className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground"
+            className="text-[10.5px] uppercase tracking-[0.24em] text-muted-foreground"
           >
             Senha
           </label>
-          <span className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground/60">
-            Mín. 6 caracteres
-          </span>
+          <Link
+            href="#"
+            className="text-[10.5px] uppercase tracking-[0.24em] text-muted-foreground transition-colors hover:text-foreground"
+          >
+            Esqueci
+          </Link>
         </div>
         <div className="relative">
           <input
@@ -82,7 +78,7 @@ export function LoginForm({ fromPath = "/dashboard" }: { fromPath?: string }) {
             type={showPassword ? "text" : "password"}
             autoComplete="current-password"
             placeholder="••••••••••••"
-            className="h-12 w-full rounded-lg border border-border/80 bg-background/60 px-4 pr-12 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20"
+            className="h-12 w-full rounded-md border border-border bg-card px-4 pr-12 text-[14px] text-foreground placeholder:text-muted-foreground/55 outline-none transition-all focus:border-foreground/40 focus:ring-2 focus:ring-foreground/10"
             required
             minLength={6}
           />
@@ -92,7 +88,6 @@ export function LoginForm({ fromPath = "/dashboard" }: { fromPath?: string }) {
             className="absolute inset-y-0 right-0 z-20 flex items-center justify-center px-3 text-muted-foreground transition-colors hover:text-foreground focus:text-foreground focus:outline-none"
             aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
             aria-pressed={showPassword}
-            tabIndex={0}
           >
             {showPassword ? (
               <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -103,11 +98,11 @@ export function LoginForm({ fromPath = "/dashboard" }: { fromPath?: string }) {
         </div>
       </div>
 
-      {/* Error */}
+      {/* Erro vindo da server action */}
       {state?.error && (
         <div
           role="alert"
-          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive-foreground"
+          className="rounded-md border border-destructive/35 bg-destructive/[0.06] px-3.5 py-2.5 text-[12.5px] leading-snug text-destructive"
         >
           {state.error}
         </div>
@@ -115,13 +110,13 @@ export function LoginForm({ fromPath = "/dashboard" }: { fromPath?: string }) {
 
       <SubmitButton />
 
-      <p className="text-center text-xs text-muted-foreground">
+      <p className="mt-1 text-[12.5px] text-muted-foreground">
         Ainda não tem acesso?{" "}
         <Link
           href="/signup"
-          className="font-medium text-foreground underline-offset-4 transition-colors hover:text-gold hover:underline"
+          className="font-medium text-foreground underline-offset-4 transition-colors hover:underline"
         >
-          Criar conta
+          Solicitar demonstração
         </Link>
       </p>
     </form>

@@ -1,4 +1,4 @@
-import Link from "next/link"
+import { SpecterLink } from "./specter-link"
 
 /**
  * CTA final — banda escura com manchete editorial e único botão claro.
@@ -15,12 +15,12 @@ export function CtaFinal() {
           Coloque a Specter na sua banca.
         </h2>
 
-        <Link
+        <SpecterLink
           href="/signup"
           className="inline-flex h-12 w-fit items-center rounded-md bg-background px-6 text-[13.5px] font-medium tracking-[0.005em] text-foreground transition-colors hover:bg-secondary"
         >
           Solicitar demonstração
-        </Link>
+        </SpecterLink>
       </div>
     </section>
   )

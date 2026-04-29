@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { useEffect, useState } from "react"
 import { cn } from "@/lib/utils"
+import { SpecterLink } from "./specter-link"
 
 /**
  * Header editorial estilo harvey.ai homepage 2026.
@@ -121,7 +122,7 @@ export function SiteHeader() {
 
           {/* Actions — canto superior direito real */}
           <div className="z-10 ml-auto flex shrink-0 items-center gap-5">
-            <Link
+            <SpecterLink
               href="/login"
               className={cn(
                 "hidden text-[13.5px] tracking-[0.005em] transition-colors duration-200 sm:inline",
@@ -131,8 +132,8 @@ export function SiteHeader() {
               )}
             >
               Entrar
-            </Link>
-            <Link
+            </SpecterLink>
+            <SpecterLink
               href="/signup"
               className={cn(
                 "inline-flex h-9 items-center rounded-md px-4 text-[12.5px] font-medium tracking-[0.01em] transition-[transform,filter,background-color,color] duration-200",
@@ -142,7 +143,7 @@ export function SiteHeader() {
               )}
             >
               Solicitar demonstração
-            </Link>
+            </SpecterLink>
           </div>
         </div>
       </header>

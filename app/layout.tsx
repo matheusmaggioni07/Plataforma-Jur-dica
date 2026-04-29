@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next"
 import { Inter, Fraunces, Geist_Mono } from "next/font/google"
 import { Analytics } from "@vercel/analytics/next"
+import { SpecterTransitionProvider } from "@/components/specter-transition"
 import "./globals.css"
 
 const inter = Inter({
@@ -63,7 +64,7 @@ export default function RootLayout({
       className={`${inter.variable} ${fraunces.variable} ${geistMono.variable} bg-background`}
     >
       <body className="font-sans antialiased bg-background text-foreground selection:bg-gold/25">
-        {children}
+        <SpecterTransitionProvider>{children}</SpecterTransitionProvider>
         {process.env.NODE_ENV === "production" && <Analytics />}
       </body>
     </html>

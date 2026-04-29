@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react"
 import Link from "next/link"
 import { useFormStatus } from "react-dom"
-import { Eye, EyeOff, Loader2, Sparkles } from "lucide-react"
+import { Eye, EyeOff, Loader2 } from "lucide-react"
 import { signupAction } from "@/lib/auth-actions"
 import { initialAuthState } from "@/lib/auth-types"
 
@@ -13,7 +13,7 @@ function SubmitButton() {
     <button
       type="submit"
       disabled={pending}
-      className="gold-button mt-2 inline-flex h-12 items-center justify-center gap-2 rounded-lg text-sm font-medium tracking-wide text-black disabled:opacity-70"
+      className="dark-button mt-2 inline-flex h-12 items-center justify-center gap-2 rounded-md text-[13.5px] font-medium tracking-[0.005em] disabled:cursor-not-allowed disabled:opacity-70"
     >
       {pending ? (
         <>
@@ -21,14 +21,18 @@ function SubmitButton() {
           Criando conta…
         </>
       ) : (
-        <>
-          <Sparkles className="h-4 w-4" />
-          Reivindicar acesso
-        </>
+        <>Reivindicar acesso</>
       )}
     </button>
   )
 }
+
+const FIELD_INPUT =
+  "h-12 rounded-md border border-border bg-card px-4 text-[14px] text-foreground placeholder:text-muted-foreground/55 outline-none transition-all focus:border-foreground/40 focus:ring-2 focus:ring-foreground/10"
+const LABEL =
+  "text-[10.5px] uppercase tracking-[0.24em] text-muted-foreground"
+const HINT =
+  "text-[10.5px] uppercase tracking-[0.24em] text-muted-foreground/65"
 
 export function SignupForm() {
   const [state, formAction] = useActionState(signupAction, initialAuthState)
@@ -43,17 +47,10 @@ export function SignupForm() {
     confirmPassword.length > 0 && password !== confirmPassword
 
   return (
-    <form
-      action={formAction}
-      className="relative z-10 flex flex-col gap-5"
-      noValidate
-    >
+    <form action={formAction} className="flex flex-col gap-5" noValidate>
       {/* Nome */}
       <div className="flex flex-col gap-2">
-        <label
-          htmlFor="name"
-          className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground"
-        >
+        <label htmlFor="name" className={LABEL}>
           Nome completo
         </label>
         <input
@@ -61,19 +58,16 @@ export function SignupForm() {
           name="name"
           type="text"
           autoComplete="name"
-          placeholder="Saul Goodman"
+          placeholder="Seu nome"
           defaultValue={state?.values?.name ?? ""}
-          className="h-12 rounded-lg border border-border/80 bg-background/60 px-4 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20"
+          className={FIELD_INPUT}
           required
         />
       </div>
 
-      {/* Email */}
+      {/* E-mail */}
       <div className="flex flex-col gap-2">
-        <label
-          htmlFor="email"
-          className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground"
-        >
+        <label htmlFor="email" className={LABEL}>
           E-mail profissional
         </label>
         <input
@@ -83,7 +77,7 @@ export function SignupForm() {
           autoComplete="email"
           placeholder="advogado@escritorio.adv.br"
           defaultValue={state?.values?.email ?? ""}
-          className="h-12 rounded-lg border border-border/80 bg-background/60 px-4 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20"
+          className={FIELD_INPUT}
           required
         />
       </div>
@@ -91,15 +85,10 @@ export function SignupForm() {
       {/* OAB opcional */}
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
-          <label
-            htmlFor="oab"
-            className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground"
-          >
+          <label htmlFor="oab" className={LABEL}>
             Número da OAB
           </label>
-          <span className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground/60">
-            Opcional
-          </span>
+          <span className={HINT}>Opcional</span>
         </div>
         <input
           id="oab"
@@ -108,22 +97,17 @@ export function SignupForm() {
           autoComplete="off"
           placeholder="Ex.: SP-123456"
           defaultValue={state?.values?.oab ?? ""}
-          className="h-12 rounded-lg border border-border/80 bg-background/60 px-4 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20"
+          className={FIELD_INPUT}
         />
       </div>
 
       {/* Senha */}
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
-          <label
-            htmlFor="password"
-            className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground"
-          >
+          <label htmlFor="password" className={LABEL}>
             Senha
           </label>
-          <span className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground/60">
-            Mín. 6 caracteres
-          </span>
+          <span className={HINT}>Mín. 6 caracteres</span>
         </div>
         <div className="relative">
           <input
@@ -134,7 +118,7 @@ export function SignupForm() {
             placeholder="••••••••••••"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="h-12 w-full rounded-lg border border-border/80 bg-background/60 px-4 pr-12 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-all focus:border-gold/50 focus:ring-2 focus:ring-gold/20"
+            className={FIELD_INPUT + " w-full pr-12"}
             required
             minLength={6}
           />
@@ -144,7 +128,6 @@ export function SignupForm() {
             className="absolute inset-y-0 right-0 z-20 flex items-center justify-center px-3 text-muted-foreground transition-colors hover:text-foreground focus:text-foreground focus:outline-none"
             aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
             aria-pressed={showPassword}
-            tabIndex={0}
           >
             {showPassword ? (
               <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -158,17 +141,16 @@ export function SignupForm() {
       {/* Confirmar senha */}
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
-          <label
-            htmlFor="confirmPassword"
-            className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground"
-          >
+          <label htmlFor="confirmPassword" className={LABEL}>
             Confirmar senha
           </label>
           {confirmPassword.length > 0 && (
             <span
               className={
-                "text-[10px] uppercase tracking-[0.22em] " +
-                (passwordsMatch ? "text-emerald-400/80" : "text-destructive/80")
+                "text-[10.5px] uppercase tracking-[0.24em] " +
+                (passwordsMatch
+                  ? "text-emerald-700/80"
+                  : "text-destructive/85")
               }
             >
               {passwordsMatch ? "Coincide" : "Não coincide"}
@@ -185,10 +167,10 @@ export function SignupForm() {
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             className={
-              "h-12 w-full rounded-lg border bg-background/60 px-4 pr-12 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-all focus:ring-2 " +
+              "h-12 w-full rounded-md border bg-card px-4 pr-12 text-[14px] text-foreground placeholder:text-muted-foreground/55 outline-none transition-all focus:ring-2 " +
               (passwordsMismatch
-                ? "border-destructive/60 focus:border-destructive focus:ring-destructive/20"
-                : "border-border/80 focus:border-gold/50 focus:ring-gold/20")
+                ? "border-destructive/55 focus:border-destructive focus:ring-destructive/15"
+                : "border-border focus:border-foreground/40 focus:ring-foreground/10")
             }
             required
             minLength={6}
@@ -197,9 +179,10 @@ export function SignupForm() {
             type="button"
             onClick={() => setShowConfirm((v) => !v)}
             className="absolute inset-y-0 right-0 z-20 flex items-center justify-center px-3 text-muted-foreground transition-colors hover:text-foreground focus:text-foreground focus:outline-none"
-            aria-label={showConfirm ? "Ocultar confirmação" : "Mostrar confirmação"}
+            aria-label={
+              showConfirm ? "Ocultar confirmação" : "Mostrar confirmação"
+            }
             aria-pressed={showConfirm}
-            tabIndex={0}
           >
             {showConfirm ? (
               <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -214,7 +197,7 @@ export function SignupForm() {
       {state?.error && (
         <div
           role="alert"
-          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive-foreground"
+          className="rounded-md border border-destructive/35 bg-destructive/[0.06] px-3.5 py-2.5 text-[12.5px] leading-snug text-destructive"
         >
           {state.error}
         </div>
@@ -222,19 +205,19 @@ export function SignupForm() {
 
       <SubmitButton />
 
-      <p className="text-center text-xs text-muted-foreground">
+      <p className="mt-1 text-[12.5px] text-muted-foreground">
         Já tem conta?{" "}
         <Link
           href="/login"
-          className="font-medium text-foreground underline-offset-4 transition-colors hover:text-gold hover:underline"
+          className="font-medium text-foreground underline-offset-4 transition-colors hover:underline"
         >
           Entrar
         </Link>
       </p>
 
-      <p className="text-center text-[10px] leading-relaxed text-muted-foreground">
-        Ao criar sua conta você concorda com os Termos de Uso e a Política de
-        Privacidade.
+      <p className="text-[11px] leading-relaxed text-muted-foreground/85">
+        Ao solicitar acesso, você concorda com os Termos de Uso e a
+        Política de Privacidade.
       </p>
     </form>
   )

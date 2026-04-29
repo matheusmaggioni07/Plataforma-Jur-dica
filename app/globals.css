@@ -543,3 +543,54 @@
     animation: none !important;
   }
 }
+
+/* ============================================================
+   Specter splash — transição entre rotas (estilo harvey.ai).
+   Card branco e monograma "S" sobem juntos com easing premium.
+   ============================================================ */
+
+@keyframes specterSplashCardIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.86);
+    filter: blur(4px);
+  }
+  60% {
+    opacity: 1;
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes specterSplashLetterIn {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+    letter-spacing: 0.04em;
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    letter-spacing: -0.02em;
+  }
+}
+
+.specter-splash-card.specter-splash-in {
+  animation: specterSplashCardIn 520ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+.specter-splash-card.specter-splash-in .specter-splash-letter {
+  animation: specterSplashLetterIn 620ms cubic-bezier(0.22, 0.61, 0.36, 1) 80ms both;
+  display: inline-block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .specter-splash-card.specter-splash-in,
+  .specter-splash-card.specter-splash-in .specter-splash-letter {
+    animation: none !important;
+  }
+}
