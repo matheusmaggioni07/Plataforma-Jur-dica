@@ -1461,7 +1461,7 @@ export const PECAS: Peca[] = [
         label: "Preliminares de admissibilidade (se houver)",
         type: "textarea",
         placeholder:
-          "Intempestividade, deserção, falta de prequestionamento, ausência de impugnaç��o específica (Súm. 182/STJ), reexame de prova (Súm. 7/STJ), etc.",
+          "Intempestividade, deserção, falta de prequestionamento, ausência de impugnaç����o específica (Súm. 182/STJ), reexame de prova (Súm. 7/STJ), etc.",
         optional: true,
         rows: 3,
         span: 2,
@@ -2164,7 +2164,7 @@ export const PECAS: Peca[] = [
         "Qualificação do querelante e do querelado",
         "I — Da legitimidade ativa (vítima ou representante legal)",
         "II — Da tempestividade (prazo decadencial de 6 meses do conhecimento da autoria — CP 103)",
-        "III — Da narrativa do fato (com todas as circunstâncias e a literalidade da ofensa)",
+        "III �� Da narrativa do fato (com todas as circunstâncias e a literalidade da ofensa)",
         "IV — Da capitulação penal (tipo, qualificadoras, agravantes)",
         "V — Do rol de testemunhas (até 8 — CPP 401)",
         "VI — Dos Pedidos (recebimento, citação, instrução e condenação)",
@@ -4510,10 +4510,16 @@ export function groupedCatalog(): { category: PecaCategory; items: Peca[] }[] {
 /**
  * Constrói o user prompt com os dados do caso, mapeando cada campo
  * pelo seu label real para que o modelo entenda o contexto.
+ *
+ * `sherlockIntel`, quando presente, é um briefing de inteligência vindo
+ * do módulo Sherlock (CNPJ/QSA/OSINT). É colocado em uma seção separada
+ * e PRIMEIRA do prompt — dando à IA contexto factual sobre as partes
+ * antes que ela leia os campos preenchidos pelo usuário.
  */
 export function buildPecaPrompt(
   peca: Peca,
   values: Record<string, string>,
+  sherlockIntel?: string | null,
 ): string {
   const partes = peca.fields
     .map((f) => {
@@ -4526,12 +4532,21 @@ export function buildPecaPrompt(
     .filter((x): x is string => Boolean(x))
     .join("\n\n")
 
-  return [
-    `# PEÇA: ${peca.label}`,
-    "",
-    "## DADOS DO CASO",
-    partes,
-  ].join("\n")
+  const sections: string[] = [`# PEÇA: ${peca.label}`, ""]
+
+  const intel = (sherlockIntel ?? "").trim()
+  if (intel) {
+    sections.push(
+      "## INTELIGÊNCIA EXTERNA — BRIEFING DO SHERLOCK",
+      "Este bloco contém dados objetivos e auditáveis (Receita Federal, QSA, OSINT) coletados pelo módulo investigativo Sherlock. USE para qualificar com precisão a parte investigada (razão social, CNPJ/CPF, endereço, situação cadastral, sócios) e para enriquecer 'Dos Fatos' com fontes específicas. NÃO invente dados quando este briefing já os fornece.",
+      "",
+      intel,
+      "",
+    )
+  }
+
+  sections.push("## DADOS DO CASO", partes)
+  return sections.join("\n")
 }
 
 /**
@@ -4570,5 +4585,16 @@ export function buildPecaSystemPrompt(peca: Peca): string {
     `- A saída deve ser SOMENTE a peça pronta para juntada — sem preâmbulo do tipo "aqui está a peça", sem comentários meta, sem explicação posterior.`,
     `- NUNCA exponha pensamento intermediário, raciocínio em primeira pessoa ou tags <think>. Entregue apenas o produto final.`,
     `- A peça pode ser refinada depois pelo Harvey (calibrador jurimétrico ao perfil do juiz). Você não precisa adaptar tom ao julgador agora; foque na excelência técnica universal.`,
+    ``,
+    `## REGRAS DE QUALIFICAÇÃO E DADOS DAS PARTES (CRÍTICO)`,
+    `- Se houver bloco "INTELIGÊNCIA EXTERNA — BRIEFING DO SHERLOCK", trate-o como FONTE PRIMÁRIA dos dados objetivos: razão social, CNPJ/CPF, endereço completo, situação cadastral, QSA. USE esses dados literalmente para qualificar a parte e enriquecer os fatos. JAMAIS interprete cabeçalhos como "# Inteligência Sherlock — alvo: …" como sendo o nome da parte; eles são apenas títulos de seção do briefing.`,
+    `- Se algum dado de qualificação NÃO for fornecido (nem nos campos preenchidos pelo usuário, nem no briefing Sherlock), NUNCA invente. Use placeholders entre colchetes para o advogado preencher: [nacionalidade], [estado civil], [profissão], [RG nº ... SSP/UF], [CPF nº ...], [endereço completo], [e-mail]. NUNCA escreva "CPF nº 000.000.000-00" ou endereços genéricos como "Rua do Progresso, 123" — placeholder explícito é obrigatório.`,
+    `- A "Qualificação do Autor / Requerente" e "Qualificação do Réu / Requerido" devem refletir EXATAMENTE quem o usuário identificou nesses campos. Não confunda partes; não inverta autor com réu; não use o cabeçalho do briefing como nome.`,
+    ``,
+    `## REGRAS DE COMPLETUDE (CRÍTICO)`,
+    `- A peça DEVE ser entregue COMPLETA, do endereçamento ao fecho com "${peca.spec.fechamento}" e linha de assinatura "[Nome do Advogado] — OAB/UF nº [número]". JAMAIS pare a peça no meio de uma seção (ex.: terminar em "II — Do Direito" sem chegar nos pedidos).`,
+    `- Toda seção declarada em "ESTRUTURA OBRIGATÓRIA DA PEÇA" deve aparecer no documento final. Se uma seção for inaplicável ao caso (ex.: não houver tutela de urgência), você pode resumi-la em uma frase ou suprimi-la — mas as seções essenciais (Endereçamento, Qualificação, Fatos, Direito, Pedidos, Valor da Causa quando aplicável, Provas, Fecho) são INEGOCIÁVEIS.`,
+    `- Para "Petição Inicial", os pedidos devem ser numerados (a, b, c…) e cobrir: citação do réu, procedência integral, condenação ao valor principal + correção + juros, custas e honorários, pedido de produção de provas, e (quando cabível) gratuidade de justiça e tutela de urgência específica.`,
+    `- Se o limite de tokens estiver chegando ao fim, PRIORIZE concluir os pedidos, valor da causa e fecho — pode encurtar a fundamentação doutrinária se necessário, mas NUNCA entregue peça pela metade.`,
   ].join("\n")
 }

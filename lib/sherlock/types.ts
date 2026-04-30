@@ -1,4 +1,4 @@
-import type { QsaInsight, SherlockCnpjData } from "./brasilapi"
+import type { QsaInsight, SherlockCnpjData, SherlockCpfData } from "./brasilapi"
 import type { OsintHit } from "./osint"
 
 /**
@@ -11,6 +11,7 @@ export interface SherlockScanResult {
   target: string
   kind: "cnpj" | "cpf" | "nome"
   cnpj_data: SherlockCnpjData | null
+  cpf_data: SherlockCpfData | null
   qsa_insight: QsaInsight | null
   osint: {
     hits: OsintHit[]

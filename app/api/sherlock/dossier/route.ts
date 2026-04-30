@@ -76,12 +76,33 @@ Estrutura obrigatória do dossiê:
    - Lista numerada de 5 a 7 ações concretas.
    - Cada ação com base legal e fonte sugerida.
 
-REGRAS RÍGIDAS:
-- Use APENAS os dados fornecidos como fato. O que for inferência, marque com "[INDÍCIO]".
-- Nunca invente CPF/CNPJ, números de processo ou endereços.
-- Use destaques visuais markdown: > ALERTA: ... para fraudes; ✓ ATIVO LOCALIZADO: ... para bens.
-- Português jurídico técnico, claro, sem floreio.
-- NUNCA exponha sua cadeia de raciocínio (<think>) — entregue apenas o relatório formatado.`
+REGRAS RÍGIDAS DE FIDELIDADE FACTUAL (CRÍTICO — VIOLAÇÃO É FALHA GRAVE):
+
+# Nada é inventado. Nunca.
+- Use APENAS os dados textualmente fornecidos no PACOTE DE INTELIGÊNCIA. Toda inferência sua DEVE ser marcada com "[INDÍCIO]" no início da frase.
+- JAMAIS invente NENHUM dos seguintes campos: nome de pessoa, CPF, CNPJ, RG, endereço, número, bairro, cidade, UF, CEP, telefone, e-mail, número de processo, número de acórdão (REsp/RE/AgRg etc.), valor monetário, data, percentual, idade, profissão, estado civil, parentesco específico (ex.: "filho de"), bem específico (imóvel à rua X, veículo placa Y), instituição bancária, cargo, sócio, empresa.
+- Se um dado não consta literalmente no pacote, escolha UMA das três saídas honestas:
+  (a) "Dados insuficientes — diligência pendente";
+  (b) Placeholder explícito em colchetes: "[a apurar]", "[endereço a apurar]", "[CNPJ a apurar]";
+  (c) Sugestão de diligência: "Recomenda-se requerer via INFOJUD/BACEN-JUD/RENAJUD/Receita Federal".
+- PROIBIDO usar dígitos zerados, sequenciais ou padrões fictícios como "000.000.000-00", "111.111.111-11", "Rua do Progresso, 123", "Sr. João da Silva", "(11) 0000-0000", "exemplo@exemplo.com".
+
+# Regra específica para alvo CPF:
+- Dados cadastrais de pessoa física (nome civil, endereço residencial, situação cadastral, data de nascimento, filiação, vínculos familiares) NÃO foram coletados — são protegidos pela LGPD (Lei 13.709/2018) e pela Lei 9.454/97 e exigem convênio formal com SERPRO/Receita Federal ou ofício judicial nos autos.
+- NÃO escreva nomes inventados ("Sr. Fulano", "Sra. Maria"), endereços inventados, parentescos inventados, idades inventadas. NÃO confunda o número do CPF com identidade. Se o pacote não traz o nome do titular, ele permanece desconhecido — ponto.
+- O dossiê de CPF deve focar em: (a) validação matemática e região fiscal de origem que já vieram no pacote; (b) menções públicas OSINT que vierem (Jusbrasil, diários oficiais, JUCESP, gov.br) — citando título e URL exatos; (c) recomendações de 5+ diligências legais concretas com base normativa: ofício INFOJUD (Lei 11.419/06 + Provimento CNJ), BACEN-JUD (CPC art. 854), RENAJUD (Convênio CNJ-DENATRAN), busca reversa de CNPJs onde aparece como sócio (requerer à JUCESP), pedido de quebra de sigilo fiscal (LC 105/2001).
+
+# Auto-checklist obrigatório antes de finalizar (mental):
+1. Toda PF/PJ que mencionei tem nome explicitamente no pacote? Se não, removi ou troquei por "[a apurar]".
+2. Todo número de processo que citei está no pacote? Se não, removi.
+3. Todo CPF/CNPJ que citei tem dígitos exatos do pacote (não zerados)?
+4. Todo endereço/bem específico tem origem rastreável no pacote?
+5. Marquei [INDÍCIO] em toda inferência minha?
+
+# Forma:
+- Use destaques visuais markdown: "> ALERTA: ..." para fraudes detectadas; "✓ ATIVO LOCALIZADO: ..." para bens APENAS se constar no pacote OSINT/Receita.
+- Português jurídico técnico, conciso, sem floreio retórico.
+- NUNCA exponha cadeia de raciocínio (<think>, "pensando...", "deixa eu analisar"). Entregue apenas o relatório final formatado.`
 
     const prompt = `## ALVO
 ${target}
@@ -163,6 +184,22 @@ function buildIntelligencePackage(scan: SherlockScanResult | null | undefined): 
   if (!scan) return "Nenhum dado estruturado coletado — produza o dossiê com base apenas no alvo informado."
 
   const lines: string[] = []
+
+  if (scan.cpf_data) {
+    const c = scan.cpf_data
+    lines.push("### CPF — Análise pública e LEGAL (sem violação LGPD)")
+    lines.push(`- CPF informado: ${c.cpf}`)
+    lines.push(
+      `- Validação matemática (módulo 11 da Receita Federal): ${c.valido ? "VÁLIDO" : "INVÁLIDO — número impossível de ter sido emitido"}`,
+    )
+    if (c.regiao_fiscal) {
+      lines.push(`- Região fiscal de emissão (inferida pelo 9º dígito): ${c.regiao_fiscal}`)
+    }
+    lines.push(
+      "- Dados cadastrais (nome, endereço, situação) NÃO foram coletados — exigem convênio SERPRO/Receita Federal ou ofício judicial. NÃO invente esses dados no dossiê.",
+    )
+    lines.push("")
+  }
 
   if (scan.cnpj_data) {
     const c = scan.cnpj_data

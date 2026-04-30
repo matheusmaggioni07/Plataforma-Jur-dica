@@ -100,30 +100,49 @@ export async function mineOsintForTarget(
 
   const t = target.replace(/"/g, "")
 
+  /**
+   * Estratégia de queries: priorizar fontes OFICIAIS site-restricted
+   * para reduzir ruído e garantir que cada hit seja verificável.
+   * Cada lista é otimizada para o tipo de alvo.
+   */
   let queries: string[]
   if (kind === "cnpj") {
     queries = [
-      `"${t}" (leilão OR edital OR penhora OR arrematação)`,
-      `"${t}" (jusbrasil OR escavador OR JUCESP OR junta comercial)`,
-      `"${t}" (recuperação judicial OR falência OR insolvência)`,
-      `"${t}" (sócio OR administrador OR procurador)`,
-      `"${t}" diário oficial`,
+      `"${t}" site:gov.br`,
+      `"${t}" site:jusbrasil.com.br OR site:escavador.com`,
+      `"${t}" (leilão OR edital OR arrematação OR penhora)`,
+      `"${t}" ("recuperação judicial" OR falência OR insolvência)`,
+      `"${t}" site:jucesp.gov.br OR site:juceesp.gov.br OR "junta comercial"`,
+      `"${t}" "diário oficial"`,
+      `"${t}" (sócio OR administrador OR procurador OR diretor)`,
     ]
   } else if (kind === "cpf") {
+    /**
+     * Queries para CPF: dados pessoais não são acessíveis por API pública
+     * (LGPD/Lei 9.454/97), MAS o número pode aparecer indexado em fontes
+     * oficiais públicas — diários, editais, processos, JUCESP. Aqui
+     * maximizamos legalmente o que é coletável.
+     */
     queries = [
-      `"${t}" (jusbrasil OR escavador)`,
-      `"${t}" (leilão OR edital OR penhora)`,
+      `"${t}" site:jusbrasil.com.br OR site:escavador.com`,
+      `"${t}" site:gov.br`,
+      `"${t}" site:diariodajustica.gov.br OR site:imprensaoficial.com.br`,
+      `"${t}" site:jucesp.gov.br OR "junta comercial"`,
+      `"${t}" (leilão OR edital OR penhora OR arrematação)`,
       `"${t}" (sócio OR administrador OR diretor)`,
-      `"${t}" (linkedin OR instagram OR facebook)`,
-      `"${t}" diário oficial`,
+      `"${t}" ("citação" OR "intimação" OR "execução fiscal")`,
+      `"${t}" (linkedin.com OR "linkedin")`,
     ]
   } else {
     queries = [
-      `"${t}" (jusbrasil OR escavador OR JUCESP)`,
+      `"${t}" site:jusbrasil.com.br OR site:escavador.com`,
+      `"${t}" site:gov.br`,
+      `"${t}" site:jucesp.gov.br OR "junta comercial" OR JUCEMG OR JUCERJA`,
       `"${t}" (leilão OR edital OR penhora OR arrematação)`,
       `"${t}" (sócio OR administrador OR CEO OR diretor)`,
       `"${t}" (linkedin OR instagram OR facebook)`,
-      `"${t}" (recuperação judicial OR falência)`,
+      `"${t}" ("recuperação judicial" OR falência OR insolvência)`,
+      `"${t}" "diário oficial"`,
     ]
   }
 

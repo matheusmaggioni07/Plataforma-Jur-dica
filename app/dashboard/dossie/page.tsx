@@ -17,6 +17,8 @@ import {
   ExternalLink,
   Network,
   ScrollText,
+  UserSearch,
+  ShieldAlert,
 } from "lucide-react"
 import { DashboardTopbar } from "@/components/dashboard/topbar"
 import { PageHeader } from "@/components/dashboard/page-header"
@@ -147,7 +149,7 @@ export default function SherlockPage() {
             <span className="font-serif italic text-foreground">Desnuda o devedor.</span>
           </>
         }
-        description="Unidade de inteligência investigativa e busca patrimonial avançada. Varre BrasilAPI, ReceitaWS, juntas comerciais, editais de leilão, Jusbrasil/Escavador e cruza redes sociais para detectar fraude à execução. Toda a coleta usa fontes públicas e gratuitas."
+        description="Unidade de inteligência investigativa e busca patrimonial avançada. Para CNPJ: BrasilAPI + ReceitaWS (espelho da Receita Federal) com QSA completo e detecção de laranja. Para CPF: validação oficial pelo algoritmo módulo 11, inferência de região fiscal e cruzamento OSINT em fontes abertas — dados pessoais cadastrais exigem convênio SERPRO ou ofício judicial e NUNCA são inventados. Toda coleta é pública, gratuita e auditável."
       />
 
       <div className="px-6 py-8 lg:px-8">
@@ -162,11 +164,14 @@ export default function SherlockPage() {
               <span className="flex h-1.5 w-1.5 rounded-full bg-asset-green animate-sherlock-pulse" />
               <span>SHERLOCK · OSINT GRID v1.0</span>
             </div>
-            <div className="hidden items-center gap-5 md:flex">
-              <span>FONTE · BRASIL_API</span>
-              <span>FONTE · RECEITA_WS</span>
-              <span>FONTE · GOOGLE_CSE</span>
-              <span className="text-asset-green">SECURE</span>
+            <div className="hidden items-center gap-4 md:flex">
+              <span>BRASILAPI</span>
+              <span>RECEITAWS</span>
+              <span>MINHARECEITA</span>
+              <span>CNPJ.WS</span>
+              <span>OPENCNPJ</span>
+              <span>GOOGLE_CSE</span>
+              <span className="text-asset-green">SECURE · LGPD</span>
             </div>
           </header>
 
@@ -350,6 +355,11 @@ export default function SherlockPage() {
                       title="Receita Federal"
                       message="Bases públicas indisponíveis no momento — tente novamente em alguns segundos."
                     />
+                  ) : null}
+
+                  {/* IDENTIFICAÇÃO CPF — análise pública e legal */}
+                  {scan?.kind === "cpf" && scan.cpf_data ? (
+                    <CpfPanel data={scan.cpf_data} />
                   ) : null}
 
                   {/* QSA */}
@@ -554,6 +564,99 @@ function ReceitaPanel({
         {data.telefone ? (
           <DataRow label="Telefone" value={data.telefone} />
         ) : null}
+      </div>
+    </section>
+  )
+}
+
+/* ----------------------- CPF ----------------------- */
+
+/**
+ * Painel de identificação para alvo CPF. Exibe APENAS o que é legalmente
+ * coletável de fonte pública: validação matemática (algoritmo módulo 11
+ * da Receita Federal), região fiscal de emissão (inferida do 9º dígito) e
+ * o aviso legal explícito sobre LGPD/Lei 9.454/97. Nada é fabricado;
+ * dados pessoais (nome, endereço, vínculos) ficam fora — eles dependem
+ * de convênio formal SERPRO ou ofício judicial.
+ */
+function CpfPanel({
+  data,
+}: {
+  data: NonNullable<SherlockScanResult["cpf_data"]>
+}) {
+  return (
+    <section className="rounded-md border border-ink-border bg-ink-elevated/40 p-4">
+      <PanelHeader
+        icon={<UserSearch className="h-3.5 w-3.5" />}
+        title="Pessoa Física · Análise pública"
+        badge={
+          <span
+            className={`font-mono text-[9px] uppercase tracking-[0.22em] ${
+              data.valido ? "text-asset-green" : "text-alert-red"
+            }`}
+          >
+            {data.valido ? "cpf válido" : "cpf inválido"}
+          </span>
+        }
+      />
+
+      <div className="grid gap-3 font-mono text-[11px] sm:grid-cols-2">
+        <DataRow label="CPF informado" value={data.cpf} />
+        <DataRow
+          label="Validação Receita Federal (módulo 11)"
+          value={
+            <span className={data.valido ? "text-asset-green" : "text-alert-red"}>
+              {data.valido
+                ? "Aprovado pelos dígitos verificadores"
+                : "Reprovado — número impossível"}
+            </span>
+          }
+        />
+        {data.regiao_fiscal ? (
+          <DataRow
+            label="Região fiscal de origem"
+            value={data.regiao_fiscal}
+            full
+          />
+        ) : null}
+      </div>
+
+      <div className="mt-4 grid gap-3 lg:grid-cols-2">
+        {/* Bloco 1 — o que o Sherlock JÁ apurou legalmente */}
+        <div className="rounded-sm border border-asset-green/30 bg-asset-green/[0.04] p-3">
+          <p className="mb-1.5 font-mono text-[9px] uppercase tracking-[0.22em] text-asset-green">
+            ✓ Coletado por fonte oficial
+          </p>
+          <ul className="space-y-1 font-mono text-[10px] leading-relaxed text-ink-foreground">
+            <li>· Validação módulo 11 (Receita Federal)</li>
+            <li>· Região fiscal de emissão (9º dígito)</li>
+            <li>· Cruzamento OSINT em fontes públicas (Jusbrasil, gov.br, JUCESP, diários oficiais)</li>
+          </ul>
+        </div>
+
+        {/* Bloco 2 — o que exige ofício / não é coletável */}
+        <div className="rounded-sm border border-alert-red/30 bg-alert-red/[0.04] p-3">
+          <p className="mb-1.5 font-mono text-[9px] uppercase tracking-[0.22em] text-alert-red">
+            ✗ Exige ofício judicial / convênio SERPRO
+          </p>
+          <ul className="space-y-1 font-mono text-[10px] leading-relaxed text-ink-foreground">
+            <li>· Nome civil, endereço residencial, filiação</li>
+            <li>· Vínculos familiares e de parentesco específicos</li>
+            <li>· Renda declarada, bens e veículos (INFOJUD/RENAJUD)</li>
+            <li>· Saldos e movimentação bancária (BACEN-JUD/LC 105/01)</li>
+          </ul>
+        </div>
+      </div>
+
+      <div className="mt-3 flex items-start gap-2.5 rounded-sm border border-ink-border bg-ink/60 p-3">
+        <ShieldAlert
+          aria-hidden
+          className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold-bright"
+        />
+        <p className="font-mono text-[10px] leading-relaxed text-ink-muted">
+          <span className="text-ink-foreground">Conformidade legal · </span>
+          {data.aviso_legal}
+        </p>
       </div>
     </section>
   )

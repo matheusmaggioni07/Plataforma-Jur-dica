@@ -21,9 +21,10 @@ export async function POST(req: Request) {
     const userId = user?.id ?? null
 
     const body = await req.json().catch(() => ({}))
-    const { pecaId, values } = body as {
+    const { pecaId, values, sherlockIntel } = body as {
       pecaId?: string
       values?: Record<string, string>
+      sherlockIntel?: string | null
     }
 
     if (!pecaId) {
@@ -50,14 +51,18 @@ export async function POST(req: Request) {
     }
 
     const system = buildPecaSystemPrompt(peca)
-    const prompt = buildPecaPrompt(peca, userValues)
+    const prompt = buildPecaPrompt(peca, userValues, sherlockIntel ?? null)
 
     const { stream, usedModel } = await streamLegalText({
       system,
       prompt,
       mode: "writer",
-      temperature: 0.55,
-      maxOutputTokens: 4500,
+      temperature: 0.5,
+      // 8000 tokens — suficiente para uma inicial completa com cabeçalho,
+      // qualificações, fatos numerados, fundamentos com legislação,
+      // tutela, pedidos, provas, valor da causa e fecho. Antes era 4500
+      // e cortava a peça em "II - DO DIREITO".
+      maxOutputTokens: 8000,
     })
 
     const pecaTitle = peca.label
