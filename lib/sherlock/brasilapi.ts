@@ -1,17 +1,21 @@
 /**
- * Sherlock — BrasilAPI wrapper
+ * Sherlock — Wrappers de fontes oficiais brasileiras de CNPJ
  *
- * BrasilAPI é uma API pública gratuita (sem chave de autenticação) que
- * agrega dados de fontes oficiais brasileiras. Usamos para:
- *   - CNPJ + Quadro Societário (QSA)
- *   - Capital Social
- *   - Situação cadastral
- *   - CEP (para enriquecer endereços)
+ * Toda fonte aqui é PÚBLICA, GRATUITA, e espelha os dados oficiais da
+ * Receita Federal (cadastro CNPJ é informação aberta por lei). Nenhum
+ * dado é inventado: ou vem da Receita pelos espelhos abaixo, ou o
+ * campo fica `null`.
  *
- * Fallback: ReceitaWS (também sem chave) caso BrasilAPI esteja fora.
+ * Cadeia de resiliência (5 fontes, primeira que retornar OK ganha):
+ *   1) BrasilAPI                  https://brasilapi.com.br
+ *   2) ReceitaWS                  https://receitaws.com.br
+ *   3) Minha Receita              https://minhareceita.org      (open-source, dados Receita)
+ *   4) CNPJ.ws (pública)          https://publica.cnpj.ws       (3 req/min, gratuita)
+ *   5) Open CNPJ                  https://api.opencnpj.org      (sem cadastro, dados Receita)
  *
  * Toda função é tolerante a falha — devolve `null` em vez de explodir,
- * pra que a UI do Sherlock consiga renderizar um relatório parcial.
+ * pra que a UI do Sherlock consiga renderizar um relatório parcial e
+ * o dossiê IA seja honesto sobre o que faltou.
  */
 
 export interface SherlockSocio {
@@ -47,12 +51,21 @@ export interface SherlockCnpjData {
   cnae_principal: { codigo: string | null; descricao: string | null }
   cnaes_secundarios: Array<{ codigo: string; descricao: string }>
   qsa: SherlockSocio[]
-  fonte: "brasilapi" | "receitaws" | "indisponivel"
+  fonte:
+    | "brasilapi"
+    | "receitaws"
+    | "minhareceita"
+    | "publica_cnpj_ws"
+    | "opencnpj"
+    | "indisponivel"
 }
 
 const BRASILAPI_BASE = "https://brasilapi.com.br/api/cnpj/v1"
 const RECEITAWS_BASE = "https://receitaws.com.br/v1/cnpj"
-const FETCH_TIMEOUT_MS = 9_000
+const MINHARECEITA_BASE = "https://minhareceita.org"
+const PUBLICA_CNPJ_WS_BASE = "https://publica.cnpj.ws/cnpj"
+const OPENCNPJ_BASE = "https://api.opencnpj.org"
+const FETCH_TIMEOUT_MS = 8_000
 
 const onlyDigits = (s: string) => (s || "").replace(/\D+/g, "")
 
@@ -173,33 +186,74 @@ async function fetchWithTimeout(url: string, ms = FETCH_TIMEOUT_MS): Promise<Res
   }
 }
 
-/** Tenta a BrasilAPI primeiro, depois ReceitaWS. Devolve null se ambas falharem. */
+/**
+ * Busca CNPJ encadeando 5 espelhos OFICIAIS gratuitos da Receita Federal.
+ * Primeiro que retornar resposta válida ganha. Se todos falharem, devolve
+ * `null` — o dossiê fica explicitamente marcado como "diligência pendente".
+ *
+ * NUNCA inventa dados. Se a fonte não traz um campo, ele vira `null`.
+ */
 export async function lookupCnpj(rawCnpj: string): Promise<SherlockCnpjData | null> {
   const cnpj = onlyDigits(rawCnpj)
   if (cnpj.length !== 14) return null
 
-  // 1) BrasilAPI
-  const ba = await fetchWithTimeout(`${BRASILAPI_BASE}/${cnpj}`)
-  if (ba && ba.ok) {
-    try {
+  // 1) BrasilAPI — fonte primária (rápida, estável, dados completos com QSA).
+  try {
+    const ba = await fetchWithTimeout(`${BRASILAPI_BASE}/${cnpj}`)
+    if (ba && ba.ok) {
       const j = (await ba.json()) as Record<string, unknown>
-      return mapBrasilApi(j, cnpj)
-    } catch {
-      // continua para fallback
+      const mapped = mapBrasilApi(j, cnpj)
+      if (mapped.razao_social && mapped.razao_social !== "—") return mapped
     }
+  } catch {
+    /* ignore — segue cadeia */
   }
 
-  // 2) ReceitaWS (fallback)
-  const rw = await fetchWithTimeout(`${RECEITAWS_BASE}/${cnpj}`)
-  if (rw && rw.ok) {
-    try {
+  // 2) ReceitaWS — fallback consagrado (rate limit 3/min na free).
+  try {
+    const rw = await fetchWithTimeout(`${RECEITAWS_BASE}/${cnpj}`)
+    if (rw && rw.ok) {
       const j = (await rw.json()) as Record<string, unknown>
-      if ((j.status as string) !== "ERROR") {
+      if ((j.status as string) !== "ERROR" && j.nome) {
         return mapReceitaWs(j, cnpj)
       }
-    } catch {
-      // ignore
     }
+  } catch {
+    /* ignore */
+  }
+
+  // 3) MinhaReceita — projeto open-source que serve a base de Dados Abertos
+  //    da Receita Federal (atualizada mensalmente, mesma fonte oficial).
+  try {
+    const mr = await fetchWithTimeout(`${MINHARECEITA_BASE}/${cnpj}`)
+    if (mr && mr.ok) {
+      const j = (await mr.json()) as Record<string, unknown>
+      if (j.razao_social) return mapMinhaReceita(j, cnpj)
+    }
+  } catch {
+    /* ignore */
+  }
+
+  // 4) publica.cnpj.ws — espelho gratuito (3 req/min), formato aninhado.
+  try {
+    const pw = await fetchWithTimeout(`${PUBLICA_CNPJ_WS_BASE}/${cnpj}`)
+    if (pw && pw.ok) {
+      const j = (await pw.json()) as Record<string, unknown>
+      if (j.razao_social || j.estabelecimento) return mapPublicaCnpjWs(j, cnpj)
+    }
+  } catch {
+    /* ignore */
+  }
+
+  // 5) OpenCNPJ — última cartada, dados base RF sem cadastro.
+  try {
+    const oc = await fetchWithTimeout(`${OPENCNPJ_BASE}/${cnpj}`)
+    if (oc && oc.ok) {
+      const j = (await oc.json()) as Record<string, unknown>
+      if (j.razao_social || j.nome_empresarial) return mapOpenCnpj(j, cnpj)
+    }
+  } catch {
+    /* ignore */
   }
 
   return null
@@ -317,6 +371,188 @@ function mapReceitaWs(d: Record<string, unknown>, cnpj: string): SherlockCnpjDat
       data_entrada: null,
     })),
     fonte: "receitaws",
+  }
+}
+
+/**
+ * Minha Receita — projeto open source que serve a base oficial de Dados
+ * Abertos do CNPJ (https://dadosabertos.rfb.gov.br) em JSON. Estrutura
+ * é praticamente plana, similar à BrasilAPI.
+ */
+function mapMinhaReceita(d: Record<string, unknown>, cnpj: string): SherlockCnpjData {
+  const qsa = Array.isArray(d.qsa) ? (d.qsa as Array<Record<string, unknown>>) : []
+  const cnaes = Array.isArray(d.cnaes_secundarios)
+    ? (d.cnaes_secundarios as Array<Record<string, unknown>>)
+    : []
+
+  return {
+    cnpj: maskCnpj(cnpj),
+    razao_social: asString(d.razao_social) || "—",
+    nome_fantasia: asString(d.nome_fantasia),
+    situacao: asString(d.descricao_situacao_cadastral),
+    motivo_situacao: asString(d.descricao_motivo_situacao_cadastral),
+    data_situacao: asString(d.data_situacao_cadastral),
+    data_abertura: asString(d.data_inicio_atividade),
+    porte: asString(d.descricao_porte) || asString(d.porte),
+    natureza_juridica: asString(d.descricao_natureza_juridica) || asString(d.natureza_juridica),
+    capital_social: asNumber(d.capital_social),
+    endereco: {
+      logradouro: asString(d.logradouro),
+      numero: asString(d.numero),
+      complemento: asString(d.complemento),
+      bairro: asString(d.bairro),
+      municipio: asString(d.municipio),
+      uf: asString(d.uf),
+      cep: asString(d.cep),
+    },
+    email: asString(d.email),
+    telefone: asString(d.ddd_telefone_1) || asString(d.telefone),
+    cnae_principal: {
+      codigo: asString(d.cnae_fiscal),
+      descricao: asString(d.cnae_fiscal_descricao),
+    },
+    cnaes_secundarios: cnaes.map((c) => ({
+      codigo: asString(c.codigo) || "",
+      descricao: asString(c.descricao) || "",
+    })),
+    qsa: qsa.map((s) => ({
+      nome: asString(s.nome_socio) || "—",
+      qualificacao:
+        asString(s.qualificacao_socio) ||
+        asString(s.codigo_qualificacao_socio) ||
+        "—",
+      cpf_cnpj: asString(s.cnpj_cpf_do_socio),
+      faixa_etaria: asString(s.faixa_etaria),
+      data_entrada: asString(s.data_entrada_sociedade),
+    })),
+    fonte: "minhareceita",
+  }
+}
+
+/**
+ * publica.cnpj.ws — formato aninhado: a empresa fica no topo e o
+ * estabelecimento (matriz/filial) fica em `estabelecimento`. QSA fica
+ * em `socios`.
+ */
+function mapPublicaCnpjWs(d: Record<string, unknown>, cnpj: string): SherlockCnpjData {
+  const est = (d.estabelecimento as Record<string, unknown>) ?? {}
+  const socios = Array.isArray(d.socios)
+    ? (d.socios as Array<Record<string, unknown>>)
+    : []
+  const atividades = Array.isArray(est.atividades_secundarias)
+    ? (est.atividades_secundarias as Array<Record<string, unknown>>)
+    : []
+  const principal = (est.atividade_principal as Record<string, unknown>) ?? {}
+  const natureza = (d.natureza_juridica as Record<string, unknown>) ?? {}
+  const porte = (d.porte as Record<string, unknown>) ?? {}
+  const tipoLog = asString(est.tipo_logradouro)
+  const log = asString(est.logradouro)
+  const logradouroFinal = [tipoLog, log].filter(Boolean).join(" ") || null
+
+  return {
+    cnpj: maskCnpj(cnpj),
+    razao_social: asString(d.razao_social) || "—",
+    nome_fantasia: asString(est.nome_fantasia),
+    situacao: asString(est.situacao_cadastral),
+    motivo_situacao: asString(est.motivo_situacao_cadastral),
+    data_situacao: asString(est.data_situacao_cadastral),
+    data_abertura: asString(est.data_inicio_atividade),
+    porte: asString(porte.descricao) || asString(d.porte),
+    natureza_juridica: asString(natureza.descricao),
+    capital_social: asNumber(d.capital_social),
+    endereco: {
+      logradouro: logradouroFinal,
+      numero: asString(est.numero),
+      complemento: asString(est.complemento),
+      bairro: asString(est.bairro),
+      municipio: asString((est.cidade as Record<string, unknown>)?.nome) || asString(est.cidade),
+      uf: asString((est.estado as Record<string, unknown>)?.sigla) || asString(est.uf),
+      cep: asString(est.cep),
+    },
+    email: asString(est.email),
+    telefone: (() => {
+      const ddd = asString(est.ddd1)
+      const tel = asString(est.telefone1)
+      if (ddd && tel) return `${ddd} ${tel}`
+      return asString(est.telefone) || null
+    })(),
+    cnae_principal: {
+      codigo: asString(principal.id) || asString(principal.subclasse),
+      descricao: asString(principal.descricao),
+    },
+    cnaes_secundarios: atividades.map((a) => ({
+      codigo: asString(a.id) || asString(a.subclasse) || "",
+      descricao: asString(a.descricao) || "",
+    })),
+    qsa: socios.map((s) => {
+      const qualif = (s.qualificacao_socio as Record<string, unknown>) ?? {}
+      return {
+        nome: asString(s.nome) || "—",
+        qualificacao: asString(qualif.descricao) || asString(s.qualificacao_socio) || "—",
+        cpf_cnpj: asString(s.cpf_cnpj_socio),
+        faixa_etaria: asString(s.faixa_etaria),
+        data_entrada: asString(s.data_entrada),
+      }
+    }),
+    fonte: "publica_cnpj_ws",
+  }
+}
+
+/**
+ * Open CNPJ — base derivada dos Dados Abertos da Receita, formato plano.
+ * Última cartada da cadeia.
+ */
+function mapOpenCnpj(d: Record<string, unknown>, cnpj: string): SherlockCnpjData {
+  const qsa = Array.isArray(d.qsa)
+    ? (d.qsa as Array<Record<string, unknown>>)
+    : Array.isArray(d.socios)
+      ? (d.socios as Array<Record<string, unknown>>)
+      : []
+  const cnaes = Array.isArray(d.cnaes_secundarios)
+    ? (d.cnaes_secundarios as Array<Record<string, unknown>>)
+    : []
+
+  return {
+    cnpj: maskCnpj(cnpj),
+    razao_social: asString(d.razao_social) || asString(d.nome_empresarial) || "—",
+    nome_fantasia: asString(d.nome_fantasia),
+    situacao: asString(d.situacao_cadastral) || asString(d.descricao_situacao_cadastral),
+    motivo_situacao: asString(d.motivo_situacao_cadastral),
+    data_situacao: asString(d.data_situacao_cadastral),
+    data_abertura: asString(d.data_inicio_atividade) || asString(d.data_abertura),
+    porte: asString(d.porte),
+    natureza_juridica: asString(d.natureza_juridica),
+    capital_social: asNumber(d.capital_social),
+    endereco: {
+      logradouro: asString(d.logradouro),
+      numero: asString(d.numero),
+      complemento: asString(d.complemento),
+      bairro: asString(d.bairro),
+      municipio: asString(d.municipio),
+      uf: asString(d.uf),
+      cep: asString(d.cep),
+    },
+    email: asString(d.email),
+    telefone: asString(d.telefone) || asString(d.ddd_telefone_1),
+    cnae_principal: {
+      codigo: asString(d.cnae_fiscal) || asString(d.cnae_principal_codigo),
+      descricao: asString(d.cnae_fiscal_descricao) || asString(d.cnae_principal_descricao),
+    },
+    cnaes_secundarios: cnaes.map((c) => ({
+      codigo: asString(c.codigo) || asString(c.code) || "",
+      descricao: asString(c.descricao) || asString(c.text) || "",
+    })),
+    qsa: qsa.map((s) => ({
+      nome: asString(s.nome_socio) || asString(s.nome) || "—",
+      qualificacao:
+        asString(s.qualificacao_socio) ||
+        asString(s.qualificacao) ||
+        "—",
+      cpf_cnpj: asString(s.cnpj_cpf_do_socio) || asString(s.cpf_cnpj_socio) || asString(s.cpf_cnpj),
+      faixa_etaria: asString(s.faixa_etaria),
+      data_entrada: asString(s.data_entrada_sociedade) || asString(s.data_entrada),
+    })),
+    fonte: "opencnpj",
   }
 }
 

@@ -168,7 +168,10 @@ ${evidence || "Nenhuma evidência pública robusta foi capturada nesta varredura
       prompt,
       mode: "reasoner",
       temperature: 0.4,
-      maxOutputTokens: 4500,
+      // 7000 tokens — dashboard com 7 seções estruturadas + bullets
+      // longos em magistrados com evidência rica. Antes era 4500 e
+      // cortava na 6ª/7ª seção (recomendação ao Ross).
+      maxOutputTokens: 7000,
     })
     const instrumented = instrumentTextStream(stream, {
       activity: {

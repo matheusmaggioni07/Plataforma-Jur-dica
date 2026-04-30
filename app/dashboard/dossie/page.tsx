@@ -164,11 +164,14 @@ export default function SherlockPage() {
               <span className="flex h-1.5 w-1.5 rounded-full bg-asset-green animate-sherlock-pulse" />
               <span>SHERLOCK · OSINT GRID v1.0</span>
             </div>
-            <div className="hidden items-center gap-5 md:flex">
-              <span>FONTE · BRASIL_API</span>
-              <span>FONTE · RECEITA_WS</span>
-              <span>FONTE · GOOGLE_CSE</span>
-              <span className="text-asset-green">SECURE</span>
+            <div className="hidden items-center gap-4 md:flex">
+              <span>BRASILAPI</span>
+              <span>RECEITAWS</span>
+              <span>MINHARECEITA</span>
+              <span>CNPJ.WS</span>
+              <span>OPENCNPJ</span>
+              <span>GOOGLE_CSE</span>
+              <span className="text-asset-green">SECURE · LGPD</span>
             </div>
           </header>
 
@@ -618,7 +621,34 @@ function CpfPanel({
         ) : null}
       </div>
 
-      <div className="mt-4 flex items-start gap-2.5 rounded-sm border border-ink-border bg-ink/60 p-3">
+      <div className="mt-4 grid gap-3 lg:grid-cols-2">
+        {/* Bloco 1 — o que o Sherlock JÁ apurou legalmente */}
+        <div className="rounded-sm border border-asset-green/30 bg-asset-green/[0.04] p-3">
+          <p className="mb-1.5 font-mono text-[9px] uppercase tracking-[0.22em] text-asset-green">
+            ✓ Coletado por fonte oficial
+          </p>
+          <ul className="space-y-1 font-mono text-[10px] leading-relaxed text-ink-foreground">
+            <li>· Validação módulo 11 (Receita Federal)</li>
+            <li>· Região fiscal de emissão (9º dígito)</li>
+            <li>· Cruzamento OSINT em fontes públicas (Jusbrasil, gov.br, JUCESP, diários oficiais)</li>
+          </ul>
+        </div>
+
+        {/* Bloco 2 — o que exige ofício / não é coletável */}
+        <div className="rounded-sm border border-alert-red/30 bg-alert-red/[0.04] p-3">
+          <p className="mb-1.5 font-mono text-[9px] uppercase tracking-[0.22em] text-alert-red">
+            ✗ Exige ofício judicial / convênio SERPRO
+          </p>
+          <ul className="space-y-1 font-mono text-[10px] leading-relaxed text-ink-foreground">
+            <li>· Nome civil, endereço residencial, filiação</li>
+            <li>· Vínculos familiares e de parentesco específicos</li>
+            <li>· Renda declarada, bens e veículos (INFOJUD/RENAJUD)</li>
+            <li>· Saldos e movimentação bancária (BACEN-JUD/LC 105/01)</li>
+          </ul>
+        </div>
+      </div>
+
+      <div className="mt-3 flex items-start gap-2.5 rounded-sm border border-ink-border bg-ink/60 p-3">
         <ShieldAlert
           aria-hidden
           className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold-bright"

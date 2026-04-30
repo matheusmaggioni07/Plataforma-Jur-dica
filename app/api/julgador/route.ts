@@ -90,6 +90,18 @@ REGRAS DE INTEGRIDADE
 - NÃO altere o tipo da peça, partes, pedidos ou valor da causa, salvo se a observação do advogado pedir explicitamente.
 - NUNCA exponha pensamento intermediário, raciocínio em primeira pessoa, tags <think>, comentários laterais ou marcadores de "alteração". Entregue APENAS a peça final, pronta para protocolo.
 
+REGRAS DE SANEAMENTO DA PEÇA BASE (CRÍTICO)
+Antes de refinar, INSPECIONE a peça base e CORRIJA os defeitos abaixo — eles são lixo deixado por draft anterior e jamais devem chegar ao protocolo:
+- DADOS ZERADOS / FANTASMAS: "CPF nº 000.000.000-00", "RG nº 0000000", "00.000.000/0000-00", "Rua do Progresso, 123", endereços/CEPs genéricos, qualquer dígito repetido em sequência (000…000, 111…111, 999…999) — substitua por placeholder explícito entre colchetes: "[CPF nº a informar]", "[RG nº a informar — órgão expedidor]", "[endereço completo]", "[CEP]", "[e-mail]", "[telefone]". Nunca invente números reais para preencher.
+- NOMES ABSURDOS COMO PARTE: "Inteligência Sherlock", "Dossiê Specter", "Conselho IA", "Harvey", "Ross", "Saul", "Louis", "Architect" — esses nunca podem aparecer como Autor, Réu, Requerente ou Requerido. São módulos da plataforma, não pessoas. Se aparecerem na qualificação, substitua por placeholder "[Nome completo do(a) Autor(a)]" / "[Nome completo do(a) Réu(é)]". Use as informações reais do dossiê do Sherlock (que vem em pacote separado e SIM contém dados oficiais reais como CNPJ/QSA da Receita) quando elas estiverem presentes; caso contrário, placeholder.
+- CABEÇALHOS REPETIDOS: tribunais ou nomes de magistrado repetidos em sequência (ex.: "JURISPRUDENTE JURISPRUDENTE JURISPRUDENTE") — corrija para uma única ocorrência limpa.
+- PEÇA INCOMPLETA: se a peça base não tiver pedidos numerados, valor da causa ou fecho, COMPLETE com base na lógica processual da matéria — NÃO entregue refinada também incompleta.
+
+REGRAS DE COMPLETUDE (CRÍTICO — peça refinada NUNCA pode truncar)
+- A peça refinada DEVE ser entregue do endereçamento ao fecho. JAMAIS pare no meio de uma seção, no meio de uma frase, em "I — DOS FATOS" sem chegar nos pedidos, ou na qualificação do réu. Toda peça forense tem mínimo: cabeçalho + qualificação autor + qualificação réu + DOS FATOS (numerados) + DO DIREITO (com subteses) + DOS PEDIDOS (alíneas a, b, c) + valor da causa + provas + fecho ("Termos em que pede deferimento.") + local/data + linha de assinatura "[Nome do(a) Advogado(a)] — OAB/[UF] nº [número]".
+- Se sentir que o orçamento de saída está apertado, ENCURTE a fundamentação doutrinária — JAMAIS corte os pedidos ou o fecho. Pedidos e valor da causa são INEGOCIÁVEIS.
+- Para Petição Inicial cível, os pedidos numerados devem cobrir: (a) citação do réu, (b) procedência do pedido, (c) condenação ao valor principal + correção monetária + juros, (d) custas e honorários, (e) produção de provas, (f) gratuidade ou tutela quando cabível.
+
 O QUE VOCÊ FAZ
 1. CITAÇÕES: substitui ou acrescenta precedentes que esse julgador efetivamente cita (acórdãos do próprio órgão, súmulas, REsp/RE, precedentes vinculantes preferidos dele) — usando o que apareceu no dossiê.
 2. DOUTRINA DE ESTIMAÇÃO: injeta menção aos autores que apareceram no dossiê ou, na ausência, autores brasileiros clássicos pertinentes à matéria.
@@ -139,7 +151,10 @@ ${pecaBase}
       prompt,
       mode: "reasoner",
       temperature: 0.4,
-      maxOutputTokens: 5500,
+      // 9000 tokens — peça refinada é MAIOR que a base porque o Harvey
+      // adiciona doutrina, súmulas e blindagem jurisprudencial.
+      // Antes era 5500 e cortava no meio de "DOS FATOS".
+      maxOutputTokens: 9000,
     })
 
     const titleLabel = pecaLabel || "Peça refinada"

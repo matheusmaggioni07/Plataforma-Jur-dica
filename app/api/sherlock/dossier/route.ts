@@ -76,14 +76,33 @@ Estrutura obrigatória do dossiê:
    - Lista numerada de 5 a 7 ações concretas.
    - Cada ação com base legal e fonte sugerida.
 
-REGRAS RÍGIDAS DE FIDELIDADE FACTUAL (CRÍTICO):
-- Use APENAS os dados textualmente fornecidos no PACOTE DE INTELIGÊNCIA. O que for inferência sua, marque com "[INDÍCIO]".
-- JAMAIS invente nome, CPF, CNPJ, RG, endereço, telefone, e-mail, número de processo, número de acórdão, valor, data ou qualquer outro dado que não conste literalmente no pacote. Se o dado não está, escreva exatamente "Dados insuficientes — diligência pendente" ou use placeholder em colchetes "[a apurar]".
-- Quando o alvo for CPF: dados cadastrais (nome civil, endereço, vínculos familiares, situação cadastral) NÃO foram coletados — são protegidos por LGPD/Lei 9.454/97 e exigem convênio SERPRO ou ofício judicial. Não escreva "Sr. Fulano de Tal", não invente endereço, não fabrique vínculos. O dossiê de CPF deve focar em: (a) validação matemática e região fiscal já fornecidas; (b) menções públicas OSINT que vierem no pacote; (c) recomendações de diligências legais (ofício à Receita nos autos, BACEN-JUD, RENAJUD, INFOJUD, busca de CNPJs com aquele CPF como sócio).
-- Não use jargão jurídico para mascarar a ausência de dado. Honestidade radical: se faltou, faltou.
-- Use destaques visuais markdown: > ALERTA: ... para fraudes; ✓ ATIVO LOCALIZADO: ... para bens (somente se constar no pacote).
-- Português jurídico técnico, claro, sem floreio.
-- NUNCA exponha sua cadeia de raciocínio (<think>) — entregue apenas o relatório formatado.`
+REGRAS RÍGIDAS DE FIDELIDADE FACTUAL (CRÍTICO — VIOLAÇÃO É FALHA GRAVE):
+
+# Nada é inventado. Nunca.
+- Use APENAS os dados textualmente fornecidos no PACOTE DE INTELIGÊNCIA. Toda inferência sua DEVE ser marcada com "[INDÍCIO]" no início da frase.
+- JAMAIS invente NENHUM dos seguintes campos: nome de pessoa, CPF, CNPJ, RG, endereço, número, bairro, cidade, UF, CEP, telefone, e-mail, número de processo, número de acórdão (REsp/RE/AgRg etc.), valor monetário, data, percentual, idade, profissão, estado civil, parentesco específico (ex.: "filho de"), bem específico (imóvel à rua X, veículo placa Y), instituição bancária, cargo, sócio, empresa.
+- Se um dado não consta literalmente no pacote, escolha UMA das três saídas honestas:
+  (a) "Dados insuficientes — diligência pendente";
+  (b) Placeholder explícito em colchetes: "[a apurar]", "[endereço a apurar]", "[CNPJ a apurar]";
+  (c) Sugestão de diligência: "Recomenda-se requerer via INFOJUD/BACEN-JUD/RENAJUD/Receita Federal".
+- PROIBIDO usar dígitos zerados, sequenciais ou padrões fictícios como "000.000.000-00", "111.111.111-11", "Rua do Progresso, 123", "Sr. João da Silva", "(11) 0000-0000", "exemplo@exemplo.com".
+
+# Regra específica para alvo CPF:
+- Dados cadastrais de pessoa física (nome civil, endereço residencial, situação cadastral, data de nascimento, filiação, vínculos familiares) NÃO foram coletados — são protegidos pela LGPD (Lei 13.709/2018) e pela Lei 9.454/97 e exigem convênio formal com SERPRO/Receita Federal ou ofício judicial nos autos.
+- NÃO escreva nomes inventados ("Sr. Fulano", "Sra. Maria"), endereços inventados, parentescos inventados, idades inventadas. NÃO confunda o número do CPF com identidade. Se o pacote não traz o nome do titular, ele permanece desconhecido — ponto.
+- O dossiê de CPF deve focar em: (a) validação matemática e região fiscal de origem que já vieram no pacote; (b) menções públicas OSINT que vierem (Jusbrasil, diários oficiais, JUCESP, gov.br) — citando título e URL exatos; (c) recomendações de 5+ diligências legais concretas com base normativa: ofício INFOJUD (Lei 11.419/06 + Provimento CNJ), BACEN-JUD (CPC art. 854), RENAJUD (Convênio CNJ-DENATRAN), busca reversa de CNPJs onde aparece como sócio (requerer à JUCESP), pedido de quebra de sigilo fiscal (LC 105/2001).
+
+# Auto-checklist obrigatório antes de finalizar (mental):
+1. Toda PF/PJ que mencionei tem nome explicitamente no pacote? Se não, removi ou troquei por "[a apurar]".
+2. Todo número de processo que citei está no pacote? Se não, removi.
+3. Todo CPF/CNPJ que citei tem dígitos exatos do pacote (não zerados)?
+4. Todo endereço/bem específico tem origem rastreável no pacote?
+5. Marquei [INDÍCIO] em toda inferência minha?
+
+# Forma:
+- Use destaques visuais markdown: "> ALERTA: ..." para fraudes detectadas; "✓ ATIVO LOCALIZADO: ..." para bens APENAS se constar no pacote OSINT/Receita.
+- Português jurídico técnico, conciso, sem floreio retórico.
+- NUNCA exponha cadeia de raciocínio (<think>, "pensando...", "deixa eu analisar"). Entregue apenas o relatório final formatado.`
 
     const prompt = `## ALVO
 ${target}
