@@ -4557,6 +4557,23 @@ export interface PecaRefinement {
   extension?: "objetivo" | "extensivo"
   /** Estilo de redação opcional (ex.: "técnico-doutrinário", "direto-e-elegante"). */
   style?: string | null
+  /**
+   * Trecho literal (até ~4000 chars) de uma peça anterior do advogado.
+   * Usado APENAS como referência de cadência/vocabulário/tom — a IA é
+   * instruída a NÃO copiar conteúdo, só mimetizar a forma.
+   */
+  styleSample?: string | null
+  /**
+   * Resumo estilístico (cadência, conectores, fórmula de fecho) extraído
+   * automaticamente do `styleSample` no cliente.
+   */
+  styleProfile?: string | null
+  /**
+   * Quando `true`, o orquestrador do Ross faz pré-busca de jurisprudência
+   * real e atribui aos tópicos centrais ao entrar na Etapa 5.
+   * Default: `true`.
+   */
+  autoJurisprudence?: boolean
 }
 
 /**
@@ -4718,7 +4735,35 @@ export function buildPecaPrompt(
     )
   }
   if (ref?.style && ref.style.trim()) {
-    sections.push("", "## ESTILO", ref.style.trim())
+    sections.push("", "## TOM GERAL", ref.style.trim())
+  }
+
+  // ============================ Mimetização de estilo ====================
+  // Quando o advogado importou (ou colou) uma peça de referência, recebemos
+  // dois insumos: o `styleProfile` — resumo estruturado pelo extractor — e
+  // o `styleSample` — trecho literal. A IA é instruída explicitamente a
+  // mimetizar a FORMA (cadência, conectores, tom) sem copiar conteúdo.
+  const stylePrompt = (ref?.styleProfile ?? "").trim()
+  const sample = (ref?.styleSample ?? "").trim()
+  if (stylePrompt) {
+    sections.push(
+      "",
+      "## PERFIL ESTILÍSTICO DO ADVOGADO (mimetizar)",
+      "O advogado importou uma peça anterior assinada por ele. Você DEVE escrever na MESMA cadência, com o MESMO vocabulário forense e a MESMA arquitetura de capítulos descritos abaixo. Esta instrução tem precedência sobre o tom geral indicado acima quando houver conflito.",
+      "",
+      stylePrompt,
+    )
+  }
+  if (sample) {
+    sections.push(
+      "",
+      "## TRECHO DE REFERÊNCIA (estilo, NUNCA copiar conteúdo)",
+      "Use APENAS como guia de ritmo, vocabulário e cadência. NÃO reaproveite fatos, partes, valores ou argumentos do exemplo — eles pertencem a outro caso. A peça atual deve ser inteiramente baseada nos DADOS DO CASO acima.",
+      "",
+      "```",
+      sample.slice(0, 4000),
+      "```",
+    )
   }
 
   return sections.join("\n")

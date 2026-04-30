@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import {
   ArrowRight,
@@ -320,6 +320,81 @@ export default function CloserPage() {
     }
   }
 
+  /**
+   * Pré-busca de jurisprudência ao entrar na Etapa 5 quando o advogado deixou
+   * "Jurisprudência automática" ligada. Limitamos a 3 tópicos centrais
+   * (DIREITO / MÉRITO / FUNDAMENTOS / TESE) e 2 hits cada para manter a UX
+   * fluida — o advogado ainda pode buscar mais hits manualmente por tópico.
+   */
+  const autoJurisRunRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (phase !== "outline") return
+    if (!peca) return
+    if (!config.autoJurisprudence) return
+    if (topics.length === 0) return
+
+    // chave única do "run" — evita disparar múltiplas vezes se topics
+    // mudarem por edição manual.
+    const runKey = `${peca.id}:${topics.length}`
+    if (autoJurisRunRef.current === runKey) return
+    autoJurisRunRef.current = runKey
+
+    const targets = topics
+      .filter(
+        (t) =>
+          /direito|m[ée]rito|fundament|tese|p[oó]s.*\bcausa\b/i.test(t.title),
+      )
+      .filter((t) => (t.jurisprudence ?? []).length === 0)
+      .slice(0, 3)
+
+    if (targets.length === 0) return
+
+    let cancelled = false
+
+    Promise.all(
+      targets.map(async (t) => {
+        try {
+          const r = await fetch("/api/ross/jurisprudence", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              query: `${peca.label} ${t.title}`,
+              tribunals,
+              limit: 2,
+            }),
+          })
+          if (!r.ok) return { id: t.id, hits: [] as JurisHit[] }
+          const j = await r.json().catch(() => ({}))
+          const hits: JurisHit[] = Array.isArray(j?.hits)
+            ? (j.hits as JurisHit[]).slice(0, 2)
+            : []
+          return { id: t.id, hits }
+        } catch (e) {
+          console.error("[v0] Ross.autoJurisprudence error:", e)
+          return { id: t.id, hits: [] as JurisHit[] }
+        }
+      }),
+    ).then((results) => {
+      if (cancelled) return
+      const usable = results.filter((r) => r.hits.length > 0)
+      if (usable.length === 0) return
+      setTopics((prev) =>
+        prev.map((t) => {
+          const r = usable.find((x) => x.id === t.id)
+          if (!r) return t
+          return {
+            ...t,
+            jurisprudence: [...(t.jurisprudence ?? []), ...r.hits],
+          }
+        }),
+      )
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [phase, peca, topics, config.autoJurisprudence, tribunals])
+
   async function searchJurisprudence(query: string): Promise<JurisHit[]> {
     try {
       const r = await fetch("/api/ross/jurisprudence", {
@@ -363,6 +438,11 @@ export default function CloserPage() {
           })),
           extension: config.extension,
           style: config.style || null,
+          // Mimetização de estilo: importada da Etapa 02 quando o advogado
+          // colou ou subiu uma peça de exemplo.
+          styleSample: config.styleSample ?? null,
+          styleProfile: config.styleProfile ?? null,
+          autoJurisprudence: config.autoJurisprudence,
         },
       },
     })
