@@ -258,11 +258,13 @@ export default function CloserPage() {
             number: t.number,
             title: t.title,
             strategy: t.strategy,
+            content: t.content,
             jurisprudence: t.jurisprudence,
             subtopics: t.subtopics.map((s) => ({
               number: s.number,
               title: s.title,
               strategy: s.strategy,
+              content: s.content,
               jurisprudence: s.jurisprudence,
             })),
           })),

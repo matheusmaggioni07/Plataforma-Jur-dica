@@ -4523,6 +4523,13 @@ export interface PecaRefinement {
     number: string
     title: string
     strategy?: string
+    /**
+     * TEXTO FORENSE APROVADO PELO ADVOGADO — prévia editada na Etapa 5.
+     * Este conteúdo é a ESPINHA da peça final: a IA não pode descartá-lo,
+     * apenas refinar a redação, expandir argumentação e integrar
+     * jurisprudência aprovada.
+     */
+    content?: string
     /** Jurisprudências REAIS atribuídas a este tópico — devem ser citadas verbatim com link. */
     jurisprudence?: Array<{
       court?: string | null
@@ -4535,6 +4542,8 @@ export interface PecaRefinement {
       number: string
       title: string
       strategy?: string
+      /** Texto forense aprovado deste subtópico (idem ao tópico). */
+      content?: string
       jurisprudence?: Array<{
         court?: string | null
         title: string
@@ -4623,15 +4632,45 @@ export function buildPecaPrompt(
   }
 
   if (ref?.outline && ref.outline.length > 0) {
+    const hasAnyContent = ref.outline.some(
+      (t) =>
+        (t.content ?? "").trim().length > 0 ||
+        (t.subtopics ?? []).some((s) => (s.content ?? "").trim().length > 0),
+    )
+
     sections.push(
       "",
       "## ESTRUTURA APROVADA PELO ADVOGADO (siga RIGOROSAMENTE)",
-      "O advogado já validou esta estrutura no wizard. Você DEVE seguir esta ordem e estes títulos. Mantenha a numeração forense exata. NÃO adicione tópicos novos nem renomeie títulos. NÃO invente jurisprudência além das listadas — quando uma seção tiver 'JURISPRUDÊNCIA APROVADA', cite cada hit com URL clicável formato '(disponível em: <URL>)'.",
-      "",
+      "O advogado já validou esta estrutura na Etapa 5 do wizard. Você DEVE seguir esta ordem e estes títulos. Mantenha a numeração forense exata. NÃO adicione tópicos novos nem renomeie títulos. NÃO invente jurisprudência além das listadas — quando uma seção tiver 'JURISPRUDÊNCIA APROVADA', cite cada hit com URL clicável no formato '(disponível em: <URL>)'.",
     )
+
+    if (hasAnyContent) {
+      sections.push(
+        "",
+        "### MODO DE OPERAÇÃO: REDAÇÃO A PARTIR DA PRÉVIA APROVADA",
+        "Para cada tópico/subtópico abaixo há um bloco 'CONTEÚDO APROVADO'. Esse texto é a ESPINHA da peça: foi escrito/revisado pelo advogado.",
+        "Sua função é EXPANDIR e AFIAR esse conteúdo, mantendo todas as decisões do advogado:",
+        "  • PRESERVE os nomes das partes, valores, datas e dados específicos exatamente como aparecem.",
+        "  • PRESERVE os placeholders entre colchetes (ex.: [CPF], [endereço completo], [CIDADE]) — eles serão preenchidos depois.",
+        "  • EXPANDA cada parágrafo com fundamentação técnica robusta, doutrina e jurisprudência apropriada — sem inventar números de súmula/REsp/RE.",
+        "  • INTEGRE a jurisprudência aprovada de cada tópico citando verbatim com (disponível em: <URL>).",
+        "  • MANTENHA o registro forense brasileiro: VV.EE., V. Exa., 'em face de', 'à luz', 'colaciona-se', 'pugna-se' etc.",
+        "  • NÃO descarte nenhum conteúdo aprovado — apenas reorganize parágrafos e amplie argumentação quando faltar densidade.",
+      )
+    }
+
+    sections.push("")
+
     for (const t of ref.outline) {
       sections.push(`### ${t.number} — ${t.title}`)
-      if (t.strategy) sections.push(`Estratégia: ${t.strategy}`)
+      const tContent = (t.content ?? "").trim()
+      if (tContent) {
+        sections.push("CONTEÚDO APROVADO (use como espinha — preserve dados, expanda fundamentação):")
+        sections.push("```")
+        sections.push(tContent)
+        sections.push("```")
+      }
+      if (t.strategy) sections.push(`Diretiva estratégica: ${t.strategy}`)
       const tJuris = t.jurisprudence ?? []
       if (tJuris.length > 0) {
         sections.push(`JURISPRUDÊNCIA APROVADA para este tópico (cite verbatim com link):`)
@@ -4645,7 +4684,14 @@ export function buildPecaPrompt(
       }
       for (const sub of t.subtopics ?? []) {
         sections.push(`  - ${sub.number} ${sub.title}`)
-        if (sub.strategy) sections.push(`    Estratégia: ${sub.strategy}`)
+        const sContent = (sub.content ?? "").trim()
+        if (sContent) {
+          sections.push(`    CONTEÚDO APROVADO (use como espinha):`)
+          sections.push("    ```")
+          for (const line of sContent.split("\n")) sections.push(`    ${line}`)
+          sections.push("    ```")
+        }
+        if (sub.strategy) sections.push(`    Diretiva: ${sub.strategy}`)
         const sJuris = sub.jurisprudence ?? []
         if (sJuris.length > 0) {
           sections.push(`    JURISPRUDÊNCIA APROVADA:`)
