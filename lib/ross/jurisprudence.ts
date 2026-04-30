@@ -96,6 +96,38 @@ async function fetchWithTimeout(url: string): Promise<Response | null> {
   }
 }
 
+const LINK_VERIFY_TIMEOUT_MS = 4_000
+
+/**
+ * HEAD-check leve para descartar APENAS links sabidamente quebrados (404/410).
+ *
+ *  Em qualquer outro cenário — timeout, 405 (Method Not Allowed), 403
+ *  (anti-bot dos portais oficiais), 5xx — MANTÉM o hit, porque o link
+ *  pode ser perfeitamente acessível via GET no navegador. A trava aqui é
+ *  defensiva contra ementas removidas / URLs antigas reescritas.
+ */
+async function isLinkLikelyDead(link: string): Promise<boolean> {
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), LINK_VERIFY_TIMEOUT_MS)
+  try {
+    const r = await fetch(link, {
+      method: "HEAD",
+      redirect: "follow",
+      signal: ctrl.signal,
+      cache: "no-store",
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+      },
+    })
+    return r.status === 404 || r.status === 410
+  } catch {
+    return false
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /** Extrai sigla do tribunal a partir do título/snippet (best-effort). */
 function detectCourtFromText(text: string): string | null {
   const upper = text.toUpperCase()
