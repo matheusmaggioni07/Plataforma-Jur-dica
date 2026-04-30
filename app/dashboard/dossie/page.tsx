@@ -17,6 +17,8 @@ import {
   ExternalLink,
   Network,
   ScrollText,
+  UserSearch,
+  ShieldAlert,
 } from "lucide-react"
 import { DashboardTopbar } from "@/components/dashboard/topbar"
 import { PageHeader } from "@/components/dashboard/page-header"
@@ -147,7 +149,7 @@ export default function SherlockPage() {
             <span className="font-serif italic text-foreground">Desnuda o devedor.</span>
           </>
         }
-        description="Unidade de inteligência investigativa e busca patrimonial avançada. Varre BrasilAPI, ReceitaWS, juntas comerciais, editais de leilão, Jusbrasil/Escavador e cruza redes sociais para detectar fraude à execução. Toda a coleta usa fontes públicas e gratuitas."
+        description="Unidade de inteligência investigativa e busca patrimonial avançada. Para CNPJ: BrasilAPI + ReceitaWS (espelho da Receita Federal) com QSA completo e detecção de laranja. Para CPF: validação oficial pelo algoritmo módulo 11, inferência de região fiscal e cruzamento OSINT em fontes abertas — dados pessoais cadastrais exigem convênio SERPRO ou ofício judicial e NUNCA são inventados. Toda coleta é pública, gratuita e auditável."
       />
 
       <div className="px-6 py-8 lg:px-8">
@@ -352,6 +354,11 @@ export default function SherlockPage() {
                     />
                   ) : null}
 
+                  {/* IDENTIFICAÇÃO CPF — análise pública e legal */}
+                  {scan?.kind === "cpf" && scan.cpf_data ? (
+                    <CpfPanel data={scan.cpf_data} />
+                  ) : null}
+
                   {/* QSA */}
                   {isCnpj && cnpjData && qsa.length > 0 ? (
                     <QsaPanel qsa={qsa} insight={insight} />
@@ -554,6 +561,72 @@ function ReceitaPanel({
         {data.telefone ? (
           <DataRow label="Telefone" value={data.telefone} />
         ) : null}
+      </div>
+    </section>
+  )
+}
+
+/* ----------------------- CPF ----------------------- */
+
+/**
+ * Painel de identificação para alvo CPF. Exibe APENAS o que é legalmente
+ * coletável de fonte pública: validação matemática (algoritmo módulo 11
+ * da Receita Federal), região fiscal de emissão (inferida do 9º dígito) e
+ * o aviso legal explícito sobre LGPD/Lei 9.454/97. Nada é fabricado;
+ * dados pessoais (nome, endereço, vínculos) ficam fora — eles dependem
+ * de convênio formal SERPRO ou ofício judicial.
+ */
+function CpfPanel({
+  data,
+}: {
+  data: NonNullable<SherlockScanResult["cpf_data"]>
+}) {
+  return (
+    <section className="rounded-md border border-ink-border bg-ink-elevated/40 p-4">
+      <PanelHeader
+        icon={<UserSearch className="h-3.5 w-3.5" />}
+        title="Pessoa Física · Análise pública"
+        badge={
+          <span
+            className={`font-mono text-[9px] uppercase tracking-[0.22em] ${
+              data.valido ? "text-asset-green" : "text-alert-red"
+            }`}
+          >
+            {data.valido ? "cpf válido" : "cpf inválido"}
+          </span>
+        }
+      />
+
+      <div className="grid gap-3 font-mono text-[11px] sm:grid-cols-2">
+        <DataRow label="CPF informado" value={data.cpf} />
+        <DataRow
+          label="Validação Receita Federal (módulo 11)"
+          value={
+            <span className={data.valido ? "text-asset-green" : "text-alert-red"}>
+              {data.valido
+                ? "Aprovado pelos dígitos verificadores"
+                : "Reprovado — número impossível"}
+            </span>
+          }
+        />
+        {data.regiao_fiscal ? (
+          <DataRow
+            label="Região fiscal de origem"
+            value={data.regiao_fiscal}
+            full
+          />
+        ) : null}
+      </div>
+
+      <div className="mt-4 flex items-start gap-2.5 rounded-sm border border-ink-border bg-ink/60 p-3">
+        <ShieldAlert
+          aria-hidden
+          className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold-bright"
+        />
+        <p className="font-mono text-[10px] leading-relaxed text-ink-muted">
+          <span className="text-ink-foreground">Conformidade legal · </span>
+          {data.aviso_legal}
+        </p>
       </div>
     </section>
   )

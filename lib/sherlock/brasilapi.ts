@@ -74,6 +74,88 @@ export function maskCpf(d: string): string {
   return `${x.slice(0, 3)}.${x.slice(3, 6)}.${x.slice(6, 9)}-${x.slice(9)}`
 }
 
+/* ------------------------------------------------------------------ */
+/*  Validação matemática de CPF (algoritmo oficial Receita Federal)    */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Valida CPF pelos dois dígitos verificadores (algoritmo módulo 11).
+ * Espelha a regra oficial da Receita Federal — um CPF que falha aqui
+ * NÃO existe na base, é matematicamente impossível de ter sido emitido.
+ *
+ * Rejeita também os CPFs "espelhados" (todos dígitos iguais), que são
+ * sintáticamente válidos mas convencionalmente rejeitados em sistemas
+ * brasileiros porque nunca foram emitidos para pessoas físicas reais.
+ */
+export function isValidCpf(raw: string): boolean {
+  const d = onlyDigits(raw)
+  if (d.length !== 11) return false
+  if (/^(\d)\1+$/.test(d)) return false // 000.000.000-00, 111.111.111-11, etc.
+
+  const calc = (slice: string, factor: number): number => {
+    let sum = 0
+    for (const ch of slice) {
+      sum += Number(ch) * factor--
+    }
+    const mod = sum % 11
+    return mod < 2 ? 0 : 11 - mod
+  }
+
+  const dv1 = calc(d.slice(0, 9), 10)
+  if (dv1 !== Number(d[9])) return false
+  const dv2 = calc(d.slice(0, 10), 11)
+  return dv2 === Number(d[10])
+}
+
+/**
+ * Mapeia o 9º dígito do CPF (antes dos verificadores) à região fiscal
+ * de emissão original, conforme tabela pública da Receita Federal.
+ * Não revela nada sensível — é metainformação aberta.
+ */
+const REGIAO_FISCAL_CPF: Record<string, string> = {
+  "0": "RS",
+  "1": "DF · GO · MS · MT · TO",
+  "2": "AC · AM · AP · PA · RO · RR",
+  "3": "CE · MA · PI",
+  "4": "AL · PB · PE · RN",
+  "5": "BA · SE",
+  "6": "MG",
+  "7": "ES · RJ",
+  "8": "SP",
+  "9": "PR · SC",
+}
+
+export function regiaoFiscalDoCpf(raw: string): string | null {
+  const d = onlyDigits(raw)
+  if (d.length !== 11) return null
+  return REGIAO_FISCAL_CPF[d[8]] ?? null
+}
+
+/**
+ * Estrutura pública e LEGAL que conseguimos derivar de um CPF sem
+ * violar a Lei 9.454/97 e a LGPD. Não há campo `nome`, `endereco` ou
+ * `data_nascimento` — esses dependem de convênio formal com o SERPRO
+ * (consulta CPF cadastral) ou com bureaus de crédito (Serasa/Boa Vista),
+ * que são serviços pagos e contratuais, não APIs públicas.
+ */
+export interface SherlockCpfData {
+  cpf: string
+  valido: boolean
+  regiao_fiscal: string | null
+  aviso_legal: string
+}
+
+export function analisarCpf(raw: string): SherlockCpfData {
+  const valido = isValidCpf(raw)
+  return {
+    cpf: maskCpf(raw),
+    valido,
+    regiao_fiscal: valido ? regiaoFiscalDoCpf(raw) : null,
+    aviso_legal:
+      "Por força da Lei 9.454/97 e da LGPD, dados pessoais vinculados a CPF (nome, endereço, situação cadastral, data de nascimento) só podem ser consultados mediante convênio formal com a Receita Federal/SERPRO ou com bureaus de crédito. O Sherlock executa apenas operações públicas e legais: validação matemática do CPF, inferência da região fiscal de origem e cruzamento OSINT em fontes abertas (diários oficiais, processos públicos, redes profissionais). Para vincular um CPF a um nome ou endereço com fé pública, requeira ofício judicial à Receita Federal nos autos.",
+  }
+}
+
 async function fetchWithTimeout(url: string, ms = FETCH_TIMEOUT_MS): Promise<Response | null> {
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), ms)
