@@ -10,11 +10,14 @@ import {
 } from "@/lib/ai/peca-catalog"
 
 interface Props {
-  selectedId: string | null
-  onSelect: (peca: Peca) => void
+  /**
+   * Recebe o `id` da peça selecionada. A página principal usa esse id
+   * para popular o estado e avançar para a etapa de formulário.
+   */
+  onSelect: (pecaId: string) => void
 }
 
-export function StepCatalog({ selectedId, onSelect }: Props) {
+export function StepCatalog({ onSelect }: Props) {
   const [query, setQuery] = useState("")
   const [activeCategory, setActiveCategory] = useState<PecaCategory | "Todas">(
     "Todas",
@@ -119,18 +122,12 @@ export function StepCatalog({ selectedId, onSelect }: Props) {
               </div>
               <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                 {items.map((p) => {
-                  const isSelected = selectedId === p.id
                   return (
                     <button
                       key={p.id}
                       type="button"
-                      onClick={() => onSelect(p)}
-                      className={[
-                        "group glass-card relative flex h-full min-w-0 flex-col gap-2.5 overflow-hidden rounded-xl p-4 text-left transition-colors",
-                        isSelected
-                          ? "border-foreground/60 ring-1 ring-foreground/30"
-                          : "hover:border-foreground/30",
-                      ].join(" ")}
+                      onClick={() => onSelect(p.id)}
+                      className="group glass-card relative flex h-full min-w-0 flex-col gap-2.5 overflow-hidden rounded-xl p-4 text-left transition-colors hover:border-foreground/30"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <span
@@ -139,11 +136,6 @@ export function StepCatalog({ selectedId, onSelect }: Props) {
                         >
                           <ScrollText className="h-3.5 w-3.5" />
                         </span>
-                        {isSelected ? (
-                          <span className="text-[9px] uppercase tracking-[0.22em] text-foreground">
-                            Selecionada
-                          </span>
-                        ) : null}
                       </div>
                       <h4 className="font-serif text-base leading-tight tracking-tight text-foreground">
                         {p.label}

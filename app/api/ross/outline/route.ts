@@ -17,11 +17,20 @@ import { getPecaById } from "@/lib/ai/peca-catalog"
 
 export const maxDuration = 60
 
+export interface JurisHit {
+  court?: string | null
+  title: string
+  snippet?: string
+  link: string
+  date?: string | null
+}
+
 export interface OutlineSubtopic {
   id: string
   number: string
   title: string
   strategy: string
+  jurisprudence: JurisHit[]
 }
 
 export interface OutlineTopic {
@@ -29,6 +38,7 @@ export interface OutlineTopic {
   number: string
   title: string
   strategy: string
+  jurisprudence: JurisHit[]
   subtopics: OutlineSubtopic[]
 }
 
@@ -192,6 +202,7 @@ function sanitizeOutline(payload: OutlinePayload | null): OutlineTopic[] {
           number: sNumber,
           title: sTitle.toUpperCase().slice(0, 200),
           strategy: (s.strategy ?? "").toString().slice(0, 600),
+          jurisprudence: [],
         })
       }
     }
@@ -200,6 +211,7 @@ function sanitizeOutline(payload: OutlinePayload | null): OutlineTopic[] {
       number,
       title: title.toUpperCase().slice(0, 200),
       strategy: strategy.slice(0, 700),
+      jurisprudence: [],
       subtopics,
     })
     if (out.length >= 12) break
@@ -218,6 +230,7 @@ function outlineFromSpec(estrutura: string[]): OutlineTopic[] {
       .slice(0, 200),
     strategy:
       "Estrutura inicial gerada a partir da especificação técnica oficial da peça. Edite o título e a estratégia para refletir os fatos concretos do caso.",
+    jurisprudence: [],
     subtopics: [],
   }))
 }

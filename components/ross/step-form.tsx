@@ -3,8 +3,12 @@
 import { ArrowLeft, ArrowRight, Sparkles } from "lucide-react"
 import type { Peca, PecaField } from "@/lib/ai/peca-catalog"
 
-export interface StepFormState {
-  values: Record<string, string>
+/**
+ * Configuração extra do formulário (extensão, estilo, jurisprudência
+ * automática). Mantida fora de `values` para não poluir o objeto que
+ * vai como `values` para a API — esta config tem propósito próprio.
+ */
+export interface StepFormConfig {
   extension: "objetivo" | "extensivo"
   style: string
   autoJurisprudence: boolean
@@ -12,20 +16,29 @@ export interface StepFormState {
 
 interface Props {
   peca: Peca
-  state: StepFormState
-  onChange: (next: StepFormState) => void
+  values: Record<string, string>
+  onValuesChange: (next: Record<string, string>) => void
+  config: StepFormConfig
+  onConfigChange: (next: StepFormConfig) => void
   onBack: () => void
-  onContinue: () => void
+  onNext: () => void
+  /** Quando `true`, o botão de avançar fica desabilitado (campo obrigatório vazio). */
+  disabled?: boolean
 }
 
-export function StepForm({ peca, state, onChange, onBack, onContinue }: Props) {
+export function StepForm({
+  peca,
+  values,
+  onValuesChange,
+  config,
+  onConfigChange,
+  onBack,
+  onNext,
+  disabled,
+}: Props) {
   function setValue(id: string, v: string) {
-    onChange({ ...state, values: { ...state.values, [id]: v } })
+    onValuesChange({ ...values, [id]: v })
   }
-
-  const requiredMissing = peca.fields.some(
-    (f) => f.required && !(state.values[f.id] ?? "").trim(),
-  )
 
   return (
     <section className="flex flex-col gap-5">
@@ -56,7 +69,7 @@ export function StepForm({ peca, state, onChange, onBack, onContinue }: Props) {
               <DynamicField
                 key={field.id}
                 field={field}
-                value={state.values[field.id] ?? ""}
+                value={values[field.id] ?? ""}
                 onChange={(v) => setValue(field.id, v)}
               />
             ))}
@@ -79,12 +92,14 @@ export function StepForm({ peca, state, onChange, onBack, onContinue }: Props) {
             </label>
             <div className="grid grid-cols-2 gap-1.5">
               {(["objetivo", "extensivo"] as const).map((ext) => {
-                const active = state.extension === ext
+                const active = config.extension === ext
                 return (
                   <button
                     key={ext}
                     type="button"
-                    onClick={() => onChange({ ...state, extension: ext })}
+                    onClick={() =>
+                      onConfigChange({ ...config, extension: ext })
+                    }
                     className={[
                       "flex flex-col items-start gap-1 rounded-md border px-3 py-2 text-left transition-colors",
                       active
@@ -117,8 +132,10 @@ export function StepForm({ peca, state, onChange, onBack, onContinue }: Props) {
             <input
               id="ross-style"
               type="text"
-              value={state.style}
-              onChange={(e) => onChange({ ...state, style: e.target.value })}
+              value={config.style}
+              onChange={(e) =>
+                onConfigChange({ ...config, style: e.target.value })
+              }
               placeholder="Ex.: técnico-doutrinário, direto e elegante…"
               className="h-10 rounded-md border border-border/80 bg-background/60 px-3 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-foreground/40"
             />
@@ -127,9 +144,12 @@ export function StepForm({ peca, state, onChange, onBack, onContinue }: Props) {
           <label className="flex cursor-pointer items-start gap-3 rounded-md border border-border/80 bg-secondary/40 px-3 py-2.5 text-left transition-colors hover:border-foreground/40">
             <input
               type="checkbox"
-              checked={state.autoJurisprudence}
+              checked={config.autoJurisprudence}
               onChange={(e) =>
-                onChange({ ...state, autoJurisprudence: e.target.checked })
+                onConfigChange({
+                  ...config,
+                  autoJurisprudence: e.target.checked,
+                })
               }
               className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-foreground"
             />
@@ -156,7 +176,7 @@ export function StepForm({ peca, state, onChange, onBack, onContinue }: Props) {
           Trocar peça
         </button>
         <div className="flex flex-wrap items-center gap-2">
-          {requiredMissing ? (
+          {disabled ? (
             <p className="text-[11px] text-muted-foreground/80">
               Preencha os campos obrigatórios marcados com{" "}
               <span className="text-destructive-foreground">*</span>.
@@ -164,8 +184,8 @@ export function StepForm({ peca, state, onChange, onBack, onContinue }: Props) {
           ) : null}
           <button
             type="button"
-            onClick={onContinue}
-            disabled={requiredMissing}
+            onClick={onNext}
+            disabled={disabled}
             className="dark-button inline-flex h-10 items-center gap-2 rounded-md px-4 text-xs font-medium tracking-wide disabled:cursor-not-allowed disabled:opacity-60"
           >
             <Sparkles className="h-3.5 w-3.5" />
@@ -206,7 +226,10 @@ function DynamicField({
     </div>
   )
 
-  const wrapperClass = field.span === 2 ? "flex flex-col gap-2 sm:col-span-2" : "flex flex-col gap-2"
+  const wrapperClass =
+    field.span === 2
+      ? "flex flex-col gap-2 sm:col-span-2"
+      : "flex flex-col gap-2"
 
   if (field.type === "textarea") {
     return (

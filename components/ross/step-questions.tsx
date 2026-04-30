@@ -1,44 +1,63 @@
 "use client"
 
-import { ArrowLeft, ArrowRight, RotateCcw } from "lucide-react"
-import type { RossQuestion } from "@/app/api/ross/questions/route"
+import { ArrowLeft, ArrowRight, SkipForward } from "lucide-react"
+
+/**
+ * Pergunta personalizada gerada pela IA. Reexportamos do tipo gerado
+ * pela rota `/api/ross/questions` (`RossQuestion`), apenas com nome
+ * mais semântico do lado do componente.
+ */
+export interface AIQuestion {
+  id: string
+  label: string
+  hint?: string
+  placeholder?: string
+}
 
 interface Props {
-  questions: RossQuestion[]
+  pecaLabel: string
+  questions: AIQuestion[]
   answers: Record<string, string>
-  onChangeAnswers: (next: Record<string, string>) => void
-  onRegenerate: () => void
-  regenerating: boolean
+  onAnswerChange: (next: Record<string, string>) => void
   onBack: () => void
-  onContinue: () => void
+  onNext: () => void
+  /** Pular a etapa — IA usa apenas placeholders explícitos no outline. */
+  onSkip: () => void
 }
 
 export function StepQuestions({
+  pecaLabel,
   questions,
   answers,
-  onChangeAnswers,
-  onRegenerate,
-  regenerating,
+  onAnswerChange,
   onBack,
-  onContinue,
+  onNext,
+  onSkip,
 }: Props) {
   function setAnswer(id: string, value: string) {
-    onChangeAnswers({ ...answers, [id]: value })
+    onAnswerChange({ ...answers, [id]: value })
   }
 
   return (
     <section className="flex flex-col gap-5">
       <header className="flex flex-col gap-2">
-        <span className="text-[10px] uppercase tracking-[0.28em] text-muted-foreground">
-          Etapa 04 · Perguntas personalizadas
-        </span>
+        <div className="flex items-center gap-3">
+          <span className="text-[10px] uppercase tracking-[0.28em] text-muted-foreground">
+            Etapa 04 · Personalização
+          </span>
+          <span aria-hidden className="h-px flex-1 bg-border" />
+          <span className="text-[10px] uppercase tracking-[0.18em] text-foreground/70">
+            {pecaLabel}
+          </span>
+        </div>
         <h2 className="font-serif text-2xl tracking-tight text-foreground sm:text-3xl">
-          Ross precisa de mais alguns detalhes.
+          Antes de seguir, o Ross quer entender melhor o caso.
         </h2>
         <p className="max-w-2xl text-pretty text-sm leading-relaxed text-muted-foreground">
-          Estas perguntas foram geradas pelo Ross com base no seu caso
-          específico. Todas são opcionais — responda só o que tiver na ponta da
-          língua. O que ficar em branco é tratado como placeholder explícito.
+          Estas perguntas foram geradas pelo Ross para o seu caso específico —
+          ajudam a cobrir pontos que ainda não ficaram totalmente claros. Todas
+          são opcionais; o que ficar em branco vira placeholder explícito na
+          peça.
         </p>
       </header>
 
@@ -90,33 +109,32 @@ export function StepQuestions({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
+        >
+          <ArrowLeft className="h-3 w-3" />
+          Voltar
+        </button>
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={onBack}
+            onClick={onSkip}
             className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
           >
-            <ArrowLeft className="h-3 w-3" />
-            Voltar
+            <SkipForward className="h-3 w-3" />
+            Pular essa etapa
           </button>
           <button
             type="button"
-            onClick={onRegenerate}
-            disabled={regenerating}
-            className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
+            onClick={onNext}
+            className="dark-button inline-flex h-10 items-center gap-2 rounded-md px-4 text-xs font-medium tracking-wide"
           >
-            <RotateCcw className={`h-3 w-3 ${regenerating ? "animate-spin" : ""}`} />
-            {regenerating ? "Gerando…" : "Regenerar perguntas"}
+            Montar estrutura
+            <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
-        <button
-          type="button"
-          onClick={onContinue}
-          className="dark-button inline-flex h-10 items-center gap-2 rounded-md px-4 text-xs font-medium tracking-wide"
-        >
-          Montar estrutura
-          <ArrowRight className="h-3.5 w-3.5" />
-        </button>
       </div>
     </section>
   )

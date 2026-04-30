@@ -13,10 +13,11 @@ interface Props {
   selected: string[]
   onChange: (codes: string[]) => void
   onBack: () => void
-  onContinue: () => void
+  /** Renomeado para `onNext` para uniformizar com os outros steps. */
+  onNext: () => void
 }
 
-export function StepTribunals({ selected, onChange, onBack, onContinue }: Props) {
+export function StepTribunals({ selected, onChange, onBack, onNext }: Props) {
   const [query, setQuery] = useState("")
   const groups = useMemo(() => tribunaisByGroup(), [])
 
@@ -176,7 +177,7 @@ export function StepTribunals({ selected, onChange, onBack, onContinue }: Props)
           </span>
           <button
             type="button"
-            onClick={onContinue}
+            onClick={onNext}
             className="dark-button inline-flex h-10 items-center gap-2 rounded-md px-4 text-xs font-medium tracking-wide"
           >
             Gerar perguntas

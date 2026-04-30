@@ -2,54 +2,73 @@
 
 import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
-import {
-  Loader2,
-  RotateCcw,
-  Square,
-  Sparkles,
-  ChevronDown,
-  BookMarked,
-  ArrowRight,
-  Search,
-  X,
-} from "lucide-react"
+import { ArrowRight, Loader2, RotateCcw, Search, Sparkles, Square, X } from "lucide-react"
 import { DashboardTopbar } from "@/components/dashboard/topbar"
 import { PageHeader } from "@/components/dashboard/page-header"
 import { ToolOutput } from "@/components/dashboard/tool-output"
 import { useTextStream } from "@/hooks/use-text-stream"
-import {
-  PECA_CATALOG,
-  groupedCatalog,
-  getPecaById,
-  type PecaField,
-} from "@/lib/ai/peca-catalog"
+import type { Peca } from "@/lib/ai/peca-catalog"
+
+import { WizardStepper, type RossStepId } from "@/components/ross/wizard-stepper"
+import { RossLoadingScreen } from "@/components/ross/loading-screen"
+import { StepCatalog } from "@/components/ross/step-catalog"
+import { StepForm, type StepFormState } from "@/components/ross/step-form"
+import { StepTribunals } from "@/components/ross/step-tribunals"
+import { StepQuestions } from "@/components/ross/step-questions"
+import { StepOutline, type JurisHit, type OutlineTopic } from "@/components/ross/step-outline"
+import type { RossQuestion } from "@/app/api/ross/questions/route"
+
+/**
+ * Fases granulares — algumas mapeiam para uma única "etapa" no stepper
+ * (loading-questions e questions ambas vivem em "questions").
+ */
+type Phase =
+  | "catalog"
+  | "form"
+  | "tribunals"
+  | "loading-questions"
+  | "questions"
+  | "loading-outline"
+  | "outline"
+  | "output"
+
+function phaseToStepId(phase: Phase): RossStepId {
+  if (phase === "loading-questions") return "questions"
+  if (phase === "loading-outline") return "outline"
+  return phase
+}
+
+const INITIAL_FORM_STATE: StepFormState = {
+  values: {},
+  extension: "objetivo",
+  style: "",
+  autoJurisprudence: true,
+}
 
 export default function CloserPage() {
   const router = useRouter()
-  const [pecaId, setPecaId] = useState<string>(PECA_CATALOG[0].id)
-  const [values, setValues] = useState<Record<string, string>>({})
-  const [showCatalog, setShowCatalog] = useState(false)
-  /**
-   * Briefing de inteligência recebido do Sherlock. NÃO é injetado em
-   * nenhum campo textual — fica em estado dedicado e é enviado ao backend
-   * como contexto separado, exibido em banner expansível para o usuário
-   * inspecionar/remover. Antes era jogado dentro do primeiro textarea da
-   * peça (geralmente "Qualificação do Autor"), o que fazia a IA confundir
-   * o cabeçalho markdown ("# Inteligência Sherlock — alvo: ...") com o
-   * nome da parte e ALUCINAR dados (CPF zerado, endereço fake).
-   */
+
+  const [phase, setPhase] = useState<Phase>("catalog")
+  const [peca, setPeca] = useState<Peca | null>(null)
+
+  const [formState, setFormState] = useState<StepFormState>(INITIAL_FORM_STATE)
+  const [tribunals, setTribunals] = useState<string[]>([])
+
+  const [questions, setQuestions] = useState<RossQuestion[]>([])
+  const [questionAnswers, setQuestionAnswers] = useState<Record<string, string>>({})
+
+  const [topics, setTopics] = useState<OutlineTopic[]>([])
+
+  // Briefing recebido do Sherlock — exibido em banner persistente.
   const [sherlockIntel, setSherlockIntel] = useState<{
     target: string
     context: string
   } | null>(null)
   const [showIntel, setShowIntel] = useState(false)
 
-  const peca = useMemo(() => getPecaById(pecaId)!, [pecaId])
-  const groups = useMemo(() => groupedCatalog(), [])
-
   const { output, isStreaming, error, run, stop, reset } = useTextStream()
 
-  /** Handoff Sherlock → Ross: lê o briefing do sessionStorage uma vez. */
+  /* --------------------- Handoff Sherlock → Ross --------------------- */
   useEffect(() => {
     if (typeof window === "undefined") return
     try {
@@ -69,9 +88,9 @@ export default function CloserPage() {
     }
   }, [])
 
-  /** Handoff Ross → Harvey: salva a peça gerada e navega para o refinador. */
+  /* --------------------- Handoff Ross → Harvey --------------------- */
   function sendToHarvey() {
-    if (!output.trim()) return
+    if (!output.trim() || !peca) return
     try {
       sessionStorage.setItem(
         "bca:harvey:handoff",
@@ -83,48 +102,161 @@ export default function CloserPage() {
         }),
       )
     } catch {
-      /* sessionStorage indisponível: prossegue assim mesmo */
+      /* ignore */
     }
     router.push("/dashboard/julgador")
   }
 
-  const requiredMissing = peca.fields.some(
-    (f) => f.required && !(values[f.id] ?? "").trim(),
-  )
+  /* ------------------------- Navegação --------------------------- */
 
-  function setValue(id: string, v: string) {
-    setValues((prev) => ({ ...prev, [id]: v }))
-  }
-
-  function selectPeca(id: string) {
-    setPecaId(id)
-    setValues({})
-    setShowCatalog(false)
+  function selectPeca(p: Peca) {
+    setPeca(p)
+    setFormState(INITIAL_FORM_STATE)
+    setTribunals([])
+    setQuestions([])
+    setQuestionAnswers({})
+    setTopics([])
     reset()
+    setPhase("form")
   }
 
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault()
-    if (requiredMissing) return
+  function backToCatalog() {
+    stop()
+    reset()
+    setPeca(null)
+    setPhase("catalog")
+  }
+
+  async function fromTribunalsToQuestions() {
+    if (!peca) return
+    setPhase("loading-questions")
+    try {
+      const r = await fetch("/api/ross/questions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          pecaId: peca.id,
+          values: formState.values,
+          sherlockIntel: sherlockIntel?.context ?? null,
+        }),
+      })
+      const j = await r.json()
+      const list: RossQuestion[] = Array.isArray(j.questions) ? j.questions : []
+      setQuestions(list)
+      setQuestionAnswers({})
+      setPhase("questions")
+    } catch {
+      setQuestions([])
+      setPhase("questions")
+    }
+  }
+
+  async function fromQuestionsToOutline() {
+    if (!peca) return
+    setPhase("loading-outline")
+    try {
+      const r = await fetch("/api/ross/outline", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          pecaId: peca.id,
+          values: formState.values,
+          tribunals,
+          questionAnswers,
+          sherlockIntel: sherlockIntel?.context ?? null,
+          extension: formState.extension,
+          style: formState.style || null,
+        }),
+      })
+      const j = await r.json()
+      const list: OutlineTopic[] = Array.isArray(j.topics)
+        ? j.topics.map((t: OutlineTopic) => ({
+            ...t,
+            jurisprudence: t.jurisprudence ?? [],
+            subtopics: (t.subtopics ?? []).map((s) => ({
+              ...s,
+              jurisprudence: s.jurisprudence ?? [],
+            })),
+          }))
+        : []
+      setTopics(list)
+      setPhase("outline")
+    } catch {
+      setTopics([])
+      setPhase("outline")
+    }
+  }
+
+  async function searchJurisprudence(query: string): Promise<JurisHit[]> {
+    try {
+      const r = await fetch("/api/ross/jurisprudence", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ query, tribunals, limit: 8 }),
+      })
+      const j = await r.json()
+      return Array.isArray(j.hits) ? j.hits : []
+    } catch {
+      return []
+    }
+  }
+
+  function generateFinal() {
+    if (!peca) return
+    setPhase("output")
     run({
       endpoint: "/api/closer",
       body: {
-        pecaId,
-        values,
-        // Briefing Sherlock vai como contexto SEPARADO — o backend monta
-        // uma seção dedicada "INTELIGÊNCIA EXTERNA" no prompt para a IA.
+        pecaId: peca.id,
+        values: formState.values,
         sherlockIntel: sherlockIntel?.context ?? null,
+        refinement: {
+          tribunals,
+          questionAnswers,
+          outline: topics.map((t) => ({
+            number: t.number,
+            title: t.title,
+            strategy: t.strategy,
+            jurisprudence: t.jurisprudence,
+            subtopics: t.subtopics.map((s) => ({
+              number: s.number,
+              title: s.title,
+              strategy: s.strategy,
+              jurisprudence: s.jurisprudence,
+            })),
+          })),
+          extension: formState.extension,
+          style: formState.style || null,
+        },
       },
     })
   }
 
-  function handleReset() {
-    stop()
-    reset()
-    setValues({})
+  /* ------------------------ Stepper jump ------------------------ */
+
+  const reachable = useMemo<RossStepId[]>(() => {
+    const list: RossStepId[] = ["catalog"]
+    if (peca) list.push("form")
+    const requiredOk =
+      peca &&
+      !peca.fields.some(
+        (f) => f.required && !(formState.values[f.id] ?? "").trim(),
+      )
+    if (requiredOk) list.push("tribunals")
+    if (requiredOk) list.push("questions")
+    if (topics.length > 0) list.push("outline")
+    if (output.trim()) list.push("output")
+    return list
+  }, [peca, formState.values, topics.length, output])
+
+  function jumpTo(id: RossStepId) {
+    if (id === "catalog") return backToCatalog()
+    setPhase(id as Phase)
   }
 
-  const filename = `${peca.id}.txt`
+  /* ----------------------------- Render ---------------------------- */
+
+  const pecaLabel = peca?.label ?? ""
 
   return (
     <>
@@ -138,11 +270,12 @@ export default function CloserPage() {
             <span className="font-serif italic text-foreground">do jeito que o expert escreveria</span>.
           </>
         }
-        description="Ross é o redator forense de elite. Você escolhe o tipo exato de peça e ele aplica todo o conhecimento técnico do Direito brasileiro — estrutura, base legal, súmulas, jurisprudência e linguagem própria daquela peça — entregando o documento pronto para protocolar. Depois, refine com o Harvey para calibrar ao juiz do caso."
+        description="Cinco etapas até a peça pronta: escolha a peça, traga os fatos, defina os tribunais alvo, responda às perguntas que a IA faz para entender o caso e revise a estrutura proposta — com jurisprudência real e clicável de fontes oficiais."
       />
 
       <div className="px-6 py-8 lg:px-8">
-        {sherlockIntel ? (
+        {/* Briefing Sherlock — banner persistente */}
+        {sherlockIntel && phase !== "output" ? (
           <div className="glass-card mb-5 flex flex-col gap-3 rounded-2xl border border-asset-green/40 bg-asset-green/[0.04] p-4">
             <div className="flex items-start gap-3 sm:items-center">
               <span
@@ -156,11 +289,8 @@ export default function CloserPage() {
                   Briefing recebido do Sherlock
                 </p>
                 <p className="text-sm text-foreground">
-                  Inteligência sobre{" "}
-                  <span className="font-mono">{sherlockIntel.target}</span>{" "}
-                  será usada pelo Ross como contexto técnico ao redigir a peça
-                  (qualificação precisa, fatos com fontes, partes corretas).
-                  Você ainda preenche os campos abaixo normalmente.
+                  Inteligência sobre <span className="font-mono">{sherlockIntel.target}</span>{" "}
+                  será usada como contexto técnico na peça.
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-1">
@@ -191,276 +321,184 @@ export default function CloserPage() {
             ) : null}
           </div>
         ) : null}
-      <div className="grid gap-5 lg:grid-cols-5">
-        {/* Form */}
-        <form
-          onSubmit={handleSubmit}
-          className="glass-card flex flex-col gap-5 rounded-2xl p-6 lg:col-span-2"
-        >
-          {/* Selector de peça */}
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between">
-              <label className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-                Tipo de peça
-              </label>
-              <span className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground/70">
-                {PECA_CATALOG.length} peças no catálogo
-              </span>
-            </div>
 
-            <button
-              type="button"
-              onClick={() => setShowCatalog((v) => !v)}
-              className="group flex h-12 items-center justify-between rounded-md border border-border/80 bg-background/60 px-3.5 text-left text-sm transition-colors hover:border-foreground/30"
-              aria-expanded={showCatalog}
-            >
-              <span className="flex items-center gap-2.5 truncate">
-                <BookMarked className="h-3.5 w-3.5 shrink-0 text-foreground/55" />
-                <span className="truncate text-foreground">{peca.label}</span>
-                <span className="ml-1 hidden truncate text-[10px] uppercase tracking-[0.18em] text-muted-foreground/70 sm:inline">
-                  · {peca.category}
-                </span>
-              </span>
-              <ChevronDown
-                className={`h-4 w-4 text-muted-foreground transition-transform ${showCatalog ? "rotate-180" : ""}`}
-              />
-            </button>
-
-            {showCatalog ? (
-              <div className="glass-card max-h-80 overflow-y-auto rounded-md border border-border/60 p-2">
-                {groups.map((g) => (
-                  <div key={g.category} className="mb-2 last:mb-0">
-                    <div className="px-2 py-1.5 text-[9px] font-semibold uppercase tracking-[0.22em] text-foreground/55">
-                      {g.category}
-                    </div>
-                    <ul className="flex flex-col gap-px">
-                      {g.items.map((item) => {
-                        const active = item.id === pecaId
-                        return (
-                          <li key={item.id}>
-                            <button
-                              type="button"
-                              onClick={() => selectPeca(item.id)}
-                              className={`w-full rounded-md px-2 py-1.5 text-left text-[13px] transition-colors ${
-                                active
-                                  ? "bg-foreground/[0.06] text-foreground"
-                                  : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
-                              }`}
-                            >
-                              {item.label}
-                            </button>
-                          </li>
-                        )
-                      })}
-                    </ul>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-
-            <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground/80">
-              {peca.description}
-            </p>
+        {/* Stepper */}
+        {phase !== "catalog" ? (
+          <div className="mb-8">
+            <WizardStepper
+              currentId={phaseToStepId(phase)}
+              reachable={reachable}
+              onJumpTo={jumpTo}
+            />
           </div>
+        ) : null}
 
-          {/* Campos dinâmicos */}
-          <div className="flex flex-col gap-4">
-            {peca.fields.map((field) => (
-              <DynamicField
-                key={field.id}
-                field={field}
-                value={values[field.id] ?? ""}
-                onChange={(v) => setValue(field.id, v)}
-              />
-            ))}
-          </div>
+        {/* === PHASES === */}
 
-          {/* Ações */}
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <button
-              type="submit"
-              disabled={isStreaming || requiredMissing}
-              className="dark-button inline-flex h-10 items-center gap-2 rounded-md px-4 text-xs font-medium tracking-wide disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {isStreaming ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  Gerando…
-                </>
-              ) : (
-                <>
-                  <Sparkles className="h-3.5 w-3.5" />
-                  Gerar peça
-                </>
-              )}
-            </button>
-            {isStreaming ? (
-              <button
-                type="button"
-                onClick={stop}
-                className="inline-flex h-10 items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-4 text-xs uppercase tracking-[0.18em] text-destructive-foreground transition-colors hover:border-destructive/60"
-              >
-                <Square className="h-3 w-3" /> Parar
-              </button>
-            ) : null}
-            <button
-              type="button"
-              onClick={handleReset}
-              className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
-            >
-              <RotateCcw className="h-3 w-3" /> Limpar
-            </button>
-          </div>
+        {phase === "catalog" && (
+          <StepCatalog selectedId={peca?.id ?? null} onSelect={selectPeca} />
+        )}
 
-          {requiredMissing ? (
-            <p className="-mt-1 text-[11px] text-muted-foreground/80">
-              Preencha os campos obrigatórios marcados com{" "}
-              <span className="text-destructive-foreground">*</span> para liberar a geração.
-            </p>
-          ) : null}
-        </form>
-
-        {/* Output */}
-        <div className="flex flex-col gap-3 lg:col-span-3">
-          <ToolOutput
-            output={output}
-            isStreaming={isStreaming}
-            error={error}
-            emptyTitle="A oficina aguarda."
-            emptyDescription={`Ross está pronto para escrever uma ${peca.label.toLowerCase()}. Preencha os parâmetros à esquerda e clique em Gerar peça.`}
-            filename={filename}
-            documentTitle={peca.label}
+        {phase === "form" && peca && (
+          <StepForm
+            peca={peca}
+            state={formState}
+            onChange={setFormState}
+            onBack={backToCatalog}
+            onContinue={() => setPhase("tribunals")}
           />
+        )}
 
-          {/* Handoff Ross → Harvey */}
-          {output.trim() && !isStreaming ? (
-            <div className="glass-card flex flex-col items-start gap-3 rounded-2xl border border-foreground/15 bg-foreground/[0.03] p-5 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex flex-col gap-1">
-                <span className="text-[10px] uppercase tracking-[0.22em] text-foreground/60">
-                  Próxima etapa
-                </span>
-                <p className="text-sm text-foreground">
-                  Peça pronta. Quer calibrar para o juiz do caso?
+        {phase === "tribunals" && peca && (
+          <StepTribunals
+            selected={tribunals}
+            onChange={setTribunals}
+            onBack={() => setPhase("form")}
+            onContinue={fromTribunalsToQuestions}
+          />
+        )}
+
+        {phase === "loading-questions" && (
+          <RossLoadingScreen
+            title="Gerando perguntas personalizadas..."
+            description="Isso pode levar até alguns segundos. Por favor, não feche essa janela."
+            steps={[
+              "Analisando os fatos do caso",
+              "Identificando lacunas",
+              "Calibrando perguntas para a peça escolhida",
+              "Filtrando o que é essencial",
+            ]}
+          />
+        )}
+
+        {phase === "questions" && peca && (
+          <StepQuestions
+            questions={questions}
+            answers={questionAnswers}
+            onChangeAnswers={setQuestionAnswers}
+            onRegenerate={fromTribunalsToQuestions}
+            regenerating={false}
+            onBack={() => setPhase("tribunals")}
+            onContinue={fromQuestionsToOutline}
+          />
+        )}
+
+        {phase === "loading-outline" && (
+          <RossLoadingScreen
+            title="Preparando a estrutura da peça..."
+            description="Tempo estimado: até 1 minuto. Por favor, não feche essa janela."
+            steps={[
+              "Mapeando teses centrais",
+              "Distribuindo fundamentos por tópico",
+              "Buscando jurisprudência nos tribunais selecionados",
+              "Numerando subtópicos",
+            ]}
+          />
+        )}
+
+        {phase === "outline" && peca && (
+          <StepOutline
+            pecaLabel={pecaLabel}
+            topics={topics}
+            onChange={setTopics}
+            searchJurisprudence={searchJurisprudence}
+            onBack={() => setPhase("questions")}
+            onGenerate={generateFinal}
+          />
+        )}
+
+        {phase === "output" && peca && (
+          <div className="space-y-5">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-[10px] uppercase tracking-[0.3em] text-foreground/40">
+                  / Geração — {peca.label}
                 </p>
-                <p className="text-[12px] leading-relaxed text-muted-foreground">
-                  Harvey lê o DNA decisório do magistrado (DataJud, citações,
-                  doutrina de estimação, taxa de reforma) e refina a peça do Ross
-                  para falar a língua exata daquele julgador.
-                </p>
+                <h2 className="mt-1 font-serif text-2xl text-foreground">
+                  Sua peça está sendo escrita
+                </h2>
               </div>
-              <button
-                type="button"
-                onClick={sendToHarvey}
-                className="dark-button inline-flex h-10 shrink-0 items-center gap-2 rounded-md px-4 text-xs font-medium tracking-wide"
-              >
-                Refinar com Harvey
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
+              <div className="flex items-center gap-2">
+                {isStreaming && (
+                  <button
+                    type="button"
+                    onClick={stop}
+                    className="inline-flex h-9 items-center gap-2 rounded-sm border border-destructive/40 bg-destructive/10 px-4 text-[10px] uppercase tracking-[0.25em] text-destructive-foreground transition hover:border-destructive/60"
+                  >
+                    <Square className="h-3 w-3" /> Parar
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    stop()
+                    reset()
+                    setPhase("outline")
+                  }}
+                  className="inline-flex h-9 items-center gap-2 rounded-sm border border-foreground/15 bg-transparent px-4 text-[10px] uppercase tracking-[0.25em] text-foreground/60 transition hover:border-foreground/30 hover:text-foreground"
+                >
+                  <RotateCcw className="h-3 w-3" /> Voltar à estrutura
+                </button>
+                <button
+                  type="button"
+                  onClick={backToCatalog}
+                  className="inline-flex h-9 items-center gap-2 rounded-sm bg-foreground/[0.04] px-4 text-[10px] uppercase tracking-[0.25em] text-foreground/70 transition hover:bg-foreground/[0.08]"
+                >
+                  Nova peça
+                </button>
+              </div>
             </div>
-          ) : null}
-        </div>
-      </div>
+
+            <ToolOutput
+              output={output}
+              isStreaming={isStreaming}
+              error={error}
+              emptyTitle="Aguardando resposta…"
+              emptyDescription={
+                isStreaming
+                  ? "Os primeiros parágrafos chegam em segundos."
+                  : "Aguardando início da escrita."
+              }
+              filename={`${peca.id}.txt`}
+              documentTitle={peca.label}
+            />
+
+            {output.trim() && !isStreaming ? (
+              <div className="glass-card flex flex-col items-start gap-3 rounded-2xl border border-foreground/15 bg-foreground/[0.03] p-5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-1">
+                  <span className="text-[10px] uppercase tracking-[0.22em] text-foreground/60">
+                    Próxima etapa
+                  </span>
+                  <p className="text-sm text-foreground">
+                    Peça pronta. Quer calibrar para o juiz do caso?
+                  </p>
+                  <p className="text-[12px] leading-relaxed text-muted-foreground">
+                    Harvey lê o DNA decisório do magistrado (DataJud, citações,
+                    doutrina de estimação, taxa de reforma) e refina a peça para
+                    falar a língua exata daquele julgador.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={sendToHarvey}
+                  className="dark-button inline-flex h-10 shrink-0 items-center gap-2 rounded-md px-4 text-xs font-medium tracking-wide"
+                >
+                  Refinar com Harvey
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ) : null}
+
+            {isStreaming ? (
+              <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.25em] text-foreground/40">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                <Sparkles className="h-3 w-3" />
+                Ross está escrevendo...
+              </div>
+            ) : null}
+          </div>
+        )}
       </div>
     </>
-  )
-}
-
-/* ------------------------ Campo dinâmico ------------------------ */
-
-function DynamicField({
-  field,
-  value,
-  onChange,
-}: {
-  field: PecaField
-  value: string
-  onChange: (v: string) => void
-}) {
-  const labelEl = (
-    <div className="flex items-center justify-between">
-      <label
-        htmlFor={field.id}
-        className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground"
-      >
-        {field.label}
-        {field.required ? (
-          <span className="ml-1 text-destructive-foreground">*</span>
-        ) : null}
-      </label>
-      {!field.required ? (
-        <span className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground/60">
-          opcional
-        </span>
-      ) : null}
-    </div>
-  )
-
-  if (field.type === "textarea") {
-    return (
-      <div className="flex flex-col gap-2">
-        {labelEl}
-        <textarea
-          id={field.id}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder={field.placeholder}
-          rows={field.rows ?? 4}
-          className="resize-none rounded-md border border-border/80 bg-background/60 px-3 py-2.5 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-foreground/40"
-        />
-        {field.help ? (
-          <p className="text-[11px] leading-relaxed text-muted-foreground/70">
-            {field.help}
-          </p>
-        ) : null}
-      </div>
-    )
-  }
-
-  if (field.type === "select") {
-    return (
-      <div className="flex flex-col gap-2">
-        {labelEl}
-        <select
-          id={field.id}
-          value={value || (field.options?.[0]?.value ?? "")}
-          onChange={(e) => onChange(e.target.value)}
-          className="h-10 rounded-md border border-border/80 bg-background/60 px-3 text-sm text-foreground outline-none transition-colors focus:border-foreground/40"
-        >
-          {(field.options ?? []).map((opt) => (
-            <option
-              key={opt.value}
-              value={opt.value}
-              className="bg-background text-foreground"
-            >
-              {opt.label}
-            </option>
-          ))}
-        </select>
-        {field.help ? (
-          <p className="text-[11px] leading-relaxed text-muted-foreground/70">
-            {field.help}
-          </p>
-        ) : null}
-      </div>
-    )
-  }
-
-  return (
-    <div className="flex flex-col gap-2">
-      {labelEl}
-      <input
-        id={field.id}
-        type="text"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={field.placeholder}
-        className="h-10 rounded-md border border-border/80 bg-background/60 px-3 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-foreground/40"
-      />
-      {field.help ? (
-        <p className="text-[11px] leading-relaxed text-muted-foreground/70">
-          {field.help}
-        </p>
-      ) : null}
-    </div>
   )
 }
