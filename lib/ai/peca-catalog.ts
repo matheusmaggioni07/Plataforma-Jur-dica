@@ -4508,6 +4508,49 @@ export function groupedCatalog(): { category: PecaCategory; items: Peca[] }[] {
 }
 
 /**
+ * Refinamento APROVADO pelo advogado no wizard do Ross. Quando presente,
+ * a IA é OBRIGADA a seguir essa estrutura, considerar essas respostas e
+ * citar APENAS as jurisprudências fornecidas (com link), evitando
+ * alucinações.
+ */
+export interface PecaRefinement {
+  /** Tribunais selecionados (códigos: STF, STJ, TJSP…). */
+  tribunals?: string[]
+  /** Respostas das perguntas personalizadas { id: resposta }. */
+  questionAnswers?: Record<string, string>
+  /** Outline aprovado, com tópicos numerados. */
+  outline?: Array<{
+    number: string
+    title: string
+    strategy?: string
+    /** Jurisprudências REAIS atribuídas a este tópico — devem ser citadas verbatim com link. */
+    jurisprudence?: Array<{
+      court?: string | null
+      title: string
+      snippet?: string
+      link: string
+      date?: string | null
+    }>
+    subtopics?: Array<{
+      number: string
+      title: string
+      strategy?: string
+      jurisprudence?: Array<{
+        court?: string | null
+        title: string
+        snippet?: string
+        link: string
+        date?: string | null
+      }>
+    }>
+  }>
+  /** "objetivo" → conciso · "extensivo" → fundamentação ampla. */
+  extension?: "objetivo" | "extensivo"
+  /** Estilo de redação opcional (ex.: "técnico-doutrinário", "direto-e-elegante"). */
+  style?: string | null
+}
+
+/**
  * Constrói o user prompt com os dados do caso, mapeando cada campo
  * pelo seu label real para que o modelo entenda o contexto.
  *
@@ -4515,11 +4558,16 @@ export function groupedCatalog(): { category: PecaCategory; items: Peca[] }[] {
  * do módulo Sherlock (CNPJ/QSA/OSINT). É colocado em uma seção separada
  * e PRIMEIRA do prompt — dando à IA contexto factual sobre as partes
  * antes que ela leia os campos preenchidos pelo usuário.
+ *
+ * `refinement`, quando presente, traz a estrutura aprovada pelo advogado
+ * no wizard (perguntas respondidas, outline editado, jurisprudência real
+ * atribuída por tópico, tribunais alvo).
  */
 export function buildPecaPrompt(
   peca: Peca,
   values: Record<string, string>,
   sherlockIntel?: string | null,
+  refinement?: PecaRefinement | null,
 ): string {
   const partes = peca.fields
     .map((f) => {
@@ -4546,6 +4594,87 @@ export function buildPecaPrompt(
   }
 
   sections.push("## DADOS DO CASO", partes)
+
+  // ============================ Refinamento aprovado =====================
+
+  const ref = refinement ?? null
+  const answers = ref?.questionAnswers ?? {}
+  const filledAnswers = Object.entries(answers)
+    .filter(([, v]) => (v ?? "").trim())
+    .map(([k, v]) => `- ${k}: ${v.trim()}`)
+    .join("\n")
+
+  if (filledAnswers) {
+    sections.push(
+      "",
+      "## RESPOSTAS COMPLEMENTARES DO ADVOGADO (perguntas personalizadas)",
+      "Estas respostas foram dadas DEPOIS dos campos principais, especificamente para enriquecer a peça. Use-as obrigatoriamente.",
+      "",
+      filledAnswers,
+    )
+  }
+
+  if (ref?.tribunals && ref.tribunals.length > 0) {
+    sections.push(
+      "",
+      "## TRIBUNAIS-ALVO PARA JURISPRUDÊNCIA",
+      `Quando citar jurisprudência genericamente (sem fabricar número), prefira teses dos seguintes tribunais: ${ref.tribunals.join(", ")}.`,
+    )
+  }
+
+  if (ref?.outline && ref.outline.length > 0) {
+    sections.push(
+      "",
+      "## ESTRUTURA APROVADA PELO ADVOGADO (siga RIGOROSAMENTE)",
+      "O advogado já validou esta estrutura no wizard. Você DEVE seguir esta ordem e estes títulos. Mantenha a numeração forense exata. NÃO adicione tópicos novos nem renomeie títulos. NÃO invente jurisprudência além das listadas — quando uma seção tiver 'JURISPRUDÊNCIA APROVADA', cite cada hit com URL clicável formato '(disponível em: <URL>)'.",
+      "",
+    )
+    for (const t of ref.outline) {
+      sections.push(`### ${t.number} — ${t.title}`)
+      if (t.strategy) sections.push(`Estratégia: ${t.strategy}`)
+      const tJuris = t.jurisprudence ?? []
+      if (tJuris.length > 0) {
+        sections.push(`JURISPRUDÊNCIA APROVADA para este tópico (cite verbatim com link):`)
+        for (const j of tJuris) {
+          const courtLabel = j.court ? `${j.court} · ` : ""
+          const dateLabel = j.date ? ` · ${j.date}` : ""
+          sections.push(
+            `  • ${courtLabel}${j.title}${dateLabel} — ${j.snippet ?? ""} (disponível em: ${j.link})`,
+          )
+        }
+      }
+      for (const sub of t.subtopics ?? []) {
+        sections.push(`  - ${sub.number} ${sub.title}`)
+        if (sub.strategy) sections.push(`    Estratégia: ${sub.strategy}`)
+        const sJuris = sub.jurisprudence ?? []
+        if (sJuris.length > 0) {
+          sections.push(`    JURISPRUDÊNCIA APROVADA:`)
+          for (const j of sJuris) {
+            const courtLabel = j.court ? `${j.court} · ` : ""
+            const dateLabel = j.date ? ` · ${j.date}` : ""
+            sections.push(
+              `      • ${courtLabel}${j.title}${dateLabel} — ${j.snippet ?? ""} (disponível em: ${j.link})`,
+            )
+          }
+        }
+      }
+      sections.push("")
+    }
+  }
+
+  if (ref?.extension) {
+    sections.push(
+      "",
+      "## EXTENSÃO",
+      ref.extension === "extensivo"
+        ? "Peça EXTENSIVA: aprofunde fundamentação doutrinária e jurisprudencial. Capítulos densos, com argumentos bem arquitetados."
+        : "Peça OBJETIVA: redação enxuta, direta ao ponto, sem perder a tecnicidade. Evite repetições.",
+    )
+  }
+  if (ref?.style && ref.style.trim()) {
+    sections.push("", "## ESTILO", ref.style.trim())
+  }
+
   return sections.join("\n")
 }
 

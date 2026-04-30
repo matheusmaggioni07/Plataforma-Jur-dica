@@ -3,6 +3,7 @@ import {
   buildPecaPrompt,
   buildPecaSystemPrompt,
   getPecaById,
+  type PecaRefinement,
 } from "@/lib/ai/peca-catalog"
 import { instrumentTextStream } from "@/lib/activity/instrument-stream"
 import { createClient } from "@/lib/supabase/server"
@@ -21,10 +22,11 @@ export async function POST(req: Request) {
     const userId = user?.id ?? null
 
     const body = await req.json().catch(() => ({}))
-    const { pecaId, values, sherlockIntel } = body as {
+    const { pecaId, values, sherlockIntel, refinement } = body as {
       pecaId?: string
       values?: Record<string, string>
       sherlockIntel?: string | null
+      refinement?: PecaRefinement | null
     }
 
     if (!pecaId) {
@@ -51,18 +53,23 @@ export async function POST(req: Request) {
     }
 
     const system = buildPecaSystemPrompt(peca)
-    const prompt = buildPecaPrompt(peca, userValues, sherlockIntel ?? null)
+    const prompt = buildPecaPrompt(
+      peca,
+      userValues,
+      sherlockIntel ?? null,
+      refinement ?? null,
+    )
+
+    // Quando o advogado escolheu peça EXTENSIVA, dobramos o teto para
+    // garantir fundamentação completa sem corte em "II - DO DIREITO".
+    const extensive = refinement?.extension === "extensivo"
 
     const { stream, usedModel } = await streamLegalText({
       system,
       prompt,
       mode: "writer",
       temperature: 0.5,
-      // 8000 tokens — suficiente para uma inicial completa com cabeçalho,
-      // qualificações, fatos numerados, fundamentos com legislação,
-      // tutela, pedidos, provas, valor da causa e fecho. Antes era 4500
-      // e cortava a peça em "II - DO DIREITO".
-      maxOutputTokens: 8000,
+      maxOutputTokens: extensive ? 12000 : 8000,
     })
 
     const pecaTitle = peca.label
@@ -85,7 +92,13 @@ export async function POST(req: Request) {
         kind: "peca_generated",
         title: pecaTitle,
         detail,
-        meta: { pecaId, usedModel },
+        meta: {
+          pecaId,
+          usedModel,
+          tribunals: refinement?.tribunals ?? [],
+          extension: refinement?.extension ?? null,
+          hasOutline: Boolean(refinement?.outline?.length),
+        },
         notify: {
           title: `Ross concluiu: ${pecaTitle}`,
           detail: "Peça gerada e pronta para refino com Harvey.",
@@ -97,7 +110,7 @@ export async function POST(req: Request) {
         module: "ross",
         pecaType: pecaId,
         title: pecaTitle,
-        meta: { values: userValues, usedModel },
+        meta: { values: userValues, usedModel, refinement: refinement ?? null },
       },
       minOutputChars: 400,
     })
