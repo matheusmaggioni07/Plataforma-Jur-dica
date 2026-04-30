@@ -168,6 +168,36 @@ export default function CloserPage() {
   async function fromTribunalsToQuestions() {
     if (!peca) return
     setPhase("loading-questions")
+
+    // Salvaguarda última: se até a rota cair (rede off, bug),
+    // o advogado vê pelo menos as perguntas universais — nunca tela vazia.
+    const universalFallback: RossQuestion[] = [
+      {
+        id: "documentos-comprobatorios",
+        label: "Quais documentos comprovam os fatos narrados?",
+        hint: "Ross cita nominalmente como provas pré-constituídas e antecipa juntada na inicial.",
+        placeholder: "Ex.: contrato assinado em 12/03/2024 (doc 03); e-mail de cobrança de 02/04/2024 (doc 05).",
+      },
+      {
+        id: "expectativa-cliente",
+        label: "Qual a expectativa concreta do cliente quanto ao resultado?",
+        hint: "Resultado em valores, prazos ou conduta — Ross calibra os pedidos.",
+        placeholder: "Ex.: rescisão + devolução integral + dano moral em valor médio + honorários.",
+      },
+      {
+        id: "ponto-fragil",
+        label: "Há algum ponto frágil que a parte contrária pode atacar?",
+        hint: "Ross prepara contra-argumentação preventiva no Direito.",
+        placeholder: "Ex.: ausência de notificação prévia formalizada por escrito.",
+      },
+      {
+        id: "testemunhas",
+        label: "Há testemunhas que possam corroborar a tese?",
+        hint: "Nome e relação com os fatos — Ross pede oitiva no rol de provas.",
+        placeholder: "Ex.: Sr. João, vizinho que presenciou o fato em 15/02/2024.",
+      },
+    ]
+
     try {
       const r = await fetch("/api/ross/questions", {
         method: "POST",
@@ -178,14 +208,26 @@ export default function CloserPage() {
           sherlockIntel: sherlockIntel?.context ?? null,
         }),
       })
-      const j = await r.json()
-      const list: RossQuestion[] = Array.isArray(j.questions) ? j.questions : []
-      setQuestions(list)
+
+      let list: RossQuestion[] = []
+      if (r.ok) {
+        const j = await r.json().catch(() => ({}))
+        if (Array.isArray(j?.questions)) list = j.questions as RossQuestion[]
+      } else {
+        console.error(
+          "[v0] Ross.fromTribunalsToQuestions http",
+          r.status,
+          r.statusText,
+        )
+      }
+
+      setQuestions(list.length > 0 ? list : universalFallback)
       setQuestionAnswers({})
       setPhase("questions")
     } catch (e) {
       console.error("[v0] Ross.fromTribunalsToQuestions error:", e)
-      setQuestions([])
+      setQuestions(universalFallback)
+      setQuestionAnswers({})
       setPhase("questions")
     }
   }

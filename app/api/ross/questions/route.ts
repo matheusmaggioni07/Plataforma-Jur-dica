@@ -64,17 +64,25 @@ export async function POST(req: Request) {
   const baseQuestions = buildDeterministicQuestions(peca, values)
 
   // ============================================================
-  // 2. CAMADA IA — best effort. Se falhar, segue só com a determinística.
+  // 2. CAMADA IA — best effort com TIMEOUT DURO de 8s.
+  //    Se a IA não voltar nesse prazo, descartamos e seguimos só com
+  //    a camada determinística — garantindo que a rota NUNCA passa de
+  //    ~9s no total e nunca estoura o `maxDuration` de 30s.
   // ============================================================
   let aiQuestions: RossQuestion[] = []
   let usedModel = "deterministic"
   try {
-    const aiResult = await runAIQuestions(peca, values, intel, baseQuestions)
+    const aiResult = await Promise.race([
+      runAIQuestions(peca, values, intel, baseQuestions),
+      new Promise<{ questions: RossQuestion[]; usedModel: string }>((_, rej) =>
+        setTimeout(() => rej(new Error("ai-timeout-8s")), 8000),
+      ),
+    ])
     aiQuestions = aiResult.questions
     if (aiResult.usedModel) usedModel = aiResult.usedModel
   } catch (err) {
     console.log(
-      "[v0] ross.questions ai-fail (using deterministic only):",
+      "[v0] ross.questions ai-skip (using deterministic only):",
       err instanceof Error ? err.message : err,
     )
   }
