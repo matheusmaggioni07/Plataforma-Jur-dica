@@ -2,25 +2,43 @@
 
 import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
-import { ArrowRight, Loader2, RotateCcw, Search, Sparkles, Square, X } from "lucide-react"
+import {
+  ArrowRight,
+  Loader2,
+  RotateCcw,
+  Search,
+  Sparkles,
+  Square,
+  X,
+} from "lucide-react"
 import { DashboardTopbar } from "@/components/dashboard/topbar"
 import { PageHeader } from "@/components/dashboard/page-header"
 import { ToolOutput } from "@/components/dashboard/tool-output"
 import { useTextStream } from "@/hooks/use-text-stream"
 import { getPecaById, type Peca } from "@/lib/ai/peca-catalog"
 
-import { WizardStepper, type RossStepId } from "@/components/ross/wizard-stepper"
+import {
+  WizardStepper,
+  type RossStepId,
+} from "@/components/ross/wizard-stepper"
 import { RossLoadingScreen } from "@/components/ross/loading-screen"
 import { StepCatalog } from "@/components/ross/step-catalog"
-import { StepForm, type StepFormState } from "@/components/ross/step-form"
+import {
+  StepForm,
+  type StepFormConfig,
+} from "@/components/ross/step-form"
 import { StepTribunals } from "@/components/ross/step-tribunals"
 import { StepQuestions } from "@/components/ross/step-questions"
-import { StepOutline, type JurisHit, type OutlineTopic } from "@/components/ross/step-outline"
+import {
+  StepOutline,
+  type JurisHit,
+  type OutlineTopic,
+} from "@/components/ross/step-outline"
 import type { RossQuestion } from "@/app/api/ross/questions/route"
 
 /**
  * Fases granulares — algumas mapeiam para uma única "etapa" no stepper
- * (loading-questions e questions ambas vivem em "questions").
+ * (ex.: `loading-questions` e `questions` ambas vivem em "questions").
  */
 type Phase =
   | "catalog"
@@ -38,8 +56,7 @@ function phaseToStepId(phase: Phase): RossStepId {
   return phase
 }
 
-const INITIAL_FORM_STATE: StepFormState = {
-  values: {},
+const INITIAL_CONFIG: StepFormConfig = {
   extension: "objetivo",
   style: "",
   autoJurisprudence: true,
@@ -51,11 +68,17 @@ export default function CloserPage() {
   const [phase, setPhase] = useState<Phase>("catalog")
   const [peca, setPeca] = useState<Peca | null>(null)
 
-  const [formState, setFormState] = useState<StepFormState>(INITIAL_FORM_STATE)
+  // Os campos da peça e a configuração ficam separados para casarem com
+  // o contrato real do `StepForm` (`values` × `config`).
+  const [values, setValues] = useState<Record<string, string>>({})
+  const [config, setConfig] = useState<StepFormConfig>(INITIAL_CONFIG)
+
   const [tribunals, setTribunals] = useState<string[]>([])
 
   const [questions, setQuestions] = useState<RossQuestion[]>([])
-  const [questionAnswers, setQuestionAnswers] = useState<Record<string, string>>({})
+  const [questionAnswers, setQuestionAnswers] = useState<Record<string, string>>(
+    {},
+  )
 
   const [topics, setTopics] = useState<OutlineTopic[]>([])
 
@@ -116,7 +139,8 @@ export default function CloserPage() {
       return
     }
     setPeca(found)
-    setFormState(INITIAL_FORM_STATE)
+    setValues({})
+    setConfig(INITIAL_CONFIG)
     setTribunals([])
     setQuestions([])
     setQuestionAnswers({})
@@ -132,6 +156,15 @@ export default function CloserPage() {
     setPhase("catalog")
   }
 
+  // Campos obrigatórios preenchidos? Usado para habilitar o "Continuar"
+  // do StepForm e o jump pelo stepper.
+  const requiredOk = useMemo(() => {
+    if (!peca) return false
+    return !peca.fields.some(
+      (f) => f.required && !(values[f.id] ?? "").trim(),
+    )
+  }, [peca, values])
+
   async function fromTribunalsToQuestions() {
     if (!peca) return
     setPhase("loading-questions")
@@ -141,7 +174,7 @@ export default function CloserPage() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           pecaId: peca.id,
-          values: formState.values,
+          values,
           sherlockIntel: sherlockIntel?.context ?? null,
         }),
       })
@@ -150,7 +183,8 @@ export default function CloserPage() {
       setQuestions(list)
       setQuestionAnswers({})
       setPhase("questions")
-    } catch {
+    } catch (e) {
+      console.error("[v0] Ross.fromTribunalsToQuestions error:", e)
       setQuestions([])
       setPhase("questions")
     }
@@ -165,12 +199,12 @@ export default function CloserPage() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           pecaId: peca.id,
-          values: formState.values,
+          values,
           tribunals,
           questionAnswers,
           sherlockIntel: sherlockIntel?.context ?? null,
-          extension: formState.extension,
-          style: formState.style || null,
+          extension: config.extension,
+          style: config.style || null,
         }),
       })
       const j = await r.json()
@@ -186,7 +220,8 @@ export default function CloserPage() {
         : []
       setTopics(list)
       setPhase("outline")
-    } catch {
+    } catch (e) {
+      console.error("[v0] Ross.fromQuestionsToOutline error:", e)
       setTopics([])
       setPhase("outline")
     }
@@ -201,7 +236,8 @@ export default function CloserPage() {
       })
       const j = await r.json()
       return Array.isArray(j.hits) ? j.hits : []
-    } catch {
+    } catch (e) {
+      console.error("[v0] Ross.searchJurisprudence error:", e)
       return []
     }
   }
@@ -213,7 +249,7 @@ export default function CloserPage() {
       endpoint: "/api/closer",
       body: {
         pecaId: peca.id,
-        values: formState.values,
+        values,
         sherlockIntel: sherlockIntel?.context ?? null,
         refinement: {
           tribunals,
@@ -230,8 +266,8 @@ export default function CloserPage() {
               jurisprudence: s.jurisprudence,
             })),
           })),
-          extension: formState.extension,
-          style: formState.style || null,
+          extension: config.extension,
+          style: config.style || null,
         },
       },
     })
@@ -242,17 +278,12 @@ export default function CloserPage() {
   const reachable = useMemo<RossStepId[]>(() => {
     const list: RossStepId[] = ["catalog"]
     if (peca) list.push("form")
-    const requiredOk =
-      peca &&
-      !peca.fields.some(
-        (f) => f.required && !(formState.values[f.id] ?? "").trim(),
-      )
     if (requiredOk) list.push("tribunals")
     if (requiredOk) list.push("questions")
     if (topics.length > 0) list.push("outline")
     if (output.trim()) list.push("output")
     return list
-  }, [peca, formState.values, topics.length, output])
+  }, [peca, requiredOk, topics.length, output])
 
   function jumpTo(id: RossStepId) {
     if (id === "catalog") return backToCatalog()
@@ -272,7 +303,10 @@ export default function CloserPage() {
         title={
           <>
             A peça perfeita,{" "}
-            <span className="font-serif italic text-foreground">do jeito que o expert escreveria</span>.
+            <span className="font-serif italic text-foreground">
+              do jeito que o expert escreveria
+            </span>
+            .
           </>
         }
         description="Cinco etapas até a peça pronta: escolha a peça, traga os fatos, defina os tribunais alvo, responda às perguntas que a IA faz para entender o caso e revise a estrutura proposta — com jurisprudência real e clicável de fontes oficiais."
@@ -294,8 +328,9 @@ export default function CloserPage() {
                   Briefing recebido do Sherlock
                 </p>
                 <p className="text-sm text-foreground">
-                  Inteligência sobre <span className="font-mono">{sherlockIntel.target}</span>{" "}
-                  será usada como contexto técnico na peça.
+                  Inteligência sobre{" "}
+                  <span className="font-mono">{sherlockIntel.target}</span> será
+                  usada como contexto técnico na peça.
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-1">
@@ -345,10 +380,13 @@ export default function CloserPage() {
         {phase === "form" && peca && (
           <StepForm
             peca={peca}
-            state={formState}
-            onChange={setFormState}
+            values={values}
+            onValuesChange={setValues}
+            config={config}
+            onConfigChange={setConfig}
             onBack={backToCatalog}
-            onContinue={() => setPhase("tribunals")}
+            onNext={() => setPhase("tribunals")}
+            disabled={!requiredOk}
           />
         )}
 
@@ -357,7 +395,7 @@ export default function CloserPage() {
             selected={tribunals}
             onChange={setTribunals}
             onBack={() => setPhase("form")}
-            onContinue={fromTribunalsToQuestions}
+            onNext={fromTribunalsToQuestions}
           />
         )}
 
@@ -376,13 +414,13 @@ export default function CloserPage() {
 
         {phase === "questions" && peca && (
           <StepQuestions
+            pecaLabel={pecaLabel}
             questions={questions}
             answers={questionAnswers}
-            onChangeAnswers={setQuestionAnswers}
-            onRegenerate={fromTribunalsToQuestions}
-            regenerating={false}
+            onAnswerChange={setQuestionAnswers}
             onBack={() => setPhase("tribunals")}
-            onContinue={fromQuestionsToOutline}
+            onNext={fromQuestionsToOutline}
+            onSkip={fromQuestionsToOutline}
           />
         )}
 
