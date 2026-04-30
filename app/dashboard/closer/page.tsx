@@ -232,6 +232,44 @@ export default function CloserPage() {
     }
   }
 
+  /**
+   * Fallback determinístico client-side: se a rota /api/ross/outline cair
+   * por completo (rede off, função morta), o advogado ainda vê uma estrutura
+   * canônica baseada em peca.spec.estrutura — nunca lista vazia.
+   */
+  function buildClientFallbackOutline(p: Peca): OutlineTopic[] {
+    const base =
+      p.spec.estrutura.length > 0
+        ? p.spec.estrutura
+        : [
+            "Endereçamento e qualificação das partes",
+            "I — Dos Fatos",
+            "II — Do Direito",
+            "III — Dos Pedidos",
+            "IV — Das Provas",
+            "Fecho com pedido de deferimento",
+          ]
+    return base.slice(0, 10).map((raw, i) => {
+      const title = raw
+        .replace(/^[IVX]+\s*[—-]\s*/i, "")
+        .replace(/^\d+\s*[—-]\s*/i, "")
+        .replace(/^[A-Z]\)\s*/i, "")
+        .trim()
+        .toUpperCase()
+      return {
+        id: `fb_${i + 1}_${Math.random().toString(36).slice(2, 7)}`,
+        number: String(i + 1),
+        title,
+        strategy:
+          "Estrutura canônica para esta peça. Edite a redação a partir dos dados do caso quando o serviço de IA voltar.",
+        content:
+          "[O serviço de IA do Ross está temporariamente indisponível. Edite este bloco com o conteúdo manual do tópico — ele será levado verbatim para a peça final.]",
+        jurisprudence: [],
+        subtopics: [],
+      }
+    })
+  }
+
   async function fromQuestionsToOutline() {
     if (!peca) return
     setPhase("loading-outline")
@@ -249,9 +287,12 @@ export default function CloserPage() {
           style: config.style || null,
         }),
       })
-      const j = await r.json()
-      const list: OutlineTopic[] = Array.isArray(j.topics)
-        ? j.topics.map((t: OutlineTopic) => ({
+
+      let list: OutlineTopic[] = []
+      if (r.ok) {
+        const j = await r.json().catch(() => ({}))
+        if (Array.isArray(j?.topics)) {
+          list = (j.topics as OutlineTopic[]).map((t) => ({
             ...t,
             jurisprudence: t.jurisprudence ?? [],
             subtopics: (t.subtopics ?? []).map((s) => ({
@@ -259,12 +300,22 @@ export default function CloserPage() {
               jurisprudence: s.jurisprudence ?? [],
             })),
           }))
-        : []
-      setTopics(list)
+        }
+      } else {
+        console.error(
+          "[v0] Ross.fromQuestionsToOutline http",
+          r.status,
+          r.statusText,
+        )
+      }
+
+      // Salvaguarda última: se a rota voltou vazio, usa o fallback canônico
+      // do cliente para o advogado nunca ver tela em branco.
+      setTopics(list.length > 0 ? list : buildClientFallbackOutline(peca))
       setPhase("outline")
     } catch (e) {
       console.error("[v0] Ross.fromQuestionsToOutline error:", e)
-      setTopics([])
+      setTopics(buildClientFallbackOutline(peca))
       setPhase("outline")
     }
   }
