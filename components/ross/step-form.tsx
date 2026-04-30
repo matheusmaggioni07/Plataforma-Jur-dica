@@ -1,0 +1,302 @@
+"use client"
+
+import { ArrowLeft, ArrowRight, Sparkles } from "lucide-react"
+import type { Peca, PecaField } from "@/lib/ai/peca-catalog"
+
+/**
+ * Configuração extra do formulário (extensão, estilo, jurisprudência
+ * automática). Mantida fora de `values` para não poluir o objeto que
+ * vai como `values` para a API — esta config tem propósito próprio.
+ */
+export interface StepFormConfig {
+  extension: "objetivo" | "extensivo"
+  style: string
+  autoJurisprudence: boolean
+}
+
+interface Props {
+  peca: Peca
+  values: Record<string, string>
+  onValuesChange: (next: Record<string, string>) => void
+  config: StepFormConfig
+  onConfigChange: (next: StepFormConfig) => void
+  onBack: () => void
+  onNext: () => void
+  /** Quando `true`, o botão de avançar fica desabilitado (campo obrigatório vazio). */
+  disabled?: boolean
+}
+
+export function StepForm({
+  peca,
+  values,
+  onValuesChange,
+  config,
+  onConfigChange,
+  onBack,
+  onNext,
+  disabled,
+}: Props) {
+  function setValue(id: string, v: string) {
+    onValuesChange({ ...values, [id]: v })
+  }
+
+  return (
+    <section className="flex flex-col gap-5">
+      <header className="flex flex-col gap-2">
+        <div className="flex items-center gap-3">
+          <span className="text-[10px] uppercase tracking-[0.28em] text-muted-foreground">
+            Etapa 02 · Caso
+          </span>
+          <span aria-hidden className="h-px flex-1 bg-border" />
+          <span className="text-[10px] uppercase tracking-[0.18em] text-foreground/70">
+            {peca.label}
+          </span>
+        </div>
+        <h2 className="font-serif text-2xl tracking-tight text-foreground sm:text-3xl">
+          Conte ao Ross os fatos do caso.
+        </h2>
+        <p className="max-w-2xl text-pretty text-sm leading-relaxed text-muted-foreground">
+          Quanto mais específico, melhor. Tudo o que está aqui vira fundamento
+          concreto na peça — o que faltar, o Ross marca como placeholder
+          explícito, sem inventar.
+        </p>
+      </header>
+
+      <div className="grid gap-5 lg:grid-cols-3">
+        <div className="glass-card flex flex-col gap-4 rounded-2xl p-5 lg:col-span-2">
+          <div className="grid gap-4 sm:grid-cols-2">
+            {peca.fields.map((field) => (
+              <DynamicField
+                key={field.id}
+                field={field}
+                value={values[field.id] ?? ""}
+                onChange={(v) => setValue(field.id, v)}
+              />
+            ))}
+          </div>
+        </div>
+
+        <aside className="glass-card flex flex-col gap-5 rounded-2xl p-5">
+          <div className="flex flex-col gap-1.5">
+            <h3 className="font-serif text-lg tracking-tight text-foreground">
+              Configurações
+            </h3>
+            <p className="text-[12px] leading-relaxed text-muted-foreground">
+              Ajustes finos sobre como o Ross entrega a peça.
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <label className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+              Extensão da peça
+            </label>
+            <div className="grid grid-cols-2 gap-1.5">
+              {(["objetivo", "extensivo"] as const).map((ext) => {
+                const active = config.extension === ext
+                return (
+                  <button
+                    key={ext}
+                    type="button"
+                    onClick={() =>
+                      onConfigChange({ ...config, extension: ext })
+                    }
+                    className={[
+                      "flex flex-col items-start gap-1 rounded-md border px-3 py-2 text-left transition-colors",
+                      active
+                        ? "border-foreground bg-foreground/[0.06] text-foreground"
+                        : "border-border/80 bg-secondary/40 text-muted-foreground hover:border-foreground/40 hover:text-foreground",
+                    ].join(" ")}
+                  >
+                    <span className="text-[11px] font-medium uppercase tracking-[0.18em]">
+                      {ext}
+                    </span>
+                    <span className="text-[10px] leading-relaxed text-muted-foreground/80">
+                      {ext === "objetivo"
+                        ? "Direto ao ponto"
+                        : "Fundamentação ampla"}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <label
+              htmlFor="ross-style"
+              className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground"
+            >
+              Estilo de redação{" "}
+              <span className="text-muted-foreground/60">(opcional)</span>
+            </label>
+            <input
+              id="ross-style"
+              type="text"
+              value={config.style}
+              onChange={(e) =>
+                onConfigChange({ ...config, style: e.target.value })
+              }
+              placeholder="Ex.: técnico-doutrinário, direto e elegante…"
+              className="h-10 rounded-md border border-border/80 bg-background/60 px-3 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-foreground/40"
+            />
+          </div>
+
+          <label className="flex cursor-pointer items-start gap-3 rounded-md border border-border/80 bg-secondary/40 px-3 py-2.5 text-left transition-colors hover:border-foreground/40">
+            <input
+              type="checkbox"
+              checked={config.autoJurisprudence}
+              onChange={(e) =>
+                onConfigChange({
+                  ...config,
+                  autoJurisprudence: e.target.checked,
+                })
+              }
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-foreground"
+            />
+            <span className="flex flex-col gap-0.5">
+              <span className="text-[11px] font-medium uppercase tracking-[0.18em] text-foreground">
+                Jurisprudência automática
+              </span>
+              <span className="text-[11px] leading-relaxed text-muted-foreground">
+                Ross busca, na próxima etapa, jurisprudência REAL nos tribunais
+                escolhidos e atribui aos tópicos pertinentes.
+              </span>
+            </span>
+          </label>
+        </aside>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
+        >
+          <ArrowLeft className="h-3 w-3" />
+          Trocar peça
+        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {disabled ? (
+            <p className="text-[11px] text-muted-foreground/80">
+              Preencha os campos obrigatórios marcados com{" "}
+              <span className="text-destructive-foreground">*</span>.
+            </p>
+          ) : null}
+          <button
+            type="button"
+            onClick={onNext}
+            disabled={disabled}
+            className="dark-button inline-flex h-10 items-center gap-2 rounded-md px-4 text-xs font-medium tracking-wide disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            Selecionar tribunais
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function DynamicField({
+  field,
+  value,
+  onChange,
+}: {
+  field: PecaField
+  value: string
+  onChange: (v: string) => void
+}) {
+  const labelEl = (
+    <div className="flex items-center justify-between">
+      <label
+        htmlFor={field.id}
+        className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground"
+      >
+        {field.label}
+        {field.required ? (
+          <span className="ml-1 text-destructive-foreground">*</span>
+        ) : null}
+      </label>
+      {!field.required ? (
+        <span className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground/60">
+          opcional
+        </span>
+      ) : null}
+    </div>
+  )
+
+  const wrapperClass =
+    field.span === 2
+      ? "flex flex-col gap-2 sm:col-span-2"
+      : "flex flex-col gap-2"
+
+  if (field.type === "textarea") {
+    return (
+      <div className={wrapperClass}>
+        {labelEl}
+        <textarea
+          id={field.id}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={field.placeholder}
+          rows={field.rows ?? 4}
+          className="resize-none rounded-md border border-border/80 bg-background/60 px-3 py-2.5 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-foreground/40"
+        />
+        {field.hint ? (
+          <p className="text-[11px] leading-relaxed text-muted-foreground/70">
+            {field.hint}
+          </p>
+        ) : null}
+      </div>
+    )
+  }
+
+  if (field.type === "select") {
+    return (
+      <div className={wrapperClass}>
+        {labelEl}
+        <select
+          id={field.id}
+          value={value || (field.options?.[0]?.value ?? "")}
+          onChange={(e) => onChange(e.target.value)}
+          className="h-10 rounded-md border border-border/80 bg-background/60 px-3 text-sm text-foreground outline-none transition-colors focus:border-foreground/40"
+        >
+          {(field.options ?? []).map((opt) => (
+            <option
+              key={opt.value}
+              value={opt.value}
+              className="bg-background text-foreground"
+            >
+              {opt.label}
+            </option>
+          ))}
+        </select>
+        {field.hint ? (
+          <p className="text-[11px] leading-relaxed text-muted-foreground/70">
+            {field.hint}
+          </p>
+        ) : null}
+      </div>
+    )
+  }
+
+  return (
+    <div className={wrapperClass}>
+      {labelEl}
+      <input
+        id={field.id}
+        type="text"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={field.placeholder}
+        className="h-10 rounded-md border border-border/80 bg-background/60 px-3 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-foreground/40"
+      />
+      {field.hint ? (
+        <p className="text-[11px] leading-relaxed text-muted-foreground/70">
+          {field.hint}
+        </p>
+      ) : null}
+    </div>
+  )
+}
