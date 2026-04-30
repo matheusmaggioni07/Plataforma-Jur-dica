@@ -14,12 +14,23 @@ import {
   X,
 } from "lucide-react"
 
+/**
+ * Origem da jurisprudência. Aceita os códigos canônicos (`datajud`,
+ * `jusbrasil`, `tribunal-oficial`) e também os formatos livres devolvidos
+ * pelo backend (ex.: `serp:tjsp`, `serp:stj`) — o helper de UI mapeia
+ * tudo para uma badge consistente.
+ */
+export type JurisHitSource = string
+
 export interface JurisHit {
   court?: string | null
   title: string
   snippet?: string
   link: string
   date?: string | null
+  source?: JurisHitSource
+  /** Número CNJ do processo, quando aplicável (DataJud). */
+  numeroProcesso?: string
 }
 
 export interface OutlineSubtopic {
@@ -649,6 +660,59 @@ export function StepOutline({
   )
 }
 
+/**
+ * Mapeia o `source` do JurisHit para metadados visuais:
+ *  - DataJud → badge verde "CNJ · OFICIAL" (autoridade máxima, link verificável)
+ *  - JusBrasil → badge accent "JUSBRASIL" (ementa indexada com link p/ acórdão)
+ *  - Tribunal oficial → badge neutro "PORTAL OFICIAL" (resultado do site do tribunal)
+ *  - Sem source → badge neutro genérica
+ */
+function describeJurisSource(source: JurisHit["source"]): {
+  label: string
+  className: string
+  tooltip: string
+} {
+  const s = (source ?? "").toLowerCase()
+
+  if (s === "datajud") {
+    return {
+      label: "CNJ · OFICIAL",
+      className:
+        "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+      tooltip:
+        "Fonte: API pública DataJud do Conselho Nacional de Justiça. Processo verificável no portal de consulta processual unificada.",
+    }
+  }
+  if (s === "jusbrasil") {
+    return {
+      label: "JUSBRASIL",
+      className: "border-accent/40 bg-accent/10 text-accent",
+      tooltip:
+        "Ementa indexada no JusBrasil com link para o acórdão original publicado pelo tribunal.",
+    }
+  }
+  // Backend devolve `serp:tjsp`, `serp:stj`, etc. para resultados de SERP
+  // restrita ao domínio oficial do tribunal — esses são portais oficiais.
+  if (s.startsWith("serp:") || s === "tribunal-oficial") {
+    const tribunal = s.startsWith("serp:")
+      ? s.slice(5).toUpperCase()
+      : null
+    return {
+      label: tribunal ? `${tribunal} · OFICIAL` : "PORTAL OFICIAL",
+      className:
+        "border-foreground/30 bg-foreground/[0.06] text-foreground/75",
+      tooltip:
+        "Resultado proveniente do portal oficial do tribunal selecionado.",
+    }
+  }
+  return {
+    label: "FONTE",
+    className:
+      "border-foreground/20 bg-foreground/[0.04] text-foreground/70",
+    tooltip: "Origem da jurisprudência.",
+  }
+}
+
 function JurisBlock({
   label,
   items,
@@ -681,47 +745,69 @@ function JurisBlock({
       </div>
       {items.length > 0 && (
         <div className={`mt-2 space-y-2 ${compact ? "" : ""}`}>
-          {items.map((j) => (
-            <div
-              key={j.link}
-              className="group relative rounded-sm border-l-2 border-accent/60 bg-accent/[0.04] py-2 pl-3 pr-8"
-            >
-              <div className="flex items-center gap-2 text-[10px] uppercase tracking-[0.2em] text-foreground/50">
-                {j.court && (
-                  <span className="rounded-sm bg-accent/15 px-1.5 py-0.5 text-accent">
-                    {j.court}
+          {items.map((j) => {
+            const sourceMeta = describeJurisSource(j.source)
+            return (
+              <div
+                key={j.link}
+                className="group relative rounded-sm border-l-2 border-accent/60 bg-accent/[0.04] py-2 pl-3 pr-8"
+              >
+                {/* Cabeçalho: tribunal + badge da fonte oficial + data + nº processo + link */}
+                <div className="flex flex-wrap items-center gap-1.5 text-[10px] uppercase tracking-[0.2em] text-foreground/50">
+                  {j.court && (
+                    <span className="rounded-sm bg-accent/15 px-1.5 py-0.5 text-accent">
+                      {j.court}
+                    </span>
+                  )}
+                  <span
+                    title={sourceMeta.tooltip}
+                    className={`rounded-sm border px-1.5 py-0.5 text-[9px] tracking-[0.22em] ${sourceMeta.className}`}
+                  >
+                    {sourceMeta.label}
                   </span>
-                )}
-                {j.date && <span>{j.date}</span>}
-                <a
-                  href={j.link}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="ml-auto inline-flex items-center gap-1 hover:text-foreground"
+                  {j.date && <span className="text-foreground/55">{j.date}</span>}
+                  {j.numeroProcesso && (
+                    <span
+                      className="font-mono text-[9px] normal-case tracking-normal text-foreground/55"
+                      title="Número CNJ do processo"
+                    >
+                      {j.numeroProcesso}
+                    </span>
+                  )}
+                  <a
+                    href={j.link}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="ml-auto inline-flex items-center gap-1 text-foreground/60 transition hover:text-foreground"
+                    title="Abrir fonte oficial em nova aba"
+                  >
+                    <ExternalLink className="h-3 w-3" />
+                    <span className="text-[9px] tracking-[0.22em]">
+                      Abrir fonte
+                    </span>
+                  </a>
+                </div>
+                <p
+                  className={`mt-1.5 ${compact ? "text-[11px]" : "text-[12px]"} font-medium leading-relaxed text-foreground`}
                 >
-                  <ExternalLink className="h-3 w-3" />
-                </a>
-              </div>
-              <p
-                className={`mt-1 ${compact ? "text-[11px]" : "text-[12px]"} font-medium leading-relaxed text-foreground`}
-              >
-                {j.title}
-              </p>
-              {j.snippet && (
-                <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-foreground/60">
-                  {j.snippet}
+                  {j.title}
                 </p>
-              )}
-              <button
-                type="button"
-                onClick={() => onRemove(j.link)}
-                className="absolute right-1 top-1 rounded-sm p-1 text-foreground/30 opacity-0 transition group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive"
-                aria-label="Remover"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </div>
-          ))}
+                {j.snippet && (
+                  <p className="mt-0.5 line-clamp-3 text-[11px] leading-relaxed text-foreground/60">
+                    {j.snippet}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onRemove(j.link)}
+                  className="absolute right-1 top-1 rounded-sm p-1 text-foreground/30 opacity-0 transition group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive"
+                  aria-label="Remover"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            )
+          })}
         </div>
       )}
     </div>

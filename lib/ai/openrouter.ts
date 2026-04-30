@@ -561,6 +561,81 @@ export interface GenerateJsonResult<T> {
   raw: string
 }
 
+/**
+ * Geração non-stream de texto livre (sem JSON parsing). Usada pelo Closer
+ * para gerar capítulos individuais da peça com chamadas curtas — assim
+ * cada capítulo cabe folgadamente no teto interno de output dos modelos
+ * free, e a peça final NUNCA fica truncada.
+ *
+ * Falha em silêncio com fallback através da chain (igual `generateLegalJson`).
+ */
+export interface GenerateTextArgs {
+  system: string
+  prompt: string
+  temperature?: number
+  maxOutputTokens?: number
+  chain?: StreamChainId
+}
+
+export interface GenerateTextResult {
+  text: string
+  usedModel: string
+}
+
+export async function generateLegalText(
+  opts: GenerateTextArgs,
+): Promise<GenerateTextResult> {
+  if (!GROQ_API_KEY && !OPENROUTER_API_KEY) {
+    throw new Error(
+      "Nenhuma chave de IA configurada. Adicione GROQ_API_KEY ou OPENROUTER_API_KEY em Vars.",
+    )
+  }
+
+  const temperature = opts.temperature ?? 0.55
+  const maxTokens = opts.maxOutputTokens ?? 2200
+  const chain = liveCandidates(STREAM_CHAINS[opts.chain ?? "default"])
+
+  for (const candidate of chain) {
+    const lm = resolveModel(candidate)
+    if (!lm) continue
+
+    try {
+      const { text } = await generateText({
+        model: lm,
+        system: opts.system,
+        prompt: opts.prompt,
+        temperature,
+        maxOutputTokens: maxTokens,
+      })
+
+      const cleaned = (text ?? "").trim()
+      if (cleaned.length > 0) {
+        const label = labelOf(candidate)
+        console.log(`[v0] ai text ok — ${label} (${cleaned.length} chars)`)
+        return { text: cleaned, usedModel: label }
+      }
+      console.log(`[v0] ai text empty [${labelOf(candidate)}]`)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      console.log(
+        `[v0] ai text fail [${labelOf(candidate)}]:`,
+        msg.slice(0, 160),
+      )
+      if (isRateLimitError(msg)) {
+        markCooldown(labelOf(candidate), parseRetryAfterMs(msg))
+      } else if (isInsufficientBalanceError(msg)) {
+        markCooldown(labelOf(candidate), 60 * 60 * 1000)
+      } else if (isInvalidModelError(msg)) {
+        markCooldown(labelOf(candidate), 60 * 60 * 1000)
+      }
+    }
+  }
+
+  throw new Error(
+    "Estamos com sobrecarga momentânea na geração do texto. Aguarde alguns segundos e tente novamente.",
+  )
+}
+
 export async function generateLegalJson<T = unknown>(
   opts: GenerateJsonArgs,
 ): Promise<GenerateJsonResult<T>> {

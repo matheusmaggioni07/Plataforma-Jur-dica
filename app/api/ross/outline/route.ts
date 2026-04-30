@@ -29,12 +29,24 @@ import { getPecaById, type Peca } from "@/lib/ai/peca-catalog"
 
 export const maxDuration = 30
 
+/**
+ * Origem da jurisprudência. Mantemos como string livre para aceitar tanto
+ * códigos canônicos (`datajud`, `jusbrasil`, `tribunal-oficial`) quanto os
+ * formatos devolvidos pelo backend (ex.: `serp:tjsp`). A UI normaliza a
+ * exibição via `describeJurisSource`.
+ */
+export type JurisHitSource = string
+
 export interface JurisHit {
   court?: string | null
   title: string
   snippet?: string
   link: string
   date?: string | null
+  /** Origem da fonte: DataJud (CNJ), JusBrasil, portal oficial do tribunal, etc. */
+  source?: JurisHitSource
+  /** Número CNJ do processo (apenas para hits do DataJud). */
+  numeroProcesso?: string
 }
 
 export interface OutlineSubtopic {
