@@ -308,7 +308,7 @@ const SUBTOPICS_BY_CATEGORY: Record<string, SubtopicSeed[]> = {
     {
       title: "DOS DANOS MORAIS E DA TEORIA DO DESVIO PRODUTIVO DO CONSUMIDOR",
       strategy:
-        "Quantificar dano moral conforme parâmetros do STJ. Invocar a tese do desvio produtivo (Marcos Dessaune) para demandar reparação pelo tempo perdido em SAC, deslocamentos e tentativas frustradas.",
+        "Quantificar dano moral conforme parâmetros do STJ. Invocar a tese do desvio produtivo (Marcos Dessaune) para demandar repara��ão pelo tempo perdido em SAC, deslocamentos e tentativas frustradas.",
       content:
         "Os fatos narrados não configuram mero aborrecimento, mas verdadeira lesão à dignidade da parte Autora, com o que se configura o dano moral indenizável, na linha pacífica da jurisprudência do C. STJ.\n\nSoma-se a esse dano moral clássico a aplicação da Teoria do Desvio Produtivo do Consumidor, formulada por Marcos Dessaune e amplamente acolhida pelos Tribunais pátrios: o tempo de vida útil dispendido em SACs intermináveis, deslocamentos a unidades físicas, registros de reclamação e tentativas frustradas de solução constitui dano autônomo, igualmente indenizável.",
     },
@@ -760,7 +760,7 @@ function contentFor(
     ].join("\n")
   }
 
-  // Default — capítulo intermediário
+  // Default — cap��tulo intermediário
   return [
     `O presente capítulo trata especificamente de ${title.toLowerCase()}, à luz dos fatos e da legislação aplicável.`,
     "",
@@ -965,12 +965,21 @@ async function enhanceWithAi(
     .join("\n")
 
   try {
-    const { data } = await generateLegalJson<AiOverlay>({
-      system,
-      prompt,
-      temperature: 0.3,
-      maxOutputTokens: 2800,
-    })
+    // TIMEOUT DURO de 8s sobre a chamada do modelo. Se o OpenRouter
+    // estiver saturado, descarta o overlay e devolve o outline determinístico.
+    // Isso garante que a rota NUNCA passa de ~9s, bem dentro de maxDuration=30s.
+    const aiResult = await Promise.race([
+      generateLegalJson<AiOverlay>({
+        system,
+        prompt,
+        temperature: 0.3,
+        maxOutputTokens: 2800,
+      }),
+      new Promise<{ data: AiOverlay | null }>((_, rej) =>
+        setTimeout(() => rej(new Error("ai-overlay-timeout-8s")), 8000),
+      ),
+    ])
+    const data = aiResult?.data
     if (!data || !Array.isArray(data.topics)) return outline
 
     const overlayByNum = new Map<
@@ -1026,6 +1035,7 @@ async function enhanceWithAi(
 /* ============================================================ */
 
 export async function POST(req: Request) {
+  const t0 = Date.now()
   let body: Body = {}
   try {
     body = (await req.json()) as Body
@@ -1035,11 +1045,18 @@ export async function POST(req: Request) {
 
   const peca = body.pecaId ? getPecaById(body.pecaId) : undefined
   if (!peca) {
+    console.log("[v0] ross.outline POST 400 — peça não reconhecida:", body.pecaId)
     return NextResponse.json(
       { error: "Tipo de peça não reconhecido.", topics: [] },
       { status: 400 },
     )
   }
+
+  console.log("[v0] ross.outline POST start", {
+    pecaId: peca.id,
+    extension: body.extension,
+    tribunals: body.tribunals?.length ?? 0,
+  })
 
   const values = body.values ?? {}
   const answers = body.questionAnswers ?? {}
@@ -1051,16 +1068,38 @@ export async function POST(req: Request) {
 
   // Camada 1 — determinística (SEMPRE produz outline completo + content)
   let outline = deterministicOutline(peca, signals, extension)
+  console.log(
+    "[v0] ross.outline deterministic ready —",
+    outline.length,
+    "tópicos em",
+    Date.now() - t0,
+    "ms",
+  )
 
-  // Camada 2 — IA refina apenas as 'strategy' (best-effort)
-  outline = await enhanceWithAi(
-    outline,
-    peca,
-    values,
-    answers,
-    tribunals,
-    intel,
-    extension,
+  // Camada 2 — IA refina apenas as 'strategy' (best-effort, com timeout duro)
+  try {
+    outline = await enhanceWithAi(
+      outline,
+      peca,
+      values,
+      answers,
+      tribunals,
+      intel,
+      extension,
+    )
+  } catch (err) {
+    console.log(
+      "[v0] ross.outline ai overlay error:",
+      err instanceof Error ? err.message : String(err),
+    )
+  }
+
+  console.log(
+    "[v0] ross.outline POST done —",
+    outline.length,
+    "tópicos em",
+    Date.now() - t0,
+    "ms",
   )
 
   return NextResponse.json({
