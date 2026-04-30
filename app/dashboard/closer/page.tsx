@@ -7,7 +7,7 @@ import { DashboardTopbar } from "@/components/dashboard/topbar"
 import { PageHeader } from "@/components/dashboard/page-header"
 import { ToolOutput } from "@/components/dashboard/tool-output"
 import { useTextStream } from "@/hooks/use-text-stream"
-import type { Peca } from "@/lib/ai/peca-catalog"
+import { getPecaById, type Peca } from "@/lib/ai/peca-catalog"
 
 import { WizardStepper, type RossStepId } from "@/components/ross/wizard-stepper"
 import { RossLoadingScreen } from "@/components/ross/loading-screen"
@@ -109,8 +109,13 @@ export default function CloserPage() {
 
   /* ------------------------- Navegação --------------------------- */
 
-  function selectPeca(p: Peca) {
-    setPeca(p)
+  function selectPeca(pecaId: string) {
+    const found = getPecaById(pecaId)
+    if (!found) {
+      console.error("[v0] Ross.selectPeca: peca não encontrada para id:", pecaId)
+      return
+    }
+    setPeca(found)
     setFormState(INITIAL_FORM_STATE)
     setTribunals([])
     setQuestions([])
@@ -335,9 +340,7 @@ export default function CloserPage() {
 
         {/* === PHASES === */}
 
-        {phase === "catalog" && (
-          <StepCatalog selectedId={peca?.id ?? null} onSelect={selectPeca} />
-        )}
+        {phase === "catalog" && <StepCatalog onSelect={selectPeca} />}
 
         {phase === "form" && peca && (
           <StepForm
