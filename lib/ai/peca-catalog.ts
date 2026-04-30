@@ -1461,7 +1461,7 @@ export const PECAS: Peca[] = [
         label: "Preliminares de admissibilidade (se houver)",
         type: "textarea",
         placeholder:
-          "Intempestividade, deserção, falta de prequestionamento, ausência de impugnaç����o específica (Súm. 182/STJ), reexame de prova (Súm. 7/STJ), etc.",
+          "Intempestividade, deserção, falta de prequestionamento, ausência de impugnaç������o específica (Súm. 182/STJ), reexame de prova (Súm. 7/STJ), etc.",
         optional: true,
         rows: 3,
         span: 2,
@@ -4537,6 +4537,10 @@ export interface PecaRefinement {
       snippet?: string
       link: string
       date?: string | null
+      /** Origem da fonte (datajud, jusbrasil, serp:tjsp, etc.) — usada para o badge na UI. */
+      source?: string
+      /** Número CNJ do processo, quando aplicável (DataJud). */
+      numeroProcesso?: string
     }>
     subtopics?: Array<{
       number: string
@@ -4550,6 +4554,8 @@ export interface PecaRefinement {
         snippet?: string
         link: string
         date?: string | null
+        source?: string
+        numeroProcesso?: string
       }>
     }>
   }>
@@ -4758,7 +4764,7 @@ export function buildPecaPrompt(
     sections.push(
       "",
       "## TRECHO DE REFERÊNCIA (estilo, NUNCA copiar conteúdo)",
-      "Use APENAS como guia de ritmo, vocabulário e cadência. NÃO reaproveite fatos, partes, valores ou argumentos do exemplo — eles pertencem a outro caso. A peça atual deve ser inteiramente baseada nos DADOS DO CASO acima.",
+      "Use APENAS como guia de ritmo, vocabulário e cadência. NÃO reaproveite fatos, partes, valores ou argumentos do exemplo ��� eles pertencem a outro caso. A peça atual deve ser inteiramente baseada nos DADOS DO CASO acima.",
       "",
       "```",
       sample.slice(0, 4000),

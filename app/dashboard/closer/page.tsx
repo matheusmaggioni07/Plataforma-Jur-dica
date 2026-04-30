@@ -322,9 +322,11 @@ export default function CloserPage() {
 
   /**
    * Pré-busca de jurisprudência ao entrar na Etapa 5 quando o advogado deixou
-   * "Jurisprudência automática" ligada. Limitamos a 3 tópicos centrais
-   * (DIREITO / MÉRITO / FUNDAMENTOS / TESE) e 2 hits cada para manter a UX
-   * fluida — o advogado ainda pode buscar mais hits manualmente por tópico.
+   * "Jurisprudência automática" ligada. Cobre TODOS os capítulos e subtópicos
+   * que tratam de matéria de direito (DIREITO / MÉRITO / FUNDAMENTOS / TESE /
+   * APLICAÇÃO / RESPONSABILIDADE / DANOS / PRECEDENTES), com até 2 hits cada.
+   * O advogado ainda pode buscar mais hits manualmente por tópico ou remover
+   * os automáticos.
    */
   const autoJurisRunRef = useRef<string | null>(null)
   useEffect(() => {
@@ -339,52 +341,113 @@ export default function CloserPage() {
     if (autoJurisRunRef.current === runKey) return
     autoJurisRunRef.current = runKey
 
-    const targets = topics
-      .filter(
-        (t) =>
-          /direito|m[ée]rito|fundament|tese|p[oó]s.*\bcausa\b/i.test(t.title),
+    const matchesLegal = (title: string) =>
+      /direito|m[ée]rito|fundament|tese|aplica[çc][ãa]o|responsabilid|dano|precedent|cdc|c[óo]digo|teoria|inadimpl|consumo|nulidade|revis|preced|culpa|dolo/i.test(
+        title,
       )
-      .filter((t) => (t.jurisprudence ?? []).length === 0)
-      .slice(0, 3)
 
-    if (targets.length === 0) return
+    type AutoTarget =
+      | { kind: "topic"; topicId: string; query: string }
+      | { kind: "sub"; topicId: string; subId: string; query: string }
+
+    const targets: AutoTarget[] = []
+
+    for (const t of topics) {
+      // Capítulo principal
+      if (matchesLegal(t.title) && (t.jurisprudence ?? []).length === 0) {
+        targets.push({
+          kind: "topic",
+          topicId: t.id,
+          query: `${peca.label} ${t.title}`,
+        })
+      }
+      // Subtópicos
+      for (const s of t.subtopics ?? []) {
+        if (matchesLegal(s.title) && (s.jurisprudence ?? []).length === 0) {
+          targets.push({
+            kind: "sub",
+            topicId: t.id,
+            subId: s.id,
+            query: `${peca.label} ${s.title}`,
+          })
+        }
+      }
+    }
+
+    // Cap defensivo (8 buscas paralelas no máximo) para não estourar quota
+    const capped = targets.slice(0, 8)
+    if (capped.length === 0) return
 
     let cancelled = false
 
     Promise.all(
-      targets.map(async (t) => {
+      capped.map(async (tg) => {
         try {
           const r = await fetch("/api/ross/jurisprudence", {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
-              query: `${peca.label} ${t.title}`,
+              query: tg.query,
               tribunals,
-              limit: 2,
+              max: 2,
             }),
           })
-          if (!r.ok) return { id: t.id, hits: [] as JurisHit[] }
+          if (!r.ok) return { tg, hits: [] as JurisHit[] }
           const j = await r.json().catch(() => ({}))
           const hits: JurisHit[] = Array.isArray(j?.hits)
             ? (j.hits as JurisHit[]).slice(0, 2)
             : []
-          return { id: t.id, hits }
+          return { tg, hits }
         } catch (e) {
           console.error("[v0] Ross.autoJurisprudence error:", e)
-          return { id: t.id, hits: [] as JurisHit[] }
+          return { tg, hits: [] as JurisHit[] }
         }
       }),
     ).then((results) => {
       if (cancelled) return
       const usable = results.filter((r) => r.hits.length > 0)
       if (usable.length === 0) return
+
       setTopics((prev) =>
         prev.map((t) => {
-          const r = usable.find((x) => x.id === t.id)
-          if (!r) return t
+          // Hits para o capítulo principal
+          const topicHits = usable
+            .filter((r) => r.tg.kind === "topic" && r.tg.topicId === t.id)
+            .flatMap((r) => r.hits)
+
+          // Hits para subtópicos do capítulo
+          const subUpdates = (t.subtopics ?? []).map((s) => {
+            const subHits = usable
+              .filter(
+                (r) =>
+                  r.tg.kind === "sub" &&
+                  r.tg.topicId === t.id &&
+                  r.tg.subId === s.id,
+              )
+              .flatMap((r) => r.hits)
+            if (subHits.length === 0) return s
+            // dedup por link
+            const existing = new Set((s.jurisprudence ?? []).map((j) => j.link))
+            const fresh = subHits.filter((h) => !existing.has(h.link))
+            return {
+              ...s,
+              jurisprudence: [...(s.jurisprudence ?? []), ...fresh],
+            }
+          })
+
+          if (topicHits.length === 0 && subUpdates === t.subtopics) return t
+
+          const existingTopic = new Set(
+            (t.jurisprudence ?? []).map((j) => j.link),
+          )
+          const freshTopic = topicHits.filter(
+            (h) => !existingTopic.has(h.link),
+          )
+
           return {
             ...t,
-            jurisprudence: [...(t.jurisprudence ?? []), ...r.hits],
+            jurisprudence: [...(t.jurisprudence ?? []), ...freshTopic],
+            subtopics: subUpdates,
           }
         }),
       )
