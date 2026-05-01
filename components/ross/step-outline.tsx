@@ -1075,13 +1075,13 @@ function describeJurisSource(source: JurisHit["source"]): {
     const tribunal = s.startsWith("serp:") ? s.slice(5).toUpperCase() : null
     // Os sub-sources "serp:ddg"/"serp:bing" são buscas globais sem
     // filtro de tribunal — não confundimos com OFICIAL.
-    if (tribunal === "DDG" || tribunal === "BING") {
+    if (tribunal === "DDG" || tribunal === "BING" || tribunal === "FREE") {
       return {
-        label: "WEB",
+        label: "WEB · INDEXADO",
         className:
           "border-foreground/20 bg-foreground/[0.04] text-foreground/70",
         tooltip:
-          "Resultado de busca aberta com filtro por domínio oficial do tribunal.",
+          "Trecho de ementa indexado em portal jurídico (Conjur, Migalhas, JusBrasil, .jus.br) via busca aberta.",
       }
     }
     return {

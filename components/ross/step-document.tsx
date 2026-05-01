@@ -249,7 +249,7 @@ export function StepDocument({
    * ============================================================
    *
    * Decisão arquitetural:
-   *   - O <div contentEditable> �� a fonte da verdade visual; o texto
+   *   - O <div contentEditable> ���� a fonte da verdade visual; o texto
    *     plano `effectiveOutput` permanece como base estrutural (parser,
    *     export DOCX/PDF) para não perder o esqueleto da peça.
    *   - As ações da toolbar usam `document.execCommand`. Sim, é
@@ -2137,12 +2137,13 @@ function describeModalSource(source: string): {
   }
   if (s.startsWith("serp:")) {
     const rest = s.slice(5).toUpperCase()
-    if (rest === "DDG" || rest === "BING") {
+    if (rest === "DDG" || rest === "BING" || rest === "FREE") {
       return {
-        label: "WEB",
+        label: "WEB · INDEXADO",
         className:
           "border-foreground/20 bg-foreground/[0.04] text-foreground/70",
-        tooltip: "Resultado de busca aberta com filtro por domínio oficial.",
+        tooltip:
+          "Trecho de ementa indexado em portal jurídico via busca aberta (Conjur, Migalhas, .jus.br, etc.).",
       }
     }
     return {
