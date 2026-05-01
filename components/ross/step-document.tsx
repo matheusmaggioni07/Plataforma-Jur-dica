@@ -249,7 +249,7 @@ export function StepDocument({
    * ============================================================
    *
    * Decisão arquitetural:
-   *   - O <div contentEditable> é a fonte da verdade visual; o texto
+   *   - O <div contentEditable> �� a fonte da verdade visual; o texto
    *     plano `effectiveOutput` permanece como base estrutural (parser,
    *     export DOCX/PDF) para não perder o esqueleto da peça.
    *   - As ações da toolbar usam `document.execCommand`. Sim, é
@@ -2257,9 +2257,10 @@ function SearchJurisModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="glass-card relative max-h-[85vh] w-[min(640px,92vw)] overflow-hidden rounded-2xl border border-border bg-card shadow-2xl"
+        className="glass-card relative flex max-h-[90vh] w-[min(640px,92vw)] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl"
       >
-        <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
+        {/* Header fixo */}
+        <div className="flex shrink-0 items-center justify-between border-b border-border px-5 py-3.5">
           <h3
             id="search-juris-title"
             className="font-serif text-base text-foreground"
@@ -2276,7 +2277,8 @@ function SearchJurisModal({
           </button>
         </div>
 
-        <div className="space-y-4 overflow-y-auto px-5 py-5">
+        {/* Body rolável — `min-h-0` é crucial para permitir shrink dentro do flex column */}
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5">
           {/* Tópico (free text com placeholder de seleção) */}
           <div>
             <label className="mb-1.5 block text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
@@ -2583,7 +2585,8 @@ function SearchJurisModal({
           />
         ) : null}
 
-        <div className="flex items-center justify-end gap-2 border-t border-border px-5 py-3.5">
+        {/* Footer fixo — sempre visível, mesmo com a lista de tribunais expandida */}
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border bg-card px-5 py-3.5">
           <button
             type="button"
             onClick={onClose}
@@ -2644,9 +2647,9 @@ function HitDetailsModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="glass-card relative max-h-[85vh] w-[min(680px,94vw)] overflow-hidden rounded-2xl border border-border bg-card shadow-2xl"
+        className="glass-card relative flex max-h-[90vh] w-[min(680px,94vw)] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl"
       >
-        <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-3.5">
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border px-5 py-3.5">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5 text-[10px] uppercase tracking-[0.2em]">
               {hit.court ? (
@@ -2686,7 +2689,7 @@ function HitDetailsModal({
           </button>
         </div>
 
-        <div className="space-y-3 overflow-y-auto px-5 py-4">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4">
           {hit.snippet ? (
             <div>
               <p className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
@@ -2720,7 +2723,7 @@ function HitDetailsModal({
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-border px-5 py-3.5">
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border bg-card px-5 py-3.5">
           <a
             href={hit.link}
             target="_blank"
