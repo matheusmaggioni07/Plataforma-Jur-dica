@@ -20,8 +20,18 @@ export type LegalBlockKind =
   | "paragraph"
   /** Lista numerada / com bullets, alinhada à esquerda sem recuo. */
   | "list-item"
-  /** Citação destacada (jurisprudência, doutrina). Recuo total + itálico. */
+  /** Citação destacada (doutrina, decisão). Recuo total + itálico. */
   | "quote"
+  /**
+   * Ementa de jurisprudência (acórdão). CAPS justificado, recuo 4 cm,
+   * fonte 10pt — formato canônico do JurídicoAI / praxe forense brasileira.
+   */
+  | "juris"
+  /**
+   * Linha de metadados de jurisprudência (Tribunal, Nº processo, Relator,
+   * data de julgamento). Renderizada logo abaixo da ementa, em fonte menor.
+   */
+  | "juris-meta"
   /** Fecho ("Termos em que pede deferimento"). Centralizado, sem recuo. */
   | "closing"
   /** Local e data ("São Paulo, 12 de março de 2026."). Centralizado. */
@@ -38,6 +48,8 @@ export interface LegalBlock {
   /** Marcações inline (negrito, itálico) detectadas no texto original. */
   bold?: boolean
   italic?: boolean
+  /** Para `juris-meta`: link clicável da fonte oficial. */
+  link?: string
 }
 
 /* ────────────────────────────────────────────────────────────────────── */
@@ -155,6 +167,58 @@ function isQuote(line: string): boolean {
   return /^>\s+/.test(line) || /^\s{4,}\S/.test(line)
 }
 
+/**
+ * Ementa de jurisprudência? Heurística forte para distinguir o acórdão
+ * citado da quote genérica (doutrina, lei comentada, etc.).
+ *
+ * Reconhece quando o texto da quote é predominantemente CAPS (>= 60% das
+ * letras) E contém termos canônicos de acórdão (APELAÇÃO, RECURSO, REsp,
+ * HC, MS, AGRAVO, RE, ED, EI, EDcl, RECURSO ESPECIAL, AGRAVO INTERNO).
+ */
+function isJurisprudenceEmenta(text: string): boolean {
+  const stripped = text.replace(/^>\s*/, "").replace(/^["“]/, "").trim()
+  if (stripped.length < 40) return false
+
+  const letters = stripped.replace(/[^A-Za-zÀ-ÖØ-öø-ÿ]/g, "")
+  if (letters.length < 30) return false
+  const upper = letters.replace(/[a-zà-öø-ÿ]/g, "")
+  const upperRatio = upper.length / letters.length
+  if (upperRatio < 0.55) return false
+
+  const upperText = stripped.toUpperCase()
+  return /\b(APELA[ÇC][ÃA]O|RECURSO|AGRAVO|EMENTA|AC[ÓO]RD[ÃA]O|RESP\.?\b|REsp|HABEAS\s+CORPUS|MANDADO\s+DE\s+SEGURAN[ÇC]A|EMBARGOS\b|REEXAME|CONFLITO\s+DE\s+COMPET[ÊE]NCIA|ADIN?\b|ADC|ADO|ADPF|RE\b|REC\b|AI\b)/.test(
+    upperText,
+  )
+}
+
+/**
+ * Linha de metadados de jurisprudência? Reconhece padrões como:
+ *   "(Apelação Cível Nº ... CÂMARA CÍVEL, Tribunal de Justiça ... Julgado em ...)"
+ *   "(TJSE, 0006899-04.2024.8.25.0001, Julgado em: 04/07/2025)"
+ *   "(STJ, REsp 1.234.567/SP, Rel. Min. ..., j. 12/03/2024 — disponível em: https://...)"
+ */
+function isJurisprudenceMeta(text: string): boolean {
+  const t = text.trim()
+  if (!/^[(\[]/.test(t) && !/^>\s*[(\[]/.test(t)) return false
+  const inner = t.replace(/^>\s*/, "")
+  return (
+    /\b(?:Tribunal|TJ[A-Z]{2}|STJ|STF|TST|TRF\d?|TRT\d{1,2}|TRE\b)/i.test(
+      inner,
+    ) ||
+    /\b(?:Apela[çc][ãa]o|REsp|HC|MS|AgRg|AgInt|RE\s|RHC)/.test(inner) ||
+    /\b(?:Julgado\s+em|j\.\s*\d{1,2}\/\d{1,2}\/\d{4}|Rel(?:atora?)?\.?\s*Min)/i.test(
+      inner,
+    ) ||
+    /dispon[íi]vel\s+em:/i.test(inner)
+  )
+}
+
+/** Extrai o link `https://…` da linha de meta para o renderer clicar. */
+function extractMetaLink(text: string): string | undefined {
+  const m = text.match(/https?:\/\/[^\s)\]]+/i)
+  return m ? m[0] : undefined
+}
+
 /* ────────────────────────────────────────────────────────────────────── */
 /* Parser principal                                                        */
 /* ────────────────────────────────────────────────────────────────────── */
@@ -246,11 +310,41 @@ export function parseLegalDocument(raw: string): ParsedDocument {
       continue
     }
 
-    // Citação
+    // Citação — pode ser ementa de jurisprudência, meta de jurisprudência
+    // ou quote genérica (doutrina, lei comentada).
     if (isQuote(original)) {
+      const stripped = cleaned.replace(/^>\s*/, "").replace(/^["“](.+?)["”]?$/, "$1").trim()
+
+      // Linha de metadados (Tribunal, processo, julgamento, link)
+      if (isJurisprudenceMeta(cleaned)) {
+        const link = extractMetaLink(cleaned)
+        // Limpa parênteses externos e prefixo "disponível em" para o render
+        const metaText = stripped
+          .replace(/^[(\[]\s*/, "")
+          .replace(/\s*[)\]]\s*$/, "")
+          .replace(/\s*—?\s*dispon[íi]vel\s+em:\s*https?:\/\/\S+\s*$/i, "")
+          .trim()
+        blocks.push({
+          kind: "juris-meta",
+          text: metaText,
+          link,
+        })
+        continue
+      }
+
+      // Ementa de acórdão (CAPS justificada, recuo 4cm, fonte 10pt)
+      if (isJurisprudenceEmenta(stripped)) {
+        blocks.push({
+          kind: "juris",
+          text: stripped,
+        })
+        continue
+      }
+
+      // Quote genérica (doutrina, lei comentada — itálico)
       blocks.push({
         kind: "quote",
-        text: cleaned.replace(/^>\s*/, ""),
+        text: stripped,
         italic: true,
       })
       continue

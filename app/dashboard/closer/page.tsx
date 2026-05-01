@@ -2,18 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import {
-  ArrowRight,
-  Loader2,
-  RotateCcw,
-  Search,
-  Sparkles,
-  Square,
-  X,
-} from "lucide-react"
+import { Search, X } from "lucide-react"
 import { DashboardTopbar } from "@/components/dashboard/topbar"
 import { PageHeader } from "@/components/dashboard/page-header"
-import { ToolOutput } from "@/components/dashboard/tool-output"
 import { useTextStream } from "@/hooks/use-text-stream"
 import { getPecaById, type Peca } from "@/lib/ai/peca-catalog"
 
@@ -34,6 +25,7 @@ import {
   type JurisHit,
   type OutlineTopic,
 } from "@/components/ross/step-outline"
+import { StepDocument } from "@/components/ross/step-document"
 import type { RossQuestion } from "@/app/api/ross/questions/route"
 
 /**
@@ -687,95 +679,39 @@ export default function CloserPage() {
         )}
 
         {phase === "output" && peca && (
-          <div className="space-y-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-[10px] uppercase tracking-[0.3em] text-foreground/40">
-                  / Geração — {peca.label}
-                </p>
-                <h2 className="mt-1 font-serif text-2xl text-foreground">
-                  Sua peça está sendo escrita
-                </h2>
-              </div>
-              <div className="flex items-center gap-2">
-                {isStreaming && (
-                  <button
-                    type="button"
-                    onClick={stop}
-                    className="inline-flex h-9 items-center gap-2 rounded-sm border border-destructive/40 bg-destructive/10 px-4 text-[10px] uppercase tracking-[0.25em] text-destructive-foreground transition hover:border-destructive/60"
-                  >
-                    <Square className="h-3 w-3" /> Parar
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    stop()
-                    reset()
-                    setPhase("outline")
-                  }}
-                  className="inline-flex h-9 items-center gap-2 rounded-sm border border-foreground/15 bg-transparent px-4 text-[10px] uppercase tracking-[0.25em] text-foreground/60 transition hover:border-foreground/30 hover:text-foreground"
-                >
-                  <RotateCcw className="h-3 w-3" /> Voltar à estrutura
-                </button>
-                <button
-                  type="button"
-                  onClick={backToCatalog}
-                  className="inline-flex h-9 items-center gap-2 rounded-sm bg-foreground/[0.04] px-4 text-[10px] uppercase tracking-[0.25em] text-foreground/70 transition hover:bg-foreground/[0.08]"
-                >
-                  Nova peça
-                </button>
-              </div>
-            </div>
-
-            <ToolOutput
-              output={output}
-              isStreaming={isStreaming}
-              error={error}
-              emptyTitle="Aguardando resposta…"
-              emptyDescription={
-                isStreaming
-                  ? "Os primeiros parágrafos chegam em segundos."
-                  : "Aguardando início da escrita."
+          <StepDocument
+            output={output}
+            isStreaming={isStreaming}
+            error={error}
+            pecaLabel={peca.label}
+            pecaId={peca.id}
+            onStop={stop}
+            onBack={() => {
+              stop()
+              reset()
+              setPhase("outline")
+            }}
+            onNewPeca={backToCatalog}
+            onSendToHarvey={sendToHarvey}
+            searchJurisprudence={async (query, tribunalsArg) => {
+              try {
+                const r = await fetch("/api/ross/jurisprudence", {
+                  method: "POST",
+                  headers: { "content-type": "application/json" },
+                  body: JSON.stringify({
+                    query,
+                    tribunals: tribunalsArg ?? tribunals,
+                    limit: 8,
+                  }),
+                })
+                const j = await r.json()
+                return Array.isArray(j.hits) ? j.hits : []
+              } catch (e) {
+                console.error("[v0] StepDocument.searchJurisprudence:", e)
+                return []
               }
-              filename={`${peca.id}.txt`}
-              documentTitle={peca.label}
-            />
-
-            {output.trim() && !isStreaming ? (
-              <div className="glass-card flex flex-col items-start gap-3 rounded-2xl border border-foreground/15 bg-foreground/[0.03] p-5 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex flex-col gap-1">
-                  <span className="text-[10px] uppercase tracking-[0.22em] text-foreground/60">
-                    Próxima etapa
-                  </span>
-                  <p className="text-sm text-foreground">
-                    Peça pronta. Quer calibrar para o juiz do caso?
-                  </p>
-                  <p className="text-[12px] leading-relaxed text-muted-foreground">
-                    Harvey lê o DNA decisório do magistrado (DataJud, citações,
-                    doutrina de estimação, taxa de reforma) e refina a peça para
-                    falar a língua exata daquele julgador.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={sendToHarvey}
-                  className="dark-button inline-flex h-10 shrink-0 items-center gap-2 rounded-md px-4 text-xs font-medium tracking-wide"
-                >
-                  Refinar com Harvey
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            ) : null}
-
-            {isStreaming ? (
-              <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.25em] text-foreground/40">
-                <Loader2 className="h-3 w-3 animate-spin" />
-                <Sparkles className="h-3 w-3" />
-                Ross está escrevendo...
-              </div>
-            ) : null}
-          </div>
+            }}
+          />
         )}
       </div>
     </>

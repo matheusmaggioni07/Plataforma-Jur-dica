@@ -23,6 +23,7 @@
  */
 
 import { searchJusBrasil } from "@/lib/harvey/sources/jusbrasil"
+import { dataJudToCard, searchDataJud } from "@/lib/ross/datajud"
 import { TRIBUNAIS, type Tribunal } from "@/lib/ross/tribunais"
 
 /* ============================ Tipos ============================ */
@@ -281,6 +282,53 @@ async function passDuckSiteScoped(
   return out
 }
 
+/* ============================ Pass 3 — DataJud (CNJ oficial) ============================ */
+
+/**
+ * Busca processos REAIS na API pública do CNJ (DataJud) usando os aliases
+ * oficiais dos tribunais selecionados pelo advogado. Cada hit tem número
+ * CNJ unificado verificável e link público de consulta processual.
+ *
+ * Diferente do JusBrasil (ementas indexadas), o DataJud devolve PROCESSOS
+ * (classe, assuntos, órgão julgador, movimentos) — usamos como fonte
+ * oficial complementar para garantir cobertura quando JusBrasil/SERP
+ * secarem ou quando o advogado quiser ancorar a tese em precedente
+ * unificado pelo CNJ.
+ */
+async function passDataJud(
+  query: string,
+  selectedCourts: Tribunal[],
+  max: number,
+): Promise<JurisHit[]> {
+  if (selectedCourts.length === 0) return []
+  // Só vale a pena se ao menos um tribunal selecionado tiver alias DataJud.
+  const hasDatajud = selectedCourts.some((t) => Boolean(t.datajud))
+  if (!hasDatajud) return []
+
+  const hits = await searchDataJud({
+    query,
+    tribunals: selectedCourts.map((t) => t.code),
+    perCourt: 3,
+    total: max,
+  }).catch(() => [])
+
+  return hits.map((h) => {
+    const card = dataJudToCard(h)
+    return {
+      id: shortIdFor(h.link),
+      court: h.court,
+      courtLabel: h.orgaoJulgador
+        ? `${h.court} · ${h.orgaoJulgador}`
+        : h.court,
+      title: card.title,
+      snippet: card.snippet,
+      link: h.link,
+      date: h.data,
+      source: "datajud",
+    }
+  })
+}
+
 /* ============================ Orquestração ============================ */
 
 export async function searchJurisprudence({
@@ -296,29 +344,36 @@ export async function searchJurisprudence({
     .map((c) => TRIBUNAIS.find((t) => t.code === c.toUpperCase()))
     .filter((t): t is Tribunal => Boolean(t))
 
-  // Os dois passes em paralelo — quem chegar primeiro alimenta a UI.
-  const [pass1, pass2] = await Promise.all([
+  // Os três passes em paralelo. DataJud é a fonte oficial do CNJ e tem
+  // prioridade na ordenação final.
+  const [pass1, pass2, pass3] = await Promise.all([
     passJusBrasil(cleanQuery, selectedCourts, cap).catch(() => [] as JurisHit[]),
     passDuckSiteScoped(cleanQuery, selectedCourts, cap).catch(
       () => [] as JurisHit[],
     ),
+    passDataJud(cleanQuery, selectedCourts, cap).catch(
+      () => [] as JurisHit[],
+    ),
   ])
 
-  // Quando o usuário escolheu tribunais, prioriza hits do JusBrasil cuja
-  // sigla detectada bate com a seleção; SERP por site já é naturalmente
-  // do tribunal certo. Hits sem corte detectada vão para o final.
+  // Ranking:
+  //  1) DataJud (CNJ · OFICIAL) primeiro — fonte oficial do Conselho;
+  //  2) Hits cujo tribunal detectado bate com a seleção do advogado;
+  //  3) Hits com data extraída ganham prioridade dentro do mesmo grupo.
   const wanted = new Set(selectedCourts.map((t) => t.code))
-  const ranked = [...pass1, ...pass2]
+  const ranked = [...pass3, ...pass1, ...pass2]
     .reduce<JurisHit[]>((acc, h) => {
       if (acc.find((x) => x.link === h.link)) return acc
       acc.push(h)
       return acc
     }, [])
     .sort((a, b) => {
+      const aOfficial = a.source === "datajud" ? 0 : 1
+      const bOfficial = b.source === "datajud" ? 0 : 1
+      if (aOfficial !== bOfficial) return aOfficial - bOfficial
       const aMatch = a.court && wanted.has(a.court) ? 0 : 1
       const bMatch = b.court && wanted.has(b.court) ? 0 : 1
       if (aMatch !== bMatch) return aMatch - bMatch
-      // Hits com data ganham prioridade dentro do mesmo grupo.
       const aDate = a.date ? 0 : 1
       const bDate = b.date ? 0 : 1
       return aDate - bDate

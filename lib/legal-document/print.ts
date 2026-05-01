@@ -48,6 +48,10 @@ function blockToHtml(block: LegalBlock): string {
       return `<p class="doc-list">${safe}</p>`
     case "quote":
       return `<p class="doc-quote"><em>${safe}</em></p>`
+    case "juris":
+      return `<p class="doc-juris">${safe.toUpperCase()}</p>`
+    case "juris-meta":
+      return `<p class="doc-juris-meta">(${safe})</p>`
     case "closing":
       return `<p class="doc-closing">${safe}</p>`
     case "date":
@@ -153,9 +157,30 @@ function buildHtml({ title, content }: PrintOptions): string {
     text-align: justify;
   }
 
-  /* Citação destacada */
+  /* Citação destacada (doutrina, lei) */
   .doc-quote {
     margin: 8pt 0 8pt 4cm;
+    text-indent: 0;
+    text-align: justify;
+    font-size: 10pt;
+    line-height: 1.2;
+  }
+
+  /* Ementa de jurisprudência — formato canônico forense brasileiro:
+     CAPS justificado, recuo 4cm, fonte 10pt, sem itálico. */
+  .doc-juris {
+    margin: 8pt 0 2pt 4cm;
+    text-indent: 0;
+    text-align: justify;
+    font-size: 10pt;
+    line-height: 1.2;
+    text-transform: uppercase;
+    letter-spacing: 0.005em;
+  }
+
+  /* Linha de metadados do acórdão (Tribunal · Processo · Relator · j.) */
+  .doc-juris-meta {
+    margin: 0 0 12pt 4cm;
     text-indent: 0;
     text-align: justify;
     font-size: 10pt;
