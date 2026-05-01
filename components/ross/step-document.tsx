@@ -74,6 +74,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -241,6 +242,122 @@ export function StepDocument({
     }
   }
 
+  /* ============================================================
+   *                EDITOR CONTENT-EDITABLE (WYSIWYG)
+   * ============================================================
+   *
+   * Decisão arquitetural:
+   *   - O <div contentEditable> é a fonte da verdade visual; o texto
+   *     plano `effectiveOutput` permanece como base estrutural (parser,
+   *     export DOCX/PDF) para não perder o esqueleto da peça.
+   *   - As ações da toolbar usam `document.execCommand`. Sim, é
+   *     deprecated no spec mas roda em todos os browsers atuais e é
+   *     a opção sem-dependência mais robusta para um editor inline.
+   *   - Quando o advogado edita inline (negrito, troca de fonte, etc.),
+   *     o `oninput` extrai `innerText` e atualiza `edited` para que
+   *     o copy/print/docx peguem o conteúdo atualizado.
+   *   - Fonte e tamanho globais do documento são aplicados via
+   *     CSS variables (`--doc-font`, `--doc-size`) no container,
+   *     mais previsíveis que `execCommand("fontName"|"fontSize")`.
+   */
+  const editorRef = useRef<HTMLDivElement | null>(null)
+
+  // Estado da toolbar — fonte/tamanho globais do documento e modo do parágrafo.
+  const [docFont, setDocFont] = useState<FontFamily>("Arial")
+  const [docSize, setDocSize] = useState<number>(12)
+  const [paragraphMode, setParagraphMode] = useState<"Parágrafo" | "Título">(
+    "Parágrafo",
+  )
+
+  // execCommand precisa de styleWithCSS=true para aplicar inline-styles
+  // em vez de tags <font> deprecated. Habilitamos no mount.
+  useEffect(() => {
+    try {
+      document.execCommand("styleWithCSS", false, "true")
+    } catch {
+      /* navegadores muito antigos — seguir adiante */
+    }
+  }, [])
+
+  // Foca o editor antes de executar o comando para que a seleção seja
+  // preservada — e sincroniza a mudança de volta para `edited`.
+  const exec = useCallback(
+    (command: string, value?: string) => {
+      const el = editorRef.current
+      if (!el) return
+      el.focus()
+      try {
+        document.execCommand(command, false, value)
+      } catch (err) {
+        console.log("[v0] exec erro:", command, err)
+      }
+      // Não atualiza `edited` aqui — onInput cobre.
+    },
+    [],
+  )
+
+  // Captura mudanças do contentEditable e converte em texto plano para
+  // os exporters (docx/pdf) e copy. O estado HTML fica vivo no DOM.
+  const handleEditorInput = useCallback(() => {
+    const el = editorRef.current
+    if (!el) return
+    // Preserva quebras de bloco como duplas-newlines, listas como newlines.
+    const blocks = Array.from(el.querySelectorAll<HTMLElement>(":scope > *"))
+    const text =
+      blocks.length > 0
+        ? blocks
+            .map((b) => (b.innerText ?? "").trim())
+            .filter(Boolean)
+            .join("\n\n")
+        : el.innerText ?? ""
+    setEdited(text)
+  }, [])
+
+  // Inserir imagem inline (toolbar). Lê o arquivo como dataURL e usa
+  // execCommand insertImage para colocar onde estiver o cursor.
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+  function onPickImage() {
+    fileInputRef.current?.click()
+  }
+  function onImageChosen(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        exec("insertImage", reader.result)
+      }
+    }
+    reader.readAsDataURL(file)
+    // libera o input para permitir escolher a mesma imagem outra vez
+    e.target.value = ""
+  }
+
+  // Render inicial do editor a partir dos blocos parseados — re-roda
+  // sempre que o `effectiveOutput` muda (stream chegando, reset, etc.)
+  // mas NÃO quando o usuário edita inline (porque `edited` muda também
+  // e cria loop). Usamos um `lastSyncedKey` para quebrar o ciclo.
+  const lastSyncedKey = useRef<string>("")
+  const blocks = useMemo(
+    () => parseLegalDocument(effectiveOutput).blocks,
+    [effectiveOutput],
+  )
+  useEffect(() => {
+    const el = editorRef.current
+    if (!el) return
+    // Chave: tamanho do output + se houve discardEdits.
+    const key = `${output.length}::${edited === null ? "src" : "edited"}::${effectiveOutput.length}`
+    if (key === lastSyncedKey.current) return
+
+    // Só re-renderizamos do zero quando o `edited` é null (ou seja,
+    // o usuário ainda não fez edições inline e a fonte é o stream).
+    // Quando ele já editou, preservamos o DOM dele.
+    if (edited === null || lastSyncedKey.current === "") {
+      el.innerHTML = renderBlocksToHtml(blocks)
+      lastSyncedKey.current = key
+    }
+  }, [blocks, output, edited, effectiveOutput.length])
+
   /* ----------------------------- Modais ------------------------------- */
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchTopic, setSearchTopic] = useState("")
@@ -306,6 +423,9 @@ export function StepDocument({
   }
   function saveEditing() {
     setEdited(draft)
+    // Força o contentEditable a re-renderizar a partir do novo texto
+    // (sem isso, ele guardaria o HTML antigo).
+    lastSyncedKey.current = ""
     setEditing(false)
   }
   function cancelEditing() {
@@ -314,6 +434,8 @@ export function StepDocument({
   }
   function discardEdits() {
     setEdited(null)
+    // Também força o contentEditable a voltar ao texto original.
+    lastSyncedKey.current = ""
   }
 
   /* ----------------------------------- Render ------------------------------ */
@@ -392,19 +514,25 @@ export function StepDocument({
       </div>
 
       {/* ============== EDITOR — GRID PRINCIPAL ============== */}
+      {/*
+        items-start no grid garante que a sidebar não se "estique" para
+        a altura do papel — assim o `position: sticky` da sidebar funciona
+        e o input do chat fica preso ao topo da viewport durante o scroll.
+      */}
       <div
         className={
-          "grid gap-4 " +
+          "grid items-start gap-4 " +
           (chatOpen
-            ? "grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)]"
+            ? "grid-cols-1 lg:grid-cols-[300px_minmax(0,1fr)]"
             : "grid-cols-1")
         }
       >
-        {/* ----- SIDEBAR CHAT IA ----- */}
+        {/* ----- SIDEBAR CHAT IA — sticky, altura limitada à viewport ----- */}
         {chatOpen ? (
           <ChatSidebar
             onCollapse={() => setChatOpen(false)}
             pecaLabel={pecaLabel}
+            documentText={effectiveOutput}
           />
         ) : (
           <div className="flex justify-start">
@@ -420,13 +548,83 @@ export function StepDocument({
         )}
 
         {/* ----- ÁREA PRINCIPAL: TOOLBAR + PAPEL A4 ----- */}
-        <div className="flex flex-col">
+        <div className="flex min-w-0 flex-col">
           <EditorToolbar
+            paragraphMode={paragraphMode}
+            onParagraphModeChange={(m) => {
+              setParagraphMode(m)
+              exec("formatBlock", m === "Título" ? "h3" : "p")
+            }}
+            font={docFont}
+            onFontChange={(f) => {
+              setDocFont(f)
+              // aplica em todo conteúdo selecionado, ou globalmente se nada selecionado
+              const sel = window.getSelection()
+              if (sel && !sel.isCollapsed) {
+                exec("fontName", f)
+              }
+              // sempre atualiza CSS var do container para "padrão" do doc
+              if (editorRef.current) {
+                editorRef.current.style.setProperty("--doc-font", `${f}, serif`)
+              }
+            }}
+            size={docSize}
+            onSizeChange={(s) => {
+              setDocSize(s)
+              if (editorRef.current) {
+                editorRef.current.style.setProperty(
+                  "--doc-size",
+                  `${s}px`,
+                )
+              }
+            }}
+            onBold={() => exec("bold")}
+            onItalic={() => exec("italic")}
+            onUnderline={() => exec("underline")}
+            onAlign={(a) =>
+              exec(
+                a === "left"
+                  ? "justifyLeft"
+                  : a === "center"
+                    ? "justifyCenter"
+                    : a === "right"
+                      ? "justifyRight"
+                      : "justifyFull",
+              )
+            }
+            onIndent={(d) => exec(d === "increase" ? "indent" : "outdent")}
+            onInsertImage={onPickImage}
+            onUndo={() => exec("undo")}
+            onRedo={() => exec("redo")}
+            onClearFormatting={() => exec("removeFormat")}
             onJurisFormat={() => setJurisFmtOpen(true)}
             jurisMenuOpen={jurisMenuOpen}
             onToggleJurisMenu={() => setJurisMenuOpen((v) => !v)}
             onCloseJurisMenu={() => setJurisMenuOpen(false)}
             onResetJurisFmt={() => setJurisFmt(DEFAULT_JURIS_FORMAT)}
+            onAiAction={(action) => {
+              if (action === "Buscar jurisprudência") {
+                setSearchOpen(true)
+                return
+              }
+              if (action === "Refinar com Harvey") {
+                onSendToHarvey()
+                return
+              }
+              if (action === "Editar como texto puro") {
+                startEditing()
+              }
+            }}
+          />
+
+          {/* input file escondido — usado pelo botão "Inserir imagem" */}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            className="sr-only"
+            onChange={onImageChosen}
+            aria-hidden
           />
 
           {/* PAPEL A4 — fundo claro com sombra, contém timbrado e conteúdo. */}
@@ -447,12 +645,12 @@ export function StepDocument({
                 </div>
               ) : null}
 
-              {/* CONTEÚDO — modo texto (editing) ou modo papel (render) */}
+              {/* CONTEÚDO — modo texto (editing) ou modo papel WYSIWYG */}
               {editing ? (
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <p className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-                      Edição manual
+                      Edição como texto puro
                     </p>
                     <div className="flex items-center gap-2">
                       <button
@@ -481,13 +679,22 @@ export function StepDocument({
                   />
                 </div>
               ) : hasOutput ? (
-                <ForensicPaper
-                  blocks={parseLegalDocument(effectiveOutput).blocks}
-                  jurisFmt={jurisFmt}
-                  onReplaceJuris={(idx) => {
-                    setSearchTopic("Substituição de jurisprudência")
-                    setSearchOpen(true)
+                <div
+                  ref={editorRef}
+                  contentEditable={!isStreaming}
+                  suppressContentEditableWarning
+                  spellCheck
+                  onInput={handleEditorInput}
+                  data-juris-font={jurisFmt.font}
+                  data-juris-size={jurisFmt.size}
+                  data-juris-indent={jurisFmt.leftIndent}
+                  className="forensic-paper space-y-2 outline-none"
+                  style={{
+                    fontFamily: `var(--doc-font, ${docFont}), serif`,
+                    fontSize: `var(--doc-size, ${docSize}px)`,
+                    lineHeight: 1.65,
                   }}
+                  aria-label="Editor da peça"
                 />
               ) : (
                 <PaperEmpty isStreaming={isStreaming} />
@@ -500,20 +707,6 @@ export function StepDocument({
               />
             </div>
 
-            {/* Botão flutuante "Editar com IA" — só aparece quando há conteúdo
-                e não está streamando, igual JurídicoAI. */}
-            {hasOutput && !isStreaming && !editing ? (
-              <div className="pointer-events-none absolute right-6 top-6 hidden lg:block">
-                <button
-                  type="button"
-                  onClick={startEditing}
-                  className="pointer-events-auto inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-[10px] uppercase tracking-[0.22em] text-foreground shadow-sm transition-colors hover:border-foreground/30 hover:bg-secondary"
-                >
-                  <Pencil className="h-3 w-3" /> Editar peça
-                </button>
-              </div>
-            ) : null}
-
             {isStreaming ? (
               <div className="mt-3 flex items-center gap-2 text-[10px] uppercase tracking-[0.25em] text-muted-foreground">
                 <Loader2 className="h-3 w-3 animate-spin text-foreground/70" />
@@ -523,6 +716,83 @@ export function StepDocument({
           </div>
         </div>
       </div>
+
+      {/* CSS específico do papel forense — aplica jurisprudência (4cm)
+          e mantém recuo de 1ª linha de parágrafos. */}
+      <style jsx global>{`
+        .forensic-paper > p {
+          text-align: justify;
+          text-indent: 2em;
+          margin: 0 0 0.6rem 0;
+        }
+        .forensic-paper > p[data-block="address"] {
+          text-indent: 0;
+          font-weight: 700;
+          text-transform: uppercase;
+          margin-bottom: 1.4rem;
+        }
+        .forensic-paper > p[data-block="title"] {
+          text-indent: 0;
+          text-align: center;
+          font-weight: 700;
+          text-transform: uppercase;
+          margin: 1.6rem 0;
+          letter-spacing: 0.02em;
+        }
+        .forensic-paper > p[data-block="section"] {
+          text-indent: 0;
+          font-weight: 700;
+          text-transform: uppercase;
+          margin: 1.4rem 0 0.4rem 0;
+        }
+        .forensic-paper > p[data-block="closing"],
+        .forensic-paper > p[data-block="date"],
+        .forensic-paper > p[data-block="signature"] {
+          text-indent: 0;
+          text-align: center;
+        }
+        .forensic-paper > p[data-block="closing"] {
+          margin-top: 2.4rem;
+        }
+        .forensic-paper > blockquote {
+          margin: 0.5rem 0 0.5rem 4cm;
+          font-size: 0.86em;
+          font-style: italic;
+          line-height: 1.4;
+          text-align: justify;
+        }
+        .forensic-paper > p[data-block="juris"] {
+          margin-left: 4cm;
+          text-indent: 0;
+          text-align: justify;
+          text-transform: uppercase;
+          font-size: 0.86em;
+          line-height: 1.35;
+          letter-spacing: 0.005em;
+        }
+        .forensic-paper > p[data-block="juris-meta"] {
+          margin-left: 4cm;
+          text-indent: 0;
+          text-align: justify;
+          font-size: 0.86em;
+          line-height: 1.35;
+          margin-bottom: 0.9rem;
+        }
+        .forensic-paper > p[data-block="juris-meta"] a {
+          text-decoration: underline;
+          text-underline-offset: 2px;
+        }
+        .forensic-paper > h3 {
+          font-weight: 700;
+          text-transform: uppercase;
+          margin: 1.4rem 0 0.4rem 0;
+        }
+        .forensic-paper img {
+          max-width: 100%;
+          margin: 0.75rem auto;
+          display: block;
+        }
+      `}</style>
 
       {/* ============== HARVEY HANDOFF ============== */}
       {hasOutput && !isStreaming ? (
@@ -739,27 +1009,70 @@ function DocTopBar({
 /*                         EditorToolbar                                   */
 /* ====================================================================== */
 
+type AlignDir = "left" | "center" | "right" | "justify"
+type AiAction =
+  | "Selecione uma ação"
+  | "Buscar jurisprudência"
+  | "Refinar com Harvey"
+  | "Editar como texto puro"
+
 function EditorToolbar({
+  paragraphMode,
+  onParagraphModeChange,
+  font,
+  onFontChange,
+  size,
+  onSizeChange,
+  onBold,
+  onItalic,
+  onUnderline,
+  onAlign,
+  onIndent,
+  onInsertImage,
+  onUndo,
+  onRedo,
+  onClearFormatting,
   onJurisFormat,
   jurisMenuOpen,
   onToggleJurisMenu,
   onCloseJurisMenu,
   onResetJurisFmt,
+  onAiAction,
 }: {
+  paragraphMode: "Parágrafo" | "Título"
+  onParagraphModeChange: (m: "Parágrafo" | "Título") => void
+  font: FontFamily
+  onFontChange: (f: FontFamily) => void
+  size: number
+  onSizeChange: (s: number) => void
+  onBold: () => void
+  onItalic: () => void
+  onUnderline: () => void
+  onAlign: (a: AlignDir) => void
+  onIndent: (d: "increase" | "decrease") => void
+  onInsertImage: () => void
+  onUndo: () => void
+  onRedo: () => void
+  onClearFormatting: () => void
   onJurisFormat: () => void
   jurisMenuOpen: boolean
   onToggleJurisMenu: () => void
   onCloseJurisMenu: () => void
   onResetJurisFmt: () => void
+  onAiAction: (a: AiAction) => void
 }) {
-  const [paragraph, setParagraph] = useState<"Parágrafo" | "Título">(
-    "Parágrafo",
-  )
-  const [font, setFont] = useState<FontFamily>("Arial")
-  const [size, setSize] = useState<number>(12)
-
   const [paragraphOpen, setParagraphOpen] = useState(false)
   const [fontOpen, setFontOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
+  const moreRef = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (!moreOpen) return
+    function onClick(e: MouseEvent) {
+      if (!moreRef.current?.contains(e.target as Node)) setMoreOpen(false)
+    }
+    document.addEventListener("mousedown", onClick)
+    return () => document.removeEventListener("mousedown", onClick)
+  }, [moreOpen])
 
   const jurisRef = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
@@ -780,14 +1093,21 @@ function EditorToolbar({
 
   return (
     <div className="flex flex-wrap items-center gap-1.5 rounded-t-xl border border-border/60 bg-card/80 px-3 py-2 text-[11px]">
-      {/* IA */}
+      {/* IA — ações reais */}
       <ToolbarSelect
         label="IA"
         icon={<Sparkles className="h-3 w-3" />}
         value="Selecione uma ação"
-        options={["Selecione uma ação"]}
-        onChange={() => {}}
-        title="Ações de IA — em breve"
+        options={[
+          "Selecione uma ação",
+          "Buscar jurisprudência",
+          "Refinar com Harvey",
+          "Editar como texto puro",
+        ]}
+        onChange={(v) => {
+          if (v !== "Selecione uma ação") onAiAction(v as AiAction)
+        }}
+        title="Ações de IA"
       />
 
       <ToolbarDivider />
@@ -795,9 +1115,11 @@ function EditorToolbar({
       {/* Parágrafo / Título */}
       <ToolbarSelect
         label=""
-        value={paragraph}
+        value={paragraphMode}
         options={["Parágrafo", "Título"]}
-        onChange={(v) => setParagraph(v as "Parágrafo" | "Título")}
+        onChange={(v) =>
+          onParagraphModeChange(v as "Parágrafo" | "Título")
+        }
         open={paragraphOpen}
         onOpenChange={setParagraphOpen}
       />
@@ -807,7 +1129,7 @@ function EditorToolbar({
         label=""
         value={font}
         options={FONT_OPTIONS}
-        onChange={(v) => setFont(v as FontFamily)}
+        onChange={(v) => onFontChange(v as FontFamily)}
         open={fontOpen}
         onOpenChange={setFontOpen}
         widthClass="min-w-[140px]"
@@ -817,7 +1139,7 @@ function EditorToolbar({
       <div className="inline-flex items-center overflow-hidden rounded-md border border-border bg-card">
         <button
           type="button"
-          onClick={() => setSize((s) => Math.max(6, s - 1))}
+          onClick={() => onSizeChange(Math.max(6, size - 1))}
           className="px-1.5 py-1 text-foreground/70 transition-colors hover:bg-secondary"
           aria-label="Diminuir fonte"
         >
@@ -828,7 +1150,7 @@ function EditorToolbar({
         </span>
         <button
           type="button"
-          onClick={() => setSize((s) => Math.min(72, s + 1))}
+          onClick={() => onSizeChange(Math.min(72, size + 1))}
           className="px-1.5 py-1 text-foreground/70 transition-colors hover:bg-secondary"
           aria-label="Aumentar fonte"
         >
@@ -838,11 +1160,20 @@ function EditorToolbar({
 
       <ToolbarDivider />
 
-      <ToolbarBtn icon={<Bold className="h-3 w-3" />} title="Negrito" />
-      <ToolbarBtn icon={<Italic className="h-3 w-3" />} title="Itálico" />
+      <ToolbarBtn
+        icon={<Bold className="h-3 w-3" />}
+        title="Negrito"
+        onClick={onBold}
+      />
+      <ToolbarBtn
+        icon={<Italic className="h-3 w-3" />}
+        title="Itálico"
+        onClick={onItalic}
+      />
       <ToolbarBtn
         icon={<Underline className="h-3 w-3" />}
         title="Sublinhado"
+        onClick={onUnderline}
       />
 
       <ToolbarDivider />
@@ -850,15 +1181,22 @@ function EditorToolbar({
       <ToolbarBtn
         icon={<AlignLeft className="h-3 w-3" />}
         title="Alinhar à esquerda"
+        onClick={() => onAlign("left")}
       />
-      <ToolbarBtn icon={<AlignCenter className="h-3 w-3" />} title="Centralizar" />
+      <ToolbarBtn
+        icon={<AlignCenter className="h-3 w-3" />}
+        title="Centralizar"
+        onClick={() => onAlign("center")}
+      />
       <ToolbarBtn
         icon={<AlignRight className="h-3 w-3" />}
         title="Alinhar à direita"
+        onClick={() => onAlign("right")}
       />
       <ToolbarBtn
         icon={<AlignJustify className="h-3 w-3" />}
         title="Justificar"
+        onClick={() => onAlign("justify")}
       />
 
       <ToolbarDivider />
@@ -866,12 +1204,18 @@ function EditorToolbar({
       <ToolbarBtn
         icon={<IndentDecrease className="h-3 w-3" />}
         title="Diminuir recuo"
+        onClick={() => onIndent("decrease")}
       />
       <ToolbarBtn
         icon={<IndentIncrease className="h-3 w-3" />}
         title="Aumentar recuo"
+        onClick={() => onIndent("increase")}
       />
-      <ToolbarBtn icon={<ImageIcon className="h-3 w-3" />} title="Inserir imagem" />
+      <ToolbarBtn
+        icon={<ImageIcon className="h-3 w-3" />}
+        title="Inserir imagem"
+        onClick={onInsertImage}
+      />
 
       <ToolbarDivider />
 
@@ -923,12 +1267,52 @@ function EditorToolbar({
       </div>
 
       <div className="ml-auto inline-flex items-center gap-1.5">
-        <ToolbarBtn icon={<Undo2 className="h-3 w-3" />} title="Desfazer" />
-        <ToolbarBtn icon={<Redo2 className="h-3 w-3" />} title="Refazer" />
         <ToolbarBtn
-          icon={<MoreHorizontal className="h-3 w-3" />}
-          title="Mais opções"
+          icon={<Undo2 className="h-3 w-3" />}
+          title="Desfazer"
+          onClick={onUndo}
         />
+        <ToolbarBtn
+          icon={<Redo2 className="h-3 w-3" />}
+          title="Refazer"
+          onClick={onRedo}
+        />
+        <div ref={moreRef} className="relative">
+          <ToolbarBtn
+            icon={<MoreHorizontal className="h-3 w-3" />}
+            title="Mais opções"
+            onClick={() => setMoreOpen((v) => !v)}
+          />
+          {moreOpen ? (
+            <div
+              role="menu"
+              className="absolute right-0 top-full z-30 mt-1.5 w-56 overflow-hidden rounded-md border border-border bg-card shadow-lg"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreOpen(false)
+                  onClearFormatting()
+                }}
+                className="flex w-full items-center gap-2 px-3 py-2 text-left text-[12px] text-foreground transition-colors hover:bg-secondary"
+              >
+                <RotateCcw className="h-3 w-3 text-foreground/60" />
+                Limpar formatação
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreOpen(false)
+                  onAiAction("Editar como texto puro")
+                }}
+                className="flex w-full items-center gap-2 border-t border-border px-3 py-2 text-left text-[12px] text-foreground transition-colors hover:bg-secondary"
+              >
+                <Pencil className="h-3 w-3 text-foreground/60" />
+                Editar como texto puro
+              </button>
+            </div>
+          ) : null}
+        </div>
       </div>
     </div>
   )
@@ -1082,6 +1466,87 @@ function ToolbarSelect({
 }
 
 /* ====================================================================== */
+/*                       renderBlocksToHtml                                */
+/* ====================================================================== */
+
+/**
+ * Converte os blocos tipados do parser em HTML semântico para o
+ * contentEditable do editor. Cada `<p data-block="…">` carrega um
+ * atributo identificando seu papel (address/title/section/...) que o
+ * CSS global `.forensic-paper` consome para aplicar o estilo forense.
+ */
+function escapeHtml(s: string) {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+}
+
+function renderBlocksToHtml(blocks: LegalBlock[]): string {
+  if (!blocks.length) return ""
+  const out: string[] = []
+
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i]
+    switch (b.kind) {
+      case "spacer":
+        out.push('<p data-block="spacer">&nbsp;</p>')
+        break
+      case "address":
+        out.push(`<p data-block="address">${escapeHtml(b.text)}</p>`)
+        break
+      case "title":
+        out.push(`<p data-block="title">${escapeHtml(b.text)}</p>`)
+        break
+      case "section":
+        out.push(`<p data-block="section">${escapeHtml(b.text)}</p>`)
+        break
+      case "list-item":
+        out.push(
+          `<p data-block="list-item" style="margin-left:1.5rem;text-indent:0">${escapeHtml(
+            b.text,
+          )}</p>`,
+        )
+        break
+      case "quote":
+        out.push(`<blockquote>${escapeHtml(b.text)}</blockquote>`)
+        break
+      case "juris":
+        out.push(`<p data-block="juris">${escapeHtml(b.text)}</p>`)
+        break
+      case "juris-meta": {
+        const link = b.link
+          ? ` — <a href="${escapeHtml(b.link)}" target="_blank" rel="noreferrer">disponível em fonte oficial</a>`
+          : ""
+        out.push(
+          `<p data-block="juris-meta">(${escapeHtml(b.text)}${link})</p>`,
+        )
+        break
+      }
+      case "closing":
+        out.push(`<p data-block="closing">${escapeHtml(b.text)}</p>`)
+        break
+      case "date":
+        out.push(`<p data-block="date">${escapeHtml(b.text)}</p>`)
+        break
+      case "signature":
+        out.push(`<p data-block="signature">${escapeHtml(b.text)}</p>`)
+        break
+      case "paragraph":
+      default: {
+        const bold = (b as { bold?: boolean }).bold
+        const inner = bold
+          ? `<strong>${escapeHtml(b.text)}</strong>`
+          : escapeHtml(b.text)
+        out.push(`<p data-block="paragraph">${inner}</p>`)
+      }
+    }
+  }
+  return out.join("\n")
+}
+
+/* ====================================================================== */
 /*                          ChatSidebar                                    */
 /* ====================================================================== */
 
@@ -1093,30 +1558,69 @@ interface ChatMsg {
 function ChatSidebar({
   onCollapse,
   pecaLabel,
+  documentText,
 }: {
   onCollapse: () => void
   pecaLabel: string
+  documentText: string
 }) {
   const [input, setInput] = useState("")
   const [msgs, setMsgs] = useState<ChatMsg[]>([])
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
-  function sendStub() {
+  // Auto-scroll: rola para o último item conforme as mensagens chegam.
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (!scrollRef.current) return
+    scrollRef.current.scrollTop = scrollRef.current.scrollHeight
+  }, [msgs, sending])
+
+  async function send() {
     const trimmed = input.trim()
-    if (!trimmed) return
-    setMsgs((prev) => [
-      ...prev,
-      { role: "user", text: trimmed },
-      {
-        role: "ai",
-        text:
-          "O chat com IA dedicado a esta peça entra na próxima iteração. Por enquanto, edite a peça diretamente no editor à direita ou abra o módulo Harvey para refinar a peça inteira.",
-      },
-    ])
+    if (!trimmed || sending) return
+    setError(null)
+    const newUser: ChatMsg = { role: "user", text: trimmed }
+    const history = [...msgs, newUser]
+    setMsgs(history)
     setInput("")
+    setSending(true)
+    try {
+      const res = await fetch("/api/ross/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          peca: pecaLabel,
+          document: documentText,
+          messages: msgs,
+          question: trimmed,
+        }),
+      })
+      const data = (await res.json()) as { answer?: string; error?: string }
+      if (!res.ok || !data.answer) {
+        throw new Error(data.error || "Não foi possível gerar uma resposta.")
+      }
+      setMsgs((prev) => [...prev, { role: "ai", text: data.answer! }])
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      console.log("[v0] ChatSidebar erro:", msg)
+      setError(msg)
+      setMsgs((prev) => [
+        ...prev,
+        {
+          role: "ai",
+          text: "Estamos com sobrecarga momentânea. Aguarde alguns segundos e tente novamente.",
+        },
+      ])
+    } finally {
+      setSending(false)
+    }
   }
 
   return (
-    <aside className="glass-card flex h-full min-h-[680px] flex-col rounded-2xl border border-border/60 bg-card/60">
+    <aside
+      className="glass-card sticky top-4 flex max-h-[calc(100vh-2rem)] min-h-[480px] flex-col rounded-2xl border border-border/60 bg-card/60"
+    >
       <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">
         <div className="flex items-center gap-2">
           <span
@@ -1140,7 +1644,11 @@ function ChatSidebar({
         </button>
       </div>
 
-      <div className="flex flex-1 flex-col gap-3 overflow-y-auto px-4 py-4">
+      {/* Mensagens — scroll interno para nunca empurrar o input para fora. */}
+      <div
+        ref={scrollRef}
+        className="flex flex-1 flex-col gap-3 overflow-y-auto px-4 py-4"
+      >
         {msgs.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
             <span
@@ -1152,46 +1660,81 @@ function ChatSidebar({
             <p className="font-serif text-sm text-foreground">
               Converse com a IA sobre seu documento
             </p>
-            <p className="max-w-[200px] text-pretty text-[11px] leading-relaxed text-muted-foreground">
+            <p className="max-w-[220px] text-pretty text-[11px] leading-relaxed text-muted-foreground">
               Faça perguntas, peça reescritas e ajustes pontuais nesta {pecaLabel.toLowerCase()}.
             </p>
+            <div className="mt-2 flex flex-col gap-1.5">
+              {[
+                "Qual o argumento central dessa peça?",
+                "Reescreva o tópico de mérito de forma mais incisiva.",
+                "Faltou algum requisito de admissibilidade?",
+              ].map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  onClick={() => setInput(q)}
+                  className="rounded-md border border-border bg-card px-2.5 py-1.5 text-left text-[11px] text-foreground/80 transition-colors hover:border-foreground/30 hover:bg-secondary hover:text-foreground"
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
           </div>
         ) : (
-          msgs.map((m, i) => (
-            <div
-              key={i}
-              className={
-                "max-w-[90%] rounded-lg px-3 py-2 text-[12px] leading-relaxed " +
-                (m.role === "user"
-                  ? "ml-auto bg-foreground/[0.06] text-foreground"
-                  : "mr-auto border border-border bg-card text-foreground/90")
-              }
-            >
-              {m.text}
-            </div>
-          ))
+          <>
+            {msgs.map((m, i) => (
+              <div
+                key={i}
+                className={
+                  "max-w-[90%] whitespace-pre-wrap rounded-lg px-3 py-2 text-[12px] leading-relaxed " +
+                  (m.role === "user"
+                    ? "ml-auto bg-foreground/[0.06] text-foreground"
+                    : "mr-auto border border-border bg-card text-foreground/90")
+                }
+              >
+                {m.text}
+              </div>
+            ))}
+            {sending ? (
+              <div className="mr-auto inline-flex max-w-[90%] items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-[12px] text-foreground/70">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                IA pensando…
+              </div>
+            ) : null}
+          </>
         )}
+        {error && msgs.length > 0 ? (
+          <p className="text-[10px] uppercase tracking-[0.2em] text-destructive-foreground/80">
+            {error}
+          </p>
+        ) : null}
       </div>
 
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          sendStub()
+          send()
         }}
         className="flex items-center gap-2 border-t border-border/60 px-3 py-3"
       >
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
+          disabled={sending}
           placeholder="Ex: Qual o argumento central dessa peça?"
-          className="flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 text-[12px] text-foreground outline-none transition-colors focus:border-foreground/30"
+          className="flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 text-[12px] text-foreground outline-none transition-colors focus:border-foreground/30 disabled:opacity-60"
         />
         <button
           type="submit"
+          disabled={sending || !input.trim()}
           aria-label="Enviar mensagem"
-          className="dark-button inline-flex h-8 w-8 items-center justify-center rounded-md"
+          className="dark-button inline-flex h-8 w-8 items-center justify-center rounded-md disabled:opacity-50"
         >
-          <Send className="h-3.5 w-3.5" />
+          {sending ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Send className="h-3.5 w-3.5" />
+          )}
         </button>
       </form>
     </aside>
@@ -1270,16 +1813,19 @@ function LetterheadDropZone({
 }
 
 /* ====================================================================== */
-/*                          ForensicPaper                                  */
+/*                          ForensicPaper (legado — não usado)             */
 /* ====================================================================== */
 
 /**
- * Render do conteúdo da peça em formato "papel A4 virtual" — replica a
- * tipografia forense brasileira (Times-like serif justified, recuo 1ª linha,
- * blocos de jurisprudência em CAPS recuados) com hover floating actions
- * sobre os blocos de juris (Substituir / Ver decisão completa).
+ * NOTA: a partir desta versão a renderização da peça é feita por um
+ * `<div contentEditable>` com HTML gerado por `renderBlocksToHtml`, para
+ * que a toolbar (negrito, itálico, alinhamento, fonte, etc.) opere via
+ * `document.execCommand` em tempo real. Esta função foi mantida apenas
+ * como referência da tipografia forense original — ela não é mais
+ * referenciada pela árvore de componentes.
  */
-function ForensicPaper({
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+function _ForensicPaperLegacy({
   blocks,
   jurisFmt,
   onReplaceJuris,
