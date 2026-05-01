@@ -222,20 +222,30 @@ async function passLexML(
     }))
   }
 
-  // Com seleção → busca ampla + filtragem client-side por tribunal,
-  // priorizando os tribunais selecionados. Buscamos o dobro do `max`
-  // pra ter pool suficiente após o filtro.
-  const hits = await searchLexML(query, max * 2).catch(() => [])
-
+  // MODO ESTRITO: com seleção, devolvemos APENAS hits que pertencem
+  // a um dos tribunais selecionados. Hits sem tribunal identificado
+  // ou de outros tribunais são descartados — o usuário pediu apenas
+  // aquele subconjunto e o sistema respeita isso.
+  //
+  // Buscamos um pool maior (3x max) para garantir que sobre material
+  // depois da filtragem.
+  const hits = await searchLexML(query, max * 3).catch(() => [])
   const wantedCodes = new Set(selectedCourts.map((t) => t.code))
-  const matched = hits.filter((h) => h.court && wantedCodes.has(h.court))
-  const others = hits.filter((h) => !h.court || !wantedCodes.has(h.court))
 
-  // Coloca os do tribunal selecionado primeiro, depois os outros para
-  // garantir que sempre haja resultados.
-  const ordered = [...matched, ...others].slice(0, max)
+  const filtered = hits
+    .filter((h) => h.court && wantedCodes.has(h.court))
+    .slice(0, max)
 
-  return ordered.map((h) => ({
+  console.log(
+    "[v0] LexML estrito:",
+    filtered.length,
+    "/",
+    hits.length,
+    "hits passaram filtro",
+    Array.from(wantedCodes).join(","),
+  )
+
+  return filtered.map((h) => ({
     id: shortIdFor(h.link),
     court: h.court,
     courtLabel: h.court,
@@ -359,15 +369,13 @@ async function passTST(
   selectedCourts: Tribunal[],
   max: number,
 ): Promise<JurisHit[]> {
-  // Consulta o TST quando o usuário o selecionou explicitamente, ou
-  // quando selecionou qualquer TRT (recursos sobem para o TST), ou
-  // quando não selecionou tribunal algum (busca aberta — TST é boa
-  // fonte de uniformização trabalhista).
+  // MODO ESTRITO: só consulta o TST quando o usuário o selecionou
+  // explicitamente, ou quando não selecionou tribunal algum (busca
+  // ampla legítima). Não inferimos mais TST a partir da seleção de
+  // TRTs — se o usuário queria TST, ele teria marcado TST.
   const wantTST =
     selectedCourts.length === 0 ||
-    selectedCourts.some(
-      (t) => t.code === "TST" || /^TRT\d+$/.test(t.code),
-    )
+    selectedCourts.some((t) => t.code === "TST")
   if (!wantTST) return []
 
   const hits = await searchTST(query, max).catch(() => [])
@@ -463,7 +471,7 @@ async function passSerpFree(
     .map((t) => t.code)
     .join(" ")
   const q = courtsHint ? `${courtsHint} ${query}` : query
-  const hits = await searchSerp(q, null, max).catch(() => [])
+  const hits = await searchSerp(q, null, max * 2).catch(() => [])
 
   // Filtro: aceita .jus.br, .gov.br, ou os 8 portais jurídicos
   // brasileiros canônicos com ementa em texto.
@@ -483,7 +491,10 @@ async function passSerpFree(
     "tse.jus.br",
   ]
 
-  return hits
+  const wantedCodes = new Set(selectedCourts.map((t) => t.code))
+  const isStrict = selectedCourts.length > 0
+
+  const mapped = hits
     .filter((h) => allowedDomains.some((d) => h.link.includes(d)))
     .map((h) => {
       const court = detectCourtFromText(`${h.title} ${h.snippet}`)
@@ -496,8 +507,17 @@ async function passSerpFree(
         link: h.link,
         date: extractDateFromText(`${h.title} ${h.snippet}`),
         source: `serp:free`,
-      }
+      } as JurisHit
     })
+
+  // MODO ESTRITO: quando o usuário selecionou tribunais, descartamos
+  // qualquer hit cujo tribunal detectado não esteja na lista, e também
+  // hits sem tribunal identificável (ambíguos). Sem fallback.
+  const filtered = isStrict
+    ? mapped.filter((h) => h.court && wantedCodes.has(h.court))
+    : mapped
+
+  return filtered.slice(0, max)
 }
 
 /* ============================ Pass E — JusBrasil (fallback) ============================ */
@@ -521,6 +541,9 @@ async function passJusBrasil(
     }
   }
 
+  const wantedCodes = new Set(selectedCourts.map((t) => t.code))
+  const isStrict = selectedCourts.length > 0
+
   for (const q of queries) {
     if (out.length >= max) break
     const status = await searchJusBrasil(q, max).catch(() => null)
@@ -530,6 +553,15 @@ async function passJusBrasil(
       if (seen.has(h.link)) continue
       seen.add(h.link)
       const court = detectCourtFromText(`${h.title} ${h.snippet}`)
+
+      // MODO ESTRITO: com tribunais selecionados, só aceita hits cujo
+      // tribunal identificado bate com a lista. Hits sem tribunal são
+      // descartados (ambíguos demais para o JusBrasil, que mistura
+      // pareceres, doutrina e ementa).
+      if (isStrict) {
+        if (!court || !wantedCodes.has(court)) continue
+      }
+
       out.push({
         id: shortIdFor(h.link),
         court,
