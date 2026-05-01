@@ -10,7 +10,10 @@
 import { NextResponse } from "next/server"
 import { searchJurisprudence } from "@/lib/ross/jurisprudence"
 
-export const maxDuration = 30
+// Múltiplas fontes em paralelo (DataJud, STF API, STJ SCON, Bing+DDG,
+// JusBrasil) podem totalizar até ~25s no pior caso (cold start CNJ).
+// Damos folga generosa pra que o usuário receba pelo menos uma fonte.
+export const maxDuration = 45
 
 interface Body {
   query?: string

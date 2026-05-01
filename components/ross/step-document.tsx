@@ -396,6 +396,17 @@ export function StepDocument({
   }
 
   function attachJurisToDoc(hit: JurisHit) {
+    // Hits do tipo `portal-oficial` são ATALHOS para a busca pública do
+    // tribunal (não ementas). Em vez de inserir no documento, abrimos o
+    // link em uma nova aba para o advogado pesquisar manualmente — o
+    // resultado dali ele copia/cola depois.
+    if (hit.source === "portal-oficial") {
+      if (typeof window !== "undefined") {
+        window.open(hit.link, "_blank", "noopener,noreferrer")
+      }
+      return
+    }
+
     // Anexa a ementa selecionada ao final do texto efetivo no formato
     // canônico (`> "ementa"` + linha meta) — o parser detecta como
     // juris/juris-meta e o renderer aplica o estilo correto.
@@ -2074,6 +2085,84 @@ const TRIBUNAIS = [
   "TRF6",
 ]
 
+/**
+ * Mapeia a `source` de um JurisHit para metadados visuais usados nos
+ * cards do modal de busca da Etapa 6 — badge que sinaliza fonte oficial
+ * (CNJ/STF/STJ), portal do tribunal, JusBrasil ou web aberta. Mesma
+ * paleta da Etapa 5 (`describeJurisSource`) para consistência.
+ */
+function describeModalSource(source: string): {
+  label: string
+  className: string
+  tooltip: string
+} {
+  const s = (source ?? "").toLowerCase()
+  if (s === "datajud") {
+    return {
+      label: "CNJ · OFICIAL",
+      className:
+        "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+      tooltip:
+        "Fonte: API pública DataJud do Conselho Nacional de Justiça.",
+    }
+  }
+  if (s === "stf-oficial") {
+    return {
+      label: "STF · OFICIAL",
+      className:
+        "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+      tooltip: "Acórdão do portal oficial jurisprudencia.stf.jus.br.",
+    }
+  }
+  if (s === "stj-oficial") {
+    return {
+      label: "STJ · OFICIAL",
+      className:
+        "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+      tooltip: "Acórdão do Sistema Consultivo (SCON) do STJ.",
+    }
+  }
+  if (s === "portal-oficial") {
+    return {
+      label: "BUSCA OFICIAL",
+      className:
+        "border-foreground/30 bg-foreground/[0.06] text-foreground/75",
+      tooltip:
+        "Atalho para a busca pública do tribunal já preenchida com os termos. Use para verificar manualmente em fonte oficial.",
+    }
+  }
+  if (s === "jusbrasil") {
+    return {
+      label: "JUSBRASIL",
+      className: "border-accent/40 bg-accent/10 text-accent",
+      tooltip:
+        "Ementa indexada no JusBrasil com link para o acórdão original do tribunal.",
+    }
+  }
+  if (s.startsWith("serp:")) {
+    const rest = s.slice(5).toUpperCase()
+    if (rest === "DDG" || rest === "BING") {
+      return {
+        label: "WEB",
+        className:
+          "border-foreground/20 bg-foreground/[0.04] text-foreground/70",
+        tooltip: "Resultado de busca aberta com filtro por domínio oficial.",
+      }
+    }
+    return {
+      label: `${rest} · OFICIAL`,
+      className:
+        "border-foreground/30 bg-foreground/[0.06] text-foreground/75",
+      tooltip: `Resultado encontrado no domínio oficial do ${rest}.`,
+    }
+  }
+  return {
+    label: "FONTE",
+    className: "border-foreground/20 bg-foreground/[0.04] text-foreground/70",
+    tooltip: "Origem da jurisprudência.",
+  }
+}
+
 function SearchJurisModal({
   topic,
   onTopicChange,
@@ -2202,55 +2291,80 @@ function SearchJurisModal({
 
           {/* Resultados */}
           {searching ? (
-            <div className="flex items-center justify-center gap-2 rounded-md border border-border bg-foreground/[0.02] py-6 text-[11px] uppercase tracking-[0.22em] text-muted-foreground">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              Buscando jurisprudência real…
+            <div className="flex flex-col items-center justify-center gap-2 rounded-md border border-border bg-foreground/[0.02] px-4 py-6 text-center">
+              <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.22em] text-muted-foreground">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                Buscando jurisprudência real…
+              </div>
+              <p className="text-[10px] leading-relaxed text-muted-foreground/80">
+                Consultando DataJud (CNJ), portais oficiais STF/STJ e
+                domínios oficiais dos tribunais selecionados em paralelo.
+              </p>
             </div>
           ) : results && results.length > 0 ? (
             <div className="space-y-2">
               <p className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-                Resultados ({results.length})
+                Resultados ({results.length}) · fontes oficiais primeiro
               </p>
-              {results.map((hit) => (
-                <button
-                  key={hit.link}
-                  type="button"
-                  onClick={() => onAttach(hit)}
-                  className="block w-full rounded-md border border-border bg-card p-3 text-left transition-colors hover:border-foreground/30 hover:bg-secondary"
-                >
-                  <div className="flex flex-wrap items-center gap-1.5 text-[10px] uppercase tracking-[0.2em]">
-                    {hit.court ? (
-                      <span className="rounded-sm border border-foreground/20 bg-foreground/[0.06] px-1.5 py-0.5 text-foreground/80">
-                        {hit.court}
-                      </span>
-                    ) : null}
-                    {hit.date ? (
-                      <span className="text-muted-foreground">{hit.date}</span>
-                    ) : null}
-                    {hit.numeroProcesso ? (
+              {results.map((hit) => {
+                const meta = describeModalSource(hit.source)
+                return (
+                  <button
+                    key={hit.link}
+                    type="button"
+                    onClick={() => onAttach(hit)}
+                    className="block w-full rounded-md border border-border bg-card p-3 text-left transition-colors hover:border-foreground/30 hover:bg-secondary"
+                  >
+                    <div className="flex flex-wrap items-center gap-1.5 text-[10px] uppercase tracking-[0.2em]">
+                      {hit.court ? (
+                        <span className="rounded-sm border border-foreground/20 bg-foreground/[0.06] px-1.5 py-0.5 text-foreground/80">
+                          {hit.court}
+                        </span>
+                      ) : null}
                       <span
-                        className="font-mono text-[9px] normal-case tracking-normal text-foreground/55"
-                        title="Número CNJ do processo"
+                        title={meta.tooltip}
+                        className={`rounded-sm border px-1.5 py-0.5 text-[9px] tracking-[0.22em] ${meta.className}`}
                       >
-                        {hit.numeroProcesso}
+                        {meta.label}
                       </span>
-                    ) : null}
-                  </div>
-                  <p className="mt-1.5 line-clamp-2 text-[12px] font-medium text-foreground/90">
-                    {hit.title}
-                  </p>
-                  {hit.snippet ? (
-                    <p className="mt-1 line-clamp-3 text-[11px] leading-relaxed text-foreground/65">
-                      {hit.snippet}
+                      {hit.date ? (
+                        <span className="text-muted-foreground">
+                          {hit.date}
+                        </span>
+                      ) : null}
+                      {hit.numeroProcesso ? (
+                        <span
+                          className="font-mono text-[9px] normal-case tracking-normal text-foreground/55"
+                          title="Número CNJ do processo"
+                        >
+                          {hit.numeroProcesso}
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="mt-1.5 line-clamp-2 text-[12px] font-medium text-foreground/90">
+                      {hit.title}
                     </p>
-                  ) : null}
-                </button>
-              ))}
+                    {hit.snippet ? (
+                      <p className="mt-1 line-clamp-3 text-[11px] leading-relaxed text-foreground/65">
+                        {hit.snippet}
+                      </p>
+                    ) : null}
+                  </button>
+                )
+              })}
             </div>
           ) : results && results.length === 0 ? (
-            <p className="rounded-md border border-dashed border-border bg-foreground/[0.02] px-4 py-6 text-center text-[12px] text-muted-foreground">
-              Sem resultados para esta consulta. Refine as palavras-chave.
-            </p>
+            <div className="rounded-md border border-dashed border-border bg-foreground/[0.02] px-4 py-6 text-center text-[12px] text-muted-foreground">
+              <p>
+                Não encontramos ementa indexada para esta combinação de
+                termo + tribunal nas fontes oficiais consultadas.
+              </p>
+              <p className="mt-1.5 text-[11px]">
+                Tente reduzir as palavras-chave a 2-3 termos centrais
+                (ex.: <span className="font-mono">dano moral consumidor</span>),
+                ou amplie a seleção para STJ e o TJ do estado do caso.
+              </p>
+            </div>
           ) : null}
         </div>
 
