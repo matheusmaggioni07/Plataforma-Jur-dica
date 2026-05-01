@@ -2109,6 +2109,15 @@ function describeModalSource(source: string): {
       tooltip: "Acórdão do Sistema Consultivo (SCON) do STJ.",
     }
   }
+  if (s === "tst-oficial") {
+    return {
+      label: "TST · OFICIAL",
+      className:
+        "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+      tooltip:
+        "Acórdão do portal oficial de jurisprudência do Tribunal Superior do Trabalho.",
+    }
+  }
   if (s === "portal-oficial") {
     return {
       label: "BUSCA OFICIAL",
