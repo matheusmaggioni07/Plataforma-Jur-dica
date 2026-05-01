@@ -1054,6 +1054,15 @@ function describeJurisSource(source: JurisHit["source"]): {
         "Acórdão indexado no portal oficial de jurisprudência do Tribunal Superior do Trabalho.",
     }
   }
+  if (s === "lexml-oficial") {
+    return {
+      label: "LEXML · SENADO",
+      className:
+        "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+      tooltip:
+        "Acórdão indexado no portal LexML do Senado Federal — meta-portal oficial que agrega jurisprudência de todos os tribunais brasileiros.",
+    }
+  }
   if (s === "portal-oficial") {
     return {
       label: "PORTAL OFICIAL",

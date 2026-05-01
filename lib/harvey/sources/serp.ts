@@ -1,5 +1,5 @@
 /**
- * SERP combinado — Bing primário + DDG fallback.
+ * SERP combinado — SearXNG primário + Bing + DDG paralelos.
  *
  *  Por que SERP é central na nossa estratégia:
  *
@@ -9,14 +9,21 @@
  *   de acórdãos hoje é via motor de busca, que tem o conteúdo já
  *   pré-renderizado (com snippet da ementa) e indexado.
  *
- *  Estratégia:
- *   - Bing primário (mais resiliente para servidores que DDG)
- *   - Headers que se parecem com Chrome real
- *   - Parser tolerante: aceita variações conhecidas do markup
- *   - DDG como fallback paralelo
+ *  Estratégia em camadas (todas em paralelo):
+ *
+ *   1) **SearXNG** (primário) — meta-buscador open source rotativo.
+ *      Funciona em IPs de cloud (Vercel) onde Bing/DDG diretos são
+ *      bloqueados com captcha. Agrega múltiplos motores. Sem chave.
+ *
+ *   2) **Bing** — fallback direto. Funciona às vezes; quando funciona
+ *      tem alta qualidade. Headers de Edge convincentes.
+ *
+ *   3) **DuckDuckGo HTML** — fallback adicional. Decodifica `uddg=`.
  *
  *  IMPORTANTE: cada parser falha silenciosamente. Nunca lançamos.
  */
+
+import { searchSearx } from "./searxng"
 
 const TIMEOUT_MS = 12_000
 
@@ -24,7 +31,7 @@ export interface SerpHit {
   title: string
   snippet: string
   link: string
-  source: "ddg" | "bing"
+  source: "ddg" | "bing" | "searxng"
 }
 
 function decodeHtml(s: string): string {
@@ -331,10 +338,58 @@ async function searchDuck(
 
 /* ============================ API pública ============================ */
 
+/* ============================ SearXNG (primário em prod) ============================ */
+
 /**
- * Roda Bing + DDG em paralelo, deduplica por URL e devolve no máximo
- * `max` hits. `domain` quando definido restringe estritamente os
- * resultados àquele domínio (ex.: tjrs.jus.br).
+ * Wrapper sobre `searchSearx` que aplica filtro de domínio
+ * client-side. Em IPs de cloud, é a fonte que mais consistentemente
+ * retorna resultados reais.
+ */
+async function searchViaSearx(
+  query: string,
+  domain: string | null,
+  max: number,
+): Promise<SerpHit[]> {
+  const q = domain ? `site:${domain} ${query}` : query
+  const raw = await searchSearx(q, max * 2).catch(() => [])
+
+  // Pós-filtro defensivo de domínio quando especificado: alguns motores
+  // que o SearXNG agrega não respeitam `site:` 100%.
+  const filtered = domain
+    ? raw.filter((h) => {
+        try {
+          const u = new URL(h.link)
+          return (
+            u.hostname.endsWith(domain) ||
+            u.hostname === domain ||
+            u.hostname.includes(`.${domain}`)
+          )
+        } catch {
+          return false
+        }
+      })
+    : raw
+
+  return filtered.slice(0, max).map((h) => ({
+    title: h.title,
+    snippet: h.snippet,
+    link: h.link,
+    source: "searxng" as const,
+  }))
+}
+
+/* ============================ API pública ============================ */
+
+/**
+ * Roda SearXNG + Bing + DDG em paralelo, deduplica por URL e devolve
+ * no máximo `max` hits. `domain` quando definido restringe estritamente
+ * os resultados àquele domínio (ex.: tjrs.jus.br).
+ *
+ * Ordem de prioridade no merge: SearXNG → Bing → DDG. SearXNG primeiro
+ * porque é a fonte mais confiável em IPs de cloud — quando ele retorna
+ * algo, costuma ser de alta qualidade. Bing/DDG diretos são fallback
+ * adicional para os casos em que todas as instâncias SearXNG estão
+ * fora do ar simultaneamente.
  */
 export async function searchSerp(
   query: string,
@@ -345,15 +400,16 @@ export async function searchSerp(
   const cleanQuery = query.trim().slice(0, 220)
   if (!cleanQuery) return []
 
-  const [bing, ddg] = await Promise.all([
+  const [searx, bing, ddg] = await Promise.all([
+    searchViaSearx(cleanQuery, domain, cap).catch(() => [] as SerpHit[]),
     searchBing(cleanQuery, domain, cap).catch(() => [] as SerpHit[]),
     searchDuck(cleanQuery, domain, cap).catch(() => [] as SerpHit[]),
   ])
 
   const seen = new Set<string>()
   const merged: SerpHit[] = []
-  // Bing primeiro (geralmente devolve resultados mais limpos para `site:`).
-  for (const h of [...bing, ...ddg]) {
+  // SearXNG primeiro (mais confiável em cloud), depois Bing, depois DDG.
+  for (const h of [...searx, ...bing, ...ddg]) {
     if (seen.has(h.link)) continue
     seen.add(h.link)
     merged.push(h)
@@ -362,9 +418,11 @@ export async function searchSerp(
   console.log(
     "[v0] SERP merged:",
     merged.length,
-    "hits | bing:",
+    "hits | searxng:",
+    searx.length,
+    "bing:",
     bing.length,
-    " ddg:",
+    "ddg:",
     ddg.length,
   )
   return merged
