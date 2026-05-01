@@ -870,8 +870,19 @@ function deterministicOutline(
           "Fecho com pedido de deferimento",
         ]
 
+  // ============================================================
+  // PROTEÇÃO ESTRUTURAL: o PRIMEIRO card da prévia DEVE ser sempre
+  // o cabeçalho da peça (endereçamento + qualificação completa das
+  // partes), exatamente como mandam o art. 319 do CPC e a praxe
+  // forense brasileira. Mesclamos os dois primeiros itens da
+  // `peca.spec.estrutura` quando o catálogo separa Endereçamento e
+  // Qualificação — assim NUNCA o usuário vê "QUALIFICAÇÃO" como
+  // primeiro card, conforme já reportado.
+  // ============================================================
+  const normalized = normalizeStructureHeader(base)
+
   const max = extension === "extensivo" ? 12 : 10
-  const sliced = base.slice(0, max)
+  const sliced = normalized.slice(0, max)
 
   const topics: OutlineTopic[] = sliced.map((raw, i) => {
     const title = normalizeTitle(raw)
@@ -887,6 +898,51 @@ function deterministicOutline(
   })
 
   return injectLegalSubtopics(topics, signals.category)
+}
+
+/**
+ * Garante que o PRIMEIRO item da estrutura seja sempre um único bloco de
+ * "ENDEREÇAMENTO E QUALIFICAÇÃO DAS PARTES" (cabeçalho completo da peça),
+ * resolvendo dois problemas reportados:
+ *
+ *  - quando o catálogo separa "Endereçamento" de "Qualificação", o card
+ *    1 podia exibir só "QUALIFICAÇÃO" se o `topicHasKeyword` casasse
+ *    primeiro com a qualificação;
+ *  - cards 1 e 2 acabavam ambos chamando `contentEnderecamento`, gerando
+ *    conteúdo duplicado.
+ *
+ * Estratégia: detectamos os dois primeiros itens cujos títulos batem com
+ * keywords de cabeçalho (endereçamento, qualificação, partes, cabeçalho,
+ * abertura) e os colapsamos num único título canônico.
+ */
+function normalizeStructureHeader(base: string[]): string[] {
+  if (base.length === 0) return base
+  const headerKeywords = [
+    "ENDEREÇAMENTO",
+    "QUALIFICAÇÃO",
+    "PARTES",
+    "CABEÇALHO",
+    "ABERTURA",
+    "IDENTIFICAÇÃO",
+  ]
+  const isHeader = (s: string) => topicHasKeyword(s.toUpperCase(), headerKeywords)
+
+  const first = base[0]
+  const second = base[1]
+
+  // Caso comum: dois primeiros itens são header → mescla.
+  if (isHeader(first) && second && isHeader(second)) {
+    return [
+      "Endereçamento e qualificação das partes",
+      ...base.slice(2),
+    ]
+  }
+
+  // Catálogo já tem um único card de header → preserva.
+  if (isHeader(first)) return base
+
+  // Catálogo não tem header explícito → prepend obrigatório.
+  return ["Endereçamento e qualificação das partes", ...base]
 }
 
 /* ============================================================ */
