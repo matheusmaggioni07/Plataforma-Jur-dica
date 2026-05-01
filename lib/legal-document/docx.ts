@@ -120,6 +120,41 @@ function blockToParagraph(block: LegalBlock): Paragraph | null {
         ],
       })
 
+    case "juris":
+      // Ementa de acórdão — formatação canônica forense brasileira:
+      // CAPS justificado, recuo esquerdo 4cm, fonte 10pt, sem itálico.
+      // Igual ao padrão JurídicoAI / Word.
+      return new Paragraph({
+        alignment: AlignmentType.JUSTIFIED,
+        indent: { left: cm(4) },
+        spacing: { before: 120, after: 60, line: 240, lineRule: LineRuleType.AUTO },
+        children: [
+          new TextRun({
+            text: block.text.toUpperCase(),
+            font: FONT,
+            size: 20, // 10pt
+            color: "000000",
+          }),
+        ],
+      })
+
+    case "juris-meta":
+      // Linha de metadados (Tribunal, Nº processo, Relator, julgamento)
+      // — segue o recuo da ementa, fonte 10pt, levemente abaixo.
+      return new Paragraph({
+        alignment: AlignmentType.JUSTIFIED,
+        indent: { left: cm(4) },
+        spacing: { before: 0, after: 240, line: 240, lineRule: LineRuleType.AUTO },
+        children: [
+          new TextRun({
+            text: `(${block.text})`,
+            font: FONT,
+            size: 20, // 10pt
+            color: "000000",
+          }),
+        ],
+      })
+
     case "closing":
       return new Paragraph({
         alignment: AlignmentType.CENTER,
