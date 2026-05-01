@@ -1045,6 +1045,15 @@ function describeJurisSource(source: JurisHit["source"]): {
         "Acórdão recuperado do Sistema Consultivo (SCON) — base oficial do Superior Tribunal de Justiça.",
     }
   }
+  if (s === "tst-oficial") {
+    return {
+      label: "TST · OFICIAL",
+      className:
+        "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+      tooltip:
+        "Acórdão indexado no portal oficial de jurisprudência do Tribunal Superior do Trabalho.",
+    }
+  }
   if (s === "portal-oficial") {
     return {
       label: "PORTAL OFICIAL",
