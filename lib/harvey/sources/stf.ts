@@ -133,7 +133,7 @@ export async function searchSTF(query: string, max = 5): Promise<StfHit[]> {
         .map((h) => h?._source)
         .filter((x): x is StfApiHit => Boolean(x))
 
-    return rawItems
+    const apiHits = rawItems
       .slice(0, max)
       .map((it): StfHit | null => {
         const numero = (it.processoNumero ?? it.numero ?? "")
@@ -169,9 +169,155 @@ export async function searchSTF(query: string, max = 5): Promise<StfHit[]> {
         }
       })
       .filter((x): x is StfHit => x !== null)
+
+    if (apiHits.length > 0) return apiHits
+
+    // Fallback: API JSON respondeu OK mas sem itens. Tenta o portal HTML.
+    return await searchSTFviaHtml(cleanQuery, max)
   } catch (err) {
     console.log(
       "[v0] STF API erro:",
+      err instanceof Error ? err.message : String(err),
+    )
+    // Fallback: API JSON falhou de vez. Tenta o portal HTML.
+    return await searchSTFviaHtml(query, max).catch(() => [])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/* ============================ Fallback HTML do portal STF ============================ */
+
+function decodeHtml(s: string): string {
+  return s
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&aacute;/g, "á")
+    .replace(/&eacute;/g, "é")
+    .replace(/&iacute;/g, "í")
+    .replace(/&oacute;/g, "ó")
+    .replace(/&uacute;/g, "ú")
+    .replace(/&atilde;/g, "ã")
+    .replace(/&otilde;/g, "õ")
+    .replace(/&ccedil;/g, "ç")
+}
+
+function stripTags(s: string): string {
+  return s.replace(/<[^>]*>/g, "")
+}
+
+function extractDateBr(text: string): string | null {
+  const m = text.match(/\b(\d{2})\/(\d{2})\/(\d{4})\b/)
+  return m ? `${m[1]}/${m[2]}/${m[3]}` : null
+}
+
+/**
+ * Fallback: parsing do HTML do portal público do STF quando a API JSON
+ * falha. Endpoint:
+ *   https://jurisprudencia.stf.jus.br/pages/search?queryString=...&base=acordaos
+ *
+ * Cada hit é um <article class="result-search ..."> contendo título do
+ * acórdão (classe + número), relator, data e ementa abreviada.
+ */
+async function searchSTFviaHtml(
+  query: string,
+  max = 5,
+): Promise<StfHit[]> {
+  const cleanQuery = query.trim().slice(0, 220)
+  if (!cleanQuery) return []
+  const url = `https://jurisprudencia.stf.jus.br/pages/search?queryString=${encodeURIComponent(
+    cleanQuery,
+  )}&base=acordaos&pesquisa_inteiro_teor=false&sinonimo=true&plural=true&page=1&pageSize=${Math.min(
+    20,
+    Math.max(2, max),
+  )}`
+
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS)
+  try {
+    const res = await fetch(url, {
+      signal: ctrl.signal,
+      cache: "no-store",
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        Accept:
+          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "pt-BR,pt;q=0.9",
+      },
+    })
+    if (!res.ok) {
+      console.log("[v0] STF HTML status:", res.status)
+      return []
+    }
+    const html = await res.text()
+
+    const out: StfHit[] = []
+    const articleRe = /<article[^>]*>([\s\S]*?)<\/article>/g
+    let m: RegExpExecArray | null
+    while ((m = articleRe.exec(html)) !== null && out.length < max) {
+      const block = m[1]
+      const text = decodeHtml(stripTags(block)).replace(/\s+/g, " ").trim()
+      if (text.length < 30) continue
+
+      const linkMatch =
+        block.match(
+          /<a[^>]*href="([^"]+)"[^>]*>(?:[^<]*?(?:abrir|ver|inteiro|detalhe)[^<]*?)<\/a>/i,
+        ) ?? block.match(/<a[^>]*href="([^"]+)"[^>]*>/)
+      const linkRel = linkMatch ? linkMatch[1] : null
+      const link = linkRel
+        ? linkRel.startsWith("http")
+          ? linkRel
+          : `https://jurisprudencia.stf.jus.br${
+              linkRel.startsWith("/") ? "" : "/"
+            }${linkRel}`
+        : url
+
+      const numeroMatch = text.match(
+        /\b(?:HC|RE|ARE|AI|MS|ADI|ADC|ADO|ADPF|RHC|MI|AC|CC|EXT|PET|RCL|SS|STA)\b\s*\S+/i,
+      )
+      const numero = numeroMatch ? numeroMatch[0] : null
+
+      const date = extractDateBr(text)
+      const ementaMatch =
+        text.match(/Ementa:?\s*([^]{60,1000})/i) ??
+        text.match(/Decisão:?\s*([^]{60,800})/i)
+      const ementa = ementaMatch
+        ? ementaMatch[1].replace(/\s+/g, " ").trim().slice(0, 480)
+        : text.slice(0, 320)
+
+      const relMatch = text.match(
+        /(?:Relator[a]?|Min(?:istro)?\.?):\s*([^|]+?)(?:\s{2,}|Data|Public|$)/i,
+      )
+      const relator = relMatch ? relMatch[1].trim() : null
+
+      const titleParts: string[] = []
+      if (numero) titleParts.push(numero)
+      else titleParts.push("Acórdão STF")
+
+      const snippetParts: string[] = []
+      if (relator) snippetParts.push(`Rel. ${relator}`)
+      if (ementa) snippetParts.push(ementa)
+
+      out.push({
+        title: titleParts.join(" "),
+        snippet: snippetParts.join(" · "),
+        link,
+        numeroProcesso: numero,
+        date,
+        source: "stf-oficial",
+      })
+    }
+
+    console.log("[v0] STF HTML fallback:", out.length, "hits")
+    return out
+  } catch (err) {
+    console.log(
+      "[v0] STF HTML erro:",
       err instanceof Error ? err.message : String(err),
     )
     return []

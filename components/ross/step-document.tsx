@@ -47,6 +47,7 @@ import {
   Check,
   ChevronDown,
   Copy,
+  ExternalLink,
   FileDown,
   Image as ImageIcon,
   IndentDecrease,
@@ -87,6 +88,7 @@ import {
   type LegalBlock,
 } from "@/lib/legal-document/parser"
 import type { JurisHit } from "@/components/ross/step-outline"
+import { tribunaisByGroup, type Tribunal } from "@/lib/ross/tribunais"
 
 /* ====================================================================== */
 /*                           Tipos de configuração                         */
@@ -2062,28 +2064,13 @@ function PaperEmpty({ isStreaming }: { isStreaming: boolean }) {
 /*                       SearchJurisModal                                  */
 /* ====================================================================== */
 
-const TRIBUNAIS = [
-  "STF",
-  "STJ",
-  "TST",
-  "TJSP",
-  "TJRJ",
-  "TJMG",
-  "TJRS",
-  "TJBA",
-  "TJPR",
-  "TJSC",
-  "TJDFT",
-  "TJSE",
-  "TJMS",
-  "TJPE",
-  "TRF1",
-  "TRF2",
-  "TRF3",
-  "TRF4",
-  "TRF5",
-  "TRF6",
-]
+/**
+ * Lista de grupos de tribunais para a UI da Etapa 6 — derivada do
+ * catálogo oficial (`lib/ross/tribunais.ts`) que já tem TODOS os 75+
+ * tribunais brasileiros (Superiores, TRFs, todos os 27 TJs estaduais,
+ * 24 TRTs, militares e tribunais de contas). Sem limite de seleção.
+ */
+const TRIBUNAL_GROUPED = tribunaisByGroup()
 
 /**
  * Mapeia a `source` de um JurisHit para metadados visuais usados nos
@@ -2188,17 +2175,67 @@ function SearchJurisModal({
   searching: boolean
   onAttach: (h: JurisHit) => void
 }) {
+  // Sem limite: o advogado pode selecionar quantos tribunais quiser. O
+  // engine de busca consulta as fontes em paralelo e cada uma é
+  // defensiva contra timeout/erro, então mais tribunais = mais cobertura.
   const toggleTribunal = useCallback(
     (t: string) => {
       onTribunalsChange(
         tribunals.includes(t)
           ? tribunals.filter((x) => x !== t)
-          : tribunals.length >= 2
-            ? tribunals
-            : [...tribunals, t],
+          : [...tribunals, t],
       )
     },
     [tribunals, onTribunalsChange],
+  )
+
+  /**
+   * Toggle em massa por grupo: marca todos do grupo se algum estiver
+   * desmarcado; senão desmarca todos do grupo.
+   */
+  const toggleGroup = useCallback(
+    (codes: string[]) => {
+      const allSelected = codes.every((c) => tribunals.includes(c))
+      if (allSelected) {
+        onTribunalsChange(tribunals.filter((c) => !codes.includes(c)))
+      } else {
+        const merged = Array.from(new Set([...tribunals, ...codes]))
+        onTribunalsChange(merged)
+      }
+    },
+    [tribunals, onTribunalsChange],
+  )
+
+  // Filtro de busca textual sobre o catálogo (ex.: digitar "rio" mostra
+  // TJRJ, TJRN, TJRR; digitar "trabalho" mostra TST + TRTs).
+  const [tribunalFilter, setTribunalFilter] = useState("")
+  const filteredGroups = useMemo(() => {
+    const q = tribunalFilter.trim().toLowerCase()
+    if (!q) return TRIBUNAL_GROUPED
+    return TRIBUNAL_GROUPED.map((g) => ({
+      group: g.group,
+      items: g.items.filter(
+        (t) =>
+          t.code.toLowerCase().includes(q) ||
+          t.label.toLowerCase().includes(q),
+      ),
+    })).filter((g) => g.items.length > 0)
+  }, [tribunalFilter])
+
+  // Estado: qual hit está com modal de "ler integral" aberto.
+  const [detailHit, setDetailHit] = useState<JurisHit | null>(null)
+
+  // Particiona os hits: ementas reais vs. atalhos de busca oficial.
+  // Atalhos são exibidos em uma seção SEPARADA com texto explícito de
+  // que NÃO são ementas — apenas links para o portal oficial. Assim o
+  // usuário não confunde um atalho com uma jurisprudência indexada.
+  const realHits = useMemo(
+    () => (results ?? []).filter((h) => h.source !== "portal-oficial"),
+    [results],
+  )
+  const shortcutHits = useMemo(
+    () => (results ?? []).filter((h) => h.source === "portal-oficial"),
+    [results],
   )
 
   return (
@@ -2258,34 +2295,106 @@ function SearchJurisModal({
             />
           </div>
 
-          {/* Tribunais (até 2) */}
+          {/* Tribunais — sem limite, agrupados por categoria, com filtro */}
           <div>
-            <label className="mb-1.5 flex items-center justify-between text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-              Selecionar tribunais
-              <span className="rounded-sm bg-foreground/[0.06] px-1.5 py-0.5 text-[9px] tracking-[0.2em] text-foreground/60">
-                máx 2
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+                Selecionar tribunais
+              </label>
+              <span className="text-[10px] tracking-[0.18em] text-muted-foreground">
+                {tribunals.length > 0
+                  ? `${tribunals.length} selecionado${tribunals.length === 1 ? "" : "s"}`
+                  : "Nenhum (busca em todos)"}
               </span>
-            </label>
-            <div className="flex flex-wrap gap-1.5">
-              {TRIBUNAIS.map((t) => {
-                const active = tribunals.includes(t)
-                return (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => toggleTribunal(t)}
-                    className={
-                      "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] tracking-[0.04em] transition-colors " +
-                      (active
-                        ? "border-foreground bg-foreground text-background"
-                        : "border-border bg-card text-foreground/80 hover:border-foreground/30")
-                    }
-                  >
-                    {active ? <Check className="h-3 w-3" /> : null}
-                    {t}
-                  </button>
-                )
-              })}
+            </div>
+
+            {/* Filtro de busca + ações rápidas */}
+            <div className="mb-2 flex flex-wrap items-center gap-1.5">
+              <input
+                value={tribunalFilter}
+                onChange={(e) => setTribunalFilter(e.target.value)}
+                placeholder="Filtrar tribunais (ex: rio, trabalho, TJSP)"
+                className="min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 text-[11px] text-foreground outline-none transition-colors focus:border-foreground/30"
+              />
+              {tribunals.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => onTribunalsChange([])}
+                  className="inline-flex h-7 items-center rounded-md border border-border bg-card px-2.5 text-[10px] uppercase tracking-[0.18em] text-foreground/70 transition-colors hover:border-foreground/30 hover:text-foreground"
+                >
+                  Limpar
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() =>
+                  onTribunalsChange(["STF", "STJ", "TST", "TSE", "STM"])
+                }
+                className="inline-flex h-7 items-center rounded-md border border-border bg-card px-2.5 text-[10px] uppercase tracking-[0.18em] text-foreground/70 transition-colors hover:border-foreground/30 hover:text-foreground"
+              >
+                + Superiores
+              </button>
+            </div>
+
+            {/* Lista agrupada por categoria — todos os ~75 tribunais */}
+            <div className="max-h-[260px] space-y-3 overflow-y-auto rounded-md border border-border bg-foreground/[0.015] p-2.5">
+              {filteredGroups.length === 0 ? (
+                <p className="px-2 py-3 text-center text-[11px] text-muted-foreground">
+                  Nenhum tribunal corresponde a &quot;{tribunalFilter}&quot;.
+                </p>
+              ) : (
+                filteredGroups.map((g) => {
+                  const codes = g.items.map((t: Tribunal) => t.code)
+                  const groupSelectedCount = codes.filter((c) =>
+                    tribunals.includes(c),
+                  ).length
+                  const allSelected =
+                    codes.length > 0 && groupSelectedCount === codes.length
+                  return (
+                    <div key={g.group}>
+                      <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <span className="text-[9px] uppercase tracking-[0.22em] text-foreground/60">
+                          {g.group}
+                          {groupSelectedCount > 0 ? (
+                            <span className="ml-1 text-foreground/45">
+                              · {groupSelectedCount}/{codes.length}
+                            </span>
+                          ) : null}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => toggleGroup(codes)}
+                          className="text-[9px] uppercase tracking-[0.18em] text-foreground/55 transition-colors hover:text-foreground"
+                        >
+                          {allSelected ? "Desmarcar todos" : "Marcar todos"}
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {g.items.map((t: Tribunal) => {
+                          const active = tribunals.includes(t.code)
+                          return (
+                            <button
+                              key={t.code}
+                              type="button"
+                              onClick={() => toggleTribunal(t.code)}
+                              title={t.label}
+                              className={
+                                "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] tracking-[0.04em] transition-colors " +
+                                (active
+                                  ? "border-foreground bg-foreground text-background"
+                                  : "border-border bg-card text-foreground/80 hover:border-foreground/30")
+                              }
+                            >
+                              {active ? <Check className="h-3 w-3" /> : null}
+                              {t.code}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )
+                })
+              )}
             </div>
           </div>
 
@@ -2297,23 +2406,23 @@ function SearchJurisModal({
                 Buscando jurisprudência real…
               </div>
               <p className="text-[10px] leading-relaxed text-muted-foreground/80">
-                Consultando DataJud (CNJ), portais oficiais STF/STJ e
-                domínios oficiais dos tribunais selecionados em paralelo.
+                Consultando em paralelo: DataJud (CNJ), API oficial STF,
+                SCON STJ, portal TST e busca {`site:dominio.jus.br`} de
+                cada tribunal selecionado.
               </p>
             </div>
-          ) : results && results.length > 0 ? (
+          ) : results && realHits.length > 0 ? (
             <div className="space-y-2">
               <p className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-                Resultados ({results.length}) · fontes oficiais primeiro
+                Resultados ({realHits.length}) · fontes oficiais primeiro
+                · clique para inserir na peça
               </p>
-              {results.map((hit) => {
+              {realHits.map((hit) => {
                 const meta = describeModalSource(hit.source)
                 return (
-                  <button
+                  <div
                     key={hit.link}
-                    type="button"
-                    onClick={() => onAttach(hit)}
-                    className="block w-full rounded-md border border-border bg-card p-3 text-left transition-colors hover:border-foreground/30 hover:bg-secondary"
+                    className="rounded-md border border-border bg-card p-3 transition-colors hover:border-foreground/30"
                   >
                     <div className="flex flex-wrap items-center gap-1.5 text-[10px] uppercase tracking-[0.2em]">
                       {hit.court ? (
@@ -2341,23 +2450,108 @@ function SearchJurisModal({
                         </span>
                       ) : null}
                     </div>
-                    <p className="mt-1.5 line-clamp-2 text-[12px] font-medium text-foreground/90">
-                      {hit.title}
-                    </p>
-                    {hit.snippet ? (
-                      <p className="mt-1 line-clamp-3 text-[11px] leading-relaxed text-foreground/65">
-                        {hit.snippet}
+                    <button
+                      type="button"
+                      onClick={() => onAttach(hit)}
+                      className="mt-1.5 block w-full text-left"
+                      title="Clique para inserir esta ementa na peça"
+                    >
+                      <p className="line-clamp-2 text-[12px] font-medium text-foreground/90 transition-colors hover:text-foreground">
+                        {hit.title}
                       </p>
-                    ) : null}
-                  </button>
+                      {hit.snippet ? (
+                        <p className="mt-1 line-clamp-3 text-[11px] leading-relaxed text-foreground/65">
+                          {hit.snippet}
+                        </p>
+                      ) : null}
+                    </button>
+                    {/* Ações por hit: ler integral + abrir fonte oficial + inserir */}
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onAttach(hit)}
+                        className="inline-flex items-center gap-1 rounded-sm border border-foreground bg-foreground px-2 py-1 text-[9px] uppercase tracking-[0.2em] text-background transition-opacity hover:opacity-90"
+                      >
+                        <Plus className="h-3 w-3" /> Inserir na peça
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDetailHit(hit)}
+                        className="inline-flex items-center gap-1 rounded-sm border border-border bg-background px-2 py-1 text-[9px] uppercase tracking-[0.2em] text-foreground/75 transition-colors hover:border-foreground/30 hover:text-foreground"
+                      >
+                        <Search className="h-3 w-3" /> Ler integral
+                      </button>
+                      <a
+                        href={hit.link}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 rounded-sm border border-border bg-background px-2 py-1 text-[9px] uppercase tracking-[0.2em] text-foreground/75 transition-colors hover:border-foreground/30 hover:text-foreground"
+                      >
+                        <ExternalLink className="h-3 w-3" /> Fonte oficial
+                      </a>
+                    </div>
+                  </div>
                 )
               })}
+
+              {/* Atalhos de busca oficial — mostrados como complemento, não confundindo com ementa */}
+              {shortcutHits.length > 0 ? (
+                <div className="mt-3 rounded-md border border-dashed border-border bg-foreground/[0.02] px-3 py-2.5">
+                  <p className="text-[9px] uppercase tracking-[0.22em] text-muted-foreground">
+                    Buscas oficiais sugeridas (atalhos · não são ementas)
+                  </p>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {shortcutHits.map((sc) => (
+                      <a
+                        key={sc.link}
+                        href={sc.link}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 rounded-sm border border-border bg-card px-2 py-1 text-[10px] tracking-[0.04em] text-foreground/80 transition-colors hover:border-foreground/30"
+                      >
+                        <ExternalLink className="h-3 w-3" />
+                        {sc.court ?? "Portal"}
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
             </div>
-          ) : results && results.length === 0 ? (
+          ) : results && realHits.length === 0 && shortcutHits.length > 0 ? (
+            // Caso 0 ementas reais: oferece atalhos para fontes oficiais
+            // como ação manual claramente rotulada.
+            <div className="space-y-2.5">
+              <div className="rounded-md border border-dashed border-border bg-foreground/[0.02] px-4 py-4 text-[12px] text-muted-foreground">
+                <p>
+                  Não recebemos ementa indexada nas fontes consultadas para
+                  esta combinação. Tente reduzir as palavras-chave a 2-3
+                  termos centrais (ex.:{" "}
+                  <span className="font-mono">dano moral consumidor</span>),
+                  ou amplie a seleção de tribunais.
+                </p>
+              </div>
+              <p className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+                Abrir busca pública oficial
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {shortcutHits.map((sc) => (
+                  <a
+                    key={sc.link}
+                    href={sc.link}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-[11px] text-foreground/85 transition-colors hover:border-foreground/30 hover:bg-secondary"
+                  >
+                    <ExternalLink className="h-3 w-3" /> {sc.court}
+                  </a>
+                ))}
+              </div>
+            </div>
+          ) : results && realHits.length === 0 && shortcutHits.length === 0 ? (
             <div className="rounded-md border border-dashed border-border bg-foreground/[0.02] px-4 py-6 text-center text-[12px] text-muted-foreground">
               <p>
-                Não encontramos ementa indexada para esta combinação de
-                termo + tribunal nas fontes oficiais consultadas.
+                Não encontramos ementa indexada nas fontes oficiais
+                consultadas.
               </p>
               <p className="mt-1.5 text-[11px]">
                 Tente reduzir as palavras-chave a 2-3 termos centrais
@@ -2367,6 +2561,18 @@ function SearchJurisModal({
             </div>
           ) : null}
         </div>
+
+        {/* Modal interno: ler ementa integral */}
+        {detailHit ? (
+          <HitDetailsModal
+            hit={detailHit}
+            onClose={() => setDetailHit(null)}
+            onAttach={(h) => {
+              setDetailHit(null)
+              onAttach(h)
+            }}
+          />
+        ) : null}
 
         <div className="flex items-center justify-end gap-2 border-t border-border px-5 py-3.5">
           <button
@@ -2388,6 +2594,138 @@ function SearchJurisModal({
               <Search className="h-3.5 w-3.5" />
             )}
             Buscar
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/* ====================================================================== */
+/*                       HitDetailsModal                                    */
+/* ====================================================================== */
+
+/**
+ * Modal interno do SearchJurisModal — mostra a ementa POR COMPLETO
+ * (sem `line-clamp`), com todos os metadados disponíveis: tribunal,
+ * número CNJ, data, fonte, snippet integral. Oferece três ações:
+ *
+ *   1) "Inserir na peça" — anexa ao documento no formato canônico
+ *      (igual ao botão dos cards externos);
+ *   2) "Ver no portal oficial" — abre o link verificável em nova aba;
+ *   3) "Fechar".
+ */
+function HitDetailsModal({
+  hit,
+  onClose,
+  onAttach,
+}: {
+  hit: JurisHit
+  onClose: () => void
+  onAttach: (h: JurisHit) => void
+}) {
+  const meta = describeModalSource(hit.source)
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="hit-details-title"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-foreground/40 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="glass-card relative max-h-[85vh] w-[min(680px,94vw)] overflow-hidden rounded-2xl border border-border bg-card shadow-2xl"
+      >
+        <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-3.5">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5 text-[10px] uppercase tracking-[0.2em]">
+              {hit.court ? (
+                <span className="rounded-sm border border-foreground/20 bg-foreground/[0.06] px-1.5 py-0.5 text-foreground/80">
+                  {hit.court}
+                </span>
+              ) : null}
+              <span
+                title={meta.tooltip}
+                className={`rounded-sm border px-1.5 py-0.5 text-[9px] tracking-[0.22em] ${meta.className}`}
+              >
+                {meta.label}
+              </span>
+              {hit.date ? (
+                <span className="text-muted-foreground">{hit.date}</span>
+              ) : null}
+            </div>
+            <h3
+              id="hit-details-title"
+              className="mt-1.5 font-serif text-base text-foreground"
+            >
+              {hit.title}
+            </h3>
+            {hit.numeroProcesso ? (
+              <p className="mt-1 font-mono text-[11px] text-foreground/55">
+                {hit.numeroProcesso}
+              </p>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-foreground/60 transition-colors hover:bg-foreground/[0.06] hover:text-foreground"
+            aria-label="Fechar"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="space-y-3 overflow-y-auto px-5 py-4">
+          {hit.snippet ? (
+            <div>
+              <p className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+                Ementa / trecho oficial
+              </p>
+              <blockquote className="mt-1.5 whitespace-pre-wrap rounded-md border-l-2 border-foreground/30 bg-foreground/[0.02] px-3.5 py-3 text-[12px] leading-relaxed text-foreground/85">
+                {hit.snippet}
+              </blockquote>
+            </div>
+          ) : (
+            <p className="rounded-md border border-dashed border-border px-3 py-3 text-[11px] text-muted-foreground">
+              A fonte não devolveu trecho de ementa indexado. Use o link
+              da fonte oficial abaixo para ler o documento completo no
+              portal do tribunal.
+            </p>
+          )}
+
+          <div>
+            <p className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+              Fonte verificável
+            </p>
+            <a
+              href={hit.link}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-1 inline-flex items-center gap-1.5 break-all text-[11px] text-foreground/75 underline-offset-2 transition-colors hover:text-foreground hover:underline"
+            >
+              <ExternalLink className="h-3 w-3 shrink-0" />
+              {hit.link}
+            </a>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-end gap-2 border-t border-border px-5 py-3.5">
+          <a
+            href={hit.link}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-card px-4 text-[11px] uppercase tracking-[0.22em] text-foreground transition-colors hover:border-foreground/30 hover:bg-secondary"
+          >
+            <ExternalLink className="h-3.5 w-3.5" /> Ver no portal oficial
+          </a>
+          <button
+            type="button"
+            onClick={() => onAttach(hit)}
+            className="dark-button inline-flex h-9 items-center gap-1.5 rounded-md px-4 text-[11px] uppercase tracking-[0.22em]"
+          >
+            <Plus className="h-3.5 w-3.5" /> Inserir na peça
           </button>
         </div>
       </div>

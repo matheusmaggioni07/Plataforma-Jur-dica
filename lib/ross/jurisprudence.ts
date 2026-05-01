@@ -31,6 +31,7 @@ import { searchJusBrasil } from "@/lib/harvey/sources/jusbrasil"
 import { searchSerp } from "@/lib/harvey/sources/serp"
 import { searchSTF } from "@/lib/harvey/sources/stf"
 import { searchSTJ } from "@/lib/harvey/sources/stj"
+import { searchTST } from "@/lib/harvey/sources/tst"
 import { dataJudToCard, searchDataJud } from "@/lib/ross/datajud"
 import { TRIBUNAIS, type Tribunal } from "@/lib/ross/tribunais"
 
@@ -191,7 +192,19 @@ async function passDataJud(
     tribunals: selectedCourts.map((t) => t.code),
     perCourt: 4,
     total: max,
-  }).catch(() => [])
+  }).catch((err) => {
+    console.log(
+      "[v0] DataJud erro:",
+      err instanceof Error ? err.message : String(err),
+    )
+    return []
+  })
+  console.log(
+    "[v0] juris pass DataJud:",
+    hits.length,
+    "hits sobre",
+    selectedCourts.map((t) => t.code).join(","),
+  )
 
   return hits.map((h) => {
     const card = dataJudToCard(h)
@@ -226,6 +239,7 @@ async function passSTF(
   if (!wantSTF) return []
 
   const hits = await searchSTF(query, max).catch(() => [])
+  console.log("[v0] juris pass STF:", hits.length, "hits")
   return hits.map((h) => ({
     id: shortIdFor(h.link),
     court: "STF",
@@ -252,6 +266,7 @@ async function passSTJ(
   if (!wantSTJ) return []
 
   const hits = await searchSTJ(query, max).catch(() => [])
+  console.log("[v0] juris pass STJ:", hits.length, "hits")
   return hits.map((h) => ({
     id: shortIdFor(h.link),
     court: "STJ",
@@ -261,6 +276,39 @@ async function passSTJ(
     link: h.link,
     date: h.date,
     source: "stj-oficial",
+    numeroProcesso: h.numeroProcesso,
+  }))
+}
+
+/* ============================ Pass C2 — TST oficial ============================ */
+
+async function passTST(
+  query: string,
+  selectedCourts: Tribunal[],
+  max: number,
+): Promise<JurisHit[]> {
+  // Consulta o TST quando o usuário o selecionou explicitamente, ou
+  // quando selecionou qualquer TRT (recursos sobem para o TST), ou
+  // quando não selecionou tribunal algum (busca aberta — TST é boa
+  // fonte de uniformização trabalhista).
+  const wantTST =
+    selectedCourts.length === 0 ||
+    selectedCourts.some(
+      (t) => t.code === "TST" || /^TRT\d+$/.test(t.code),
+    )
+  if (!wantTST) return []
+
+  const hits = await searchTST(query, max).catch(() => [])
+  console.log("[v0] juris pass TST:", hits.length, "hits")
+  return hits.map((h) => ({
+    id: shortIdFor(h.link),
+    court: "TST",
+    courtLabel: "TST",
+    title: h.title,
+    snippet: h.snippet,
+    link: h.link,
+    date: h.date,
+    source: "tst-oficial",
     numeroProcesso: h.numeroProcesso,
   }))
 }
@@ -409,26 +457,30 @@ function passOfficialPortalShortcut(
 
 /* ============================ Orquestração ============================ */
 
-export async function searchJurisprudence({
-  query,
-  tribunals,
-  max = 8,
-}: SearchJurisOptions): Promise<JurisHit[]> {
-  const cap = Math.max(1, Math.min(12, max))
-  const cleanRaw = query.trim().slice(0, 280)
-  if (!cleanRaw) return []
+/**
+ * Devolve uma versão "simplificada" da query: apenas as 3 palavras mais
+ * longas (mais distintivas) da query normalizada. Usada como tentativa
+ * #2 quando a query normalizada não devolve hits — termos longos têm
+ * tipicamente IDF maior nos índices oficiais (Elasticsearch / Lucene).
+ */
+function simplifyQuery(normalized: string): string {
+  const tokens = normalized.split(" ").filter(Boolean)
+  if (tokens.length <= 3) return normalized
+  return tokens
+    .slice()
+    .sort((a, b) => b.length - a.length)
+    .slice(0, 3)
+    .sort((a, b) => tokens.indexOf(a) - tokens.indexOf(b))
+    .join(" ")
+}
 
-  // Query normalizada (sem stopwords) é a usada nas fontes que rankeiam
-  // por relevância (DataJud, STF, STJ, SERP). A bruta fica como reserva.
-  const normalized = normalizeQuery(cleanRaw)
-  const effectiveQuery = normalized || cleanRaw
-
-  const selectedCourts = tribunals
-    .map((c) => TRIBUNAIS.find((t) => t.code === c.toUpperCase()))
-    .filter((t): t is Tribunal => Boolean(t))
-
+async function runAllPasses(
+  effectiveQuery: string,
+  selectedCourts: Tribunal[],
+  cap: number,
+): Promise<JurisHit[]> {
   // Todos os passes em paralelo. Cada um já é defensivo — nunca lança.
-  const [pA, pB, pC, pD, pE] = await Promise.all([
+  const [pA, pB, pC, pC2, pD, pE] = await Promise.all([
     passDataJud(effectiveQuery, selectedCourts, cap).catch(
       () => [] as JurisHit[],
     ),
@@ -438,30 +490,92 @@ export async function searchJurisprudence({
     passSTJ(effectiveQuery, selectedCourts, cap).catch(
       () => [] as JurisHit[],
     ),
-    passSerp(effectiveQuery, selectedCourts, cap).catch(
+    passTST(effectiveQuery, selectedCourts, cap).catch(
       () => [] as JurisHit[],
     ),
+    passSerp(effectiveQuery, selectedCourts, cap).catch((err) => {
+      console.log(
+        "[v0] SERP erro:",
+        err instanceof Error ? err.message : String(err),
+      )
+      return [] as JurisHit[]
+    }),
     passJusBrasil(effectiveQuery, selectedCourts, cap).catch(
       () => [] as JurisHit[],
     ),
   ])
 
+  console.log(
+    "[v0] juris pass SERP:",
+    pD.length,
+    "hits · pass JusBrasil:",
+    pE.length,
+    "hits",
+  )
+
+  return [...pA, ...pB, ...pC, ...pC2, ...pD, ...pE]
+}
+
+export async function searchJurisprudence({
+  query,
+  tribunals,
+  max = 8,
+}: SearchJurisOptions): Promise<JurisHit[]> {
+  const cap = Math.max(1, Math.min(12, max))
+  const cleanRaw = query.trim().slice(0, 280)
+  if (!cleanRaw) return []
+
+  const normalized = normalizeQuery(cleanRaw)
+  const primary = normalized || cleanRaw
+
+  const selectedCourts = tribunals
+    .map((c) => TRIBUNAIS.find((t) => t.code === c.toUpperCase()))
+    .filter((t): t is Tribunal => Boolean(t))
+
+  console.log(
+    "[v0] juris search start: raw=",
+    cleanRaw.slice(0, 80),
+    "| normalized=",
+    primary.slice(0, 80),
+    "| courts=",
+    selectedCourts.map((t) => t.code).join(",") || "(todos)",
+  )
+
+  // Tentativa #1 — query normalizada
+  let combined = await runAllPasses(primary, selectedCourts, cap)
+
+  // Tentativa #2 — se vazio, tenta apenas os 3 termos mais distintivos.
+  // Frequentemente o problema é query muito longa que reduz recall nas
+  // fontes oficiais (Elasticsearch com `minimum_should_match` alto).
+  if (combined.length === 0 && primary.split(" ").length > 3) {
+    const simplified = simplifyQuery(primary)
+    if (simplified && simplified !== primary) {
+      console.log("[v0] juris retry com query simplificada:", simplified)
+      combined = await runAllPasses(simplified, selectedCourts, cap)
+    }
+  }
+
   // Ranking — fontes oficiais primeiro:
   //  1) DataJud (CNJ · OFICIAL)
-  //  2) STF/STJ oficial
+  //  2) STF/STJ/TST oficial
   //  3) Hits cujo tribunal detectado bate com a seleção do advogado
   //  4) SERP/JusBrasil (escolha pelo motor)
   const wanted = new Set(selectedCourts.map((t) => t.code))
 
   const officialRank = (s: string): number => {
     if (s === "datajud") return 0
-    if (s === "stf-oficial" || s === "stj-oficial") return 1
+    if (
+      s === "stf-oficial" ||
+      s === "stj-oficial" ||
+      s === "tst-oficial"
+    )
+      return 1
     if (s.startsWith("serp:") && s !== "serp:ddg" && s !== "serp:bing") return 2
     if (s === "jusbrasil") return 3
     return 4
   }
 
-  const ranked = [...pA, ...pB, ...pC, ...pD, ...pE]
+  const ranked = combined
     .reduce<JurisHit[]>((acc, h) => {
       if (acc.find((x) => x.link === h.link)) return acc
       acc.push(h)
@@ -480,11 +594,19 @@ export async function searchJurisprudence({
     })
     .slice(0, cap)
 
-  // Garantia última: se todas as fontes vieram vazias, devolve atalho
-  // para portal oficial de cada tribunal (link de busca pública). É
-  // melhor que "Sem resultados" cego porque o advogado pode clicar e
-  // continuar manualmente em fonte oficial.
+  console.log(
+    "[v0] juris ranked:",
+    ranked.length,
+    "hits |",
+    ranked.map((h) => `${h.court ?? "?"}:${h.source}`).join(","),
+  )
+
+  // Garantia última: se todas as fontes vieram vazias mesmo após o
+  // retry simplificado, devolve atalhos para os portais oficiais (a UI
+  // exibe esses atalhos em uma seção SEPARADA, deixando claro que NÃO
+  // são ementas — são apenas links para busca manual).
   if (ranked.length === 0) {
+    console.log("[v0] juris ZERO hits — devolvendo atalhos oficiais")
     return passOfficialPortalShortcut(cleanRaw, selectedCourts)
   }
 
