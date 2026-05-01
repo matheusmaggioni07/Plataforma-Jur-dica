@@ -677,6 +677,50 @@ async function runAllPasses(
   return [...p0, ...pA, ...pB, ...pC, ...pC2, ...pD, ...pDfree, ...pE]
 }
 
+/* ============================ Cache do orquestrador ============================ */
+
+interface OrchestratorCacheEntry {
+  hits: JurisHit[]
+  ts: number
+}
+
+const ORCHESTRATOR_CACHE_TTL_MS = 5 * 60 * 1000 // 5 min
+const orchestratorCache = new Map<string, OrchestratorCacheEntry>()
+
+function makeOrchestratorKey(
+  query: string,
+  tribunals: string[],
+  max: number,
+): string {
+  const courts = [...tribunals].sort().join(",")
+  return `${max}::${courts}::${query.toLowerCase().trim()}`
+}
+
+function readOrchestratorCache(key: string): JurisHit[] | null {
+  const e = orchestratorCache.get(key)
+  if (!e) return null
+  if (Date.now() - e.ts > ORCHESTRATOR_CACHE_TTL_MS) {
+    orchestratorCache.delete(key)
+    return null
+  }
+  return e.hits
+}
+
+function writeOrchestratorCache(key: string, hits: JurisHit[]) {
+  if (orchestratorCache.size >= 64) {
+    let oldest: string | null = null
+    let oldestTs = Infinity
+    for (const [k, v] of orchestratorCache.entries()) {
+      if (v.ts < oldestTs) {
+        oldestTs = v.ts
+        oldest = k
+      }
+    }
+    if (oldest) orchestratorCache.delete(oldest)
+  }
+  orchestratorCache.set(key, { hits, ts: Date.now() })
+}
+
 export async function searchJurisprudence({
   query,
   tribunals,
@@ -685,6 +729,15 @@ export async function searchJurisprudence({
   const cap = Math.max(1, Math.min(12, max))
   const cleanRaw = query.trim().slice(0, 280)
   if (!cleanRaw) return []
+
+  // Cache da combinação completa — se o usuário clicar "Buscar" duas vezes
+  // seguidas com mesmos filtros, devolvemos imediatamente sem rate-limit.
+  const cacheKey = makeOrchestratorKey(cleanRaw, tribunals, cap)
+  const cached = readOrchestratorCache(cacheKey)
+  if (cached && cached.length > 0) {
+    console.log("[v0] juris cache HIT:", cleanRaw.slice(0, 60))
+    return cached
+  }
 
   const normalized = normalizeQuery(cleanRaw)
   const primary = normalized || cleanRaw
@@ -784,6 +837,9 @@ export async function searchJurisprudence({
     console.log("[v0] juris ZERO hits — devolvendo atalhos oficiais")
     return passOfficialPortalShortcut(cleanRaw, selectedCourts)
   }
+
+  // Cache só quando há hits reais — evita "memorizar" estados ruins.
+  writeOrchestratorCache(cacheKey, ranked)
 
   return ranked
 }

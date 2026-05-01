@@ -363,9 +363,14 @@ export function StepDocument({
     const key = `${output.length}::${edited === null ? "src" : "edited"}::${effectiveOutput.length}`
     if (key === lastSyncedKey.current) return
 
-    // Só re-renderizamos do zero quando o `edited` é null (ou seja,
-    // o usuário ainda não fez edições inline e a fonte é o stream).
-    // Quando ele já editou, preservamos o DOM dele.
+    // Re-renderizamos do zero quando:
+    //   - `edited` é null (fonte é o stream — usuário não editou ainda); OU
+    //   - `lastSyncedKey.current === ""` (sentinela de "force re-sync"
+    //     usada por: discardEdits, saveEditing, attachJurisToDoc).
+    //
+    // Quando o usuário edita inline (digita no contentEditable), o
+    // `lastSyncedKey` está populado com a chave atual e os caminhos
+    // acima não disparam — preservamos o DOM dele intacto.
     if (edited === null || lastSyncedKey.current === "") {
       el.innerHTML = renderBlocksToHtml(blocks)
       lastSyncedKey.current = key
@@ -433,6 +438,13 @@ export function StepDocument({
         : `> (Disponível em: ${hit.link})`,
       "",
     ].join("\n")
+
+    // CRÍTICO: forçar re-sync do contentEditable. O `useEffect` que
+    // renderiza os blocos só re-injeta o HTML quando `edited === null`
+    // OU quando `lastSyncedKey.current === ""`. Sem este reset, o
+    // `setEdited` abaixo atualiza o estado React mas o DOM mostra a
+    // versão antiga (sem a ementa inserida).
+    lastSyncedKey.current = ""
 
     setEdited((prev) => (prev ?? output) + block)
     setSearchOpen(false)
