@@ -366,6 +366,68 @@ async function passSerp(
   return lists.flat()
 }
 
+/* ============================ Pass D2 — SERP livre (rede de segurança) ============================ */
+
+/**
+ * Quando todas as fontes anteriores retornam vazio, fazemos uma busca
+ * SEM `site:` — Bing/DDG livres com `jurisprudência <termos>`. Isso
+ * pega resultados de Conjur, Migalhas, Âmbito Jurídico, JusBrasil,
+ * blogs especializados, OABs estaduais, etc. — todos com trechos de
+ * ementa indexados pelo Bing.
+ *
+ * Filtramos para ficar apenas em domínios brasileiros que tipicamente
+ * publicam jurisprudência (`.jus.br`, `.org.br`, ou os portais
+ * jurídicos canônicos).
+ */
+async function passSerpFree(
+  query: string,
+  selectedCourts: Tribunal[],
+  max: number,
+): Promise<JurisHit[]> {
+  // Adicionamos siglas dos tribunais selecionados na query livre para
+  // viesar o Bing pra resultados daqueles tribunais.
+  const courtsHint = selectedCourts
+    .slice(0, 3)
+    .map((t) => t.code)
+    .join(" ")
+  const q = courtsHint ? `${courtsHint} ${query}` : query
+  const hits = await searchSerp(q, null, max).catch(() => [])
+
+  // Filtro: aceita .jus.br, .gov.br, ou os 8 portais jurídicos
+  // brasileiros canônicos com ementa em texto.
+  const allowedDomains = [
+    ".jus.br",
+    ".gov.br",
+    "conjur.com.br",
+    "migalhas.com.br",
+    "ambitojuridico.com.br",
+    "jusbrasil.com.br",
+    "jus.com.br",
+    "direitonet.com.br",
+    "lexml.gov.br",
+    "stj.jus.br",
+    "stf.jus.br",
+    "tst.jus.br",
+    "tse.jus.br",
+  ]
+
+  return hits
+    .filter((h) => allowedDomains.some((d) => h.link.includes(d)))
+    .map((h) => {
+      const court = detectCourtFromText(`${h.title} ${h.snippet}`)
+      return {
+        id: shortIdFor(h.link),
+        court,
+        courtLabel: court ?? null,
+        title: h.title,
+        snippet: h.snippet,
+        link: h.link,
+        date: extractDateFromText(`${h.title} ${h.snippet}`),
+        source: `serp:free`,
+      }
+    })
+}
+
 /* ============================ Pass E — JusBrasil (fallback) ============================ */
 
 async function passJusBrasil(
@@ -480,7 +542,7 @@ async function runAllPasses(
   cap: number,
 ): Promise<JurisHit[]> {
   // Todos os passes em paralelo. Cada um já é defensivo — nunca lança.
-  const [pA, pB, pC, pC2, pD, pE] = await Promise.all([
+  const [pA, pB, pC, pC2, pD, pDfree, pE] = await Promise.all([
     passDataJud(effectiveQuery, selectedCourts, cap).catch(
       () => [] as JurisHit[],
     ),
@@ -500,20 +562,35 @@ async function runAllPasses(
       )
       return [] as JurisHit[]
     }),
+    // Pass livre — REDE DE SEGURANÇA. Bing/DDG sem filtro `site:`,
+    // pegando trechos de ementa de Conjur, Migalhas, OABs, blogs
+    // especializados. Sempre roda, mesmo se outras fontes deram hit.
+    passSerpFree(effectiveQuery, selectedCourts, cap).catch(
+      () => [] as JurisHit[],
+    ),
     passJusBrasil(effectiveQuery, selectedCourts, cap).catch(
       () => [] as JurisHit[],
     ),
   ])
 
   console.log(
-    "[v0] juris pass SERP:",
+    "[v0] juris passes — DataJud:",
+    pA.length,
+    "STF:",
+    pB.length,
+    "STJ:",
+    pC.length,
+    "TST:",
+    pC2.length,
+    "SERP-domain:",
     pD.length,
-    "hits · pass JusBrasil:",
+    "SERP-free:",
+    pDfree.length,
+    "JusBrasil:",
     pE.length,
-    "hits",
   )
 
-  return [...pA, ...pB, ...pC, ...pC2, ...pD, ...pE]
+  return [...pA, ...pB, ...pC, ...pC2, ...pD, ...pDfree, ...pE]
 }
 
 export async function searchJurisprudence({
@@ -563,16 +640,28 @@ export async function searchJurisprudence({
   const wanted = new Set(selectedCourts.map((t) => t.code))
 
   const officialRank = (s: string): number => {
-    if (s === "datajud") return 0
+    // Cortes superiores oficiais primeiro (com ementa real do SERP)
     if (
       s === "stf-oficial" ||
       s === "stj-oficial" ||
       s === "tst-oficial"
     )
-      return 1
-    if (s.startsWith("serp:") && s !== "serp:ddg" && s !== "serp:bing") return 2
-    if (s === "jusbrasil") return 3
-    return 4
+      return 0
+    // CNJ DataJud (processos verificáveis)
+    if (s === "datajud") return 1
+    // SERP em domínio específico de tribunal selecionado
+    if (
+      s.startsWith("serp:") &&
+      s !== "serp:ddg" &&
+      s !== "serp:bing" &&
+      s !== "serp:free"
+    )
+      return 2
+    // SERP livre (Conjur, Migalhas, etc.)
+    if (s === "serp:free") return 3
+    // JusBrasil
+    if (s === "jusbrasil") return 4
+    return 5
   }
 
   const ranked = combined

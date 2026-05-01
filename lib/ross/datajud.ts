@@ -156,9 +156,11 @@ async function searchAlias(
                   fuzziness: "AUTO",
                   type: "best_fields",
                   operator: "or",
-                  // Reduz o limiar mínimo para evitar zero-resultados em
-                  // queries longas (mais palavras = exigência alta padrão).
-                  minimum_should_match: "30%",
+                  // `1` (não 30%) — basta um termo bater para devolver
+                  // hit. Queries longas com 5+ palavras acabavam zerando
+                  // resultado em 30% porque os assuntos do CNJ são
+                  // curtos (ex.: "DANO MORAL", "INDENIZAÇÃO").
+                  minimum_should_match: 1,
                 },
               },
               {
