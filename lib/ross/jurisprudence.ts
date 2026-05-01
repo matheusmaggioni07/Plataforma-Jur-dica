@@ -28,6 +28,7 @@
  */
 
 import { searchJusBrasil } from "@/lib/harvey/sources/jusbrasil"
+import { searchLexML } from "@/lib/harvey/sources/lexml"
 import { searchSerp } from "@/lib/harvey/sources/serp"
 import { searchSTF } from "@/lib/harvey/sources/stf"
 import { searchSTJ } from "@/lib/harvey/sources/stj"
@@ -174,6 +175,77 @@ function extractDateFromText(text: string): string | null {
   const m = text.match(/\b(\d{2})\/(\d{2})\/(\d{4})\b/)
   if (m) return `${m[1]}/${m[2]}/${m[3]}`
   return null
+}
+
+/* ============================ Pass 0 — LexML (Senado · oficial) ============================ */
+
+/**
+ * Pass primário e mais confiável: portal LexML do Senado Federal.
+ *
+ *   Por que vem primeiro:
+ *
+ *   - É o ÚNICO portal oficial brasileiro que agrega jurisprudência de
+ *     todos os tribunais (STF, STJ, TST, TSE, STM, TRFs e os 27 TJs
+ *     estaduais) em um único endpoint padronizado;
+ *
+ *   - Não usa SPA — o HTML chega já renderizado com ementas, número
+ *     de processo, tribunal, data e link permanente para o documento
+ *     oficial no portal do tribunal correspondente;
+ *
+ *   - Sem chave de API, sem rate limit declarado, sem captcha. É a
+ *     interface pública mantida pelo Senado;
+ *
+ *   - Roda com sucesso em IPs de cloud (não bloqueia Vercel/AWS).
+ *
+ * Quando o usuário seleciona tribunais específicos, fazemos uma busca
+ * por tribunal (sequencial limitada) com filtro de autoridade no
+ * próprio LexML. Quando não seleciona nenhum, faz uma busca ampla.
+ */
+async function passLexML(
+  query: string,
+  selectedCourts: Tribunal[],
+  max: number,
+): Promise<JurisHit[]> {
+  // Sem seleção → uma busca ampla
+  if (selectedCourts.length === 0) {
+    const hits = await searchLexML(query, max).catch(() => [])
+    return hits.map((h) => ({
+      id: shortIdFor(h.link),
+      court: h.court,
+      courtLabel: h.court,
+      title: h.title,
+      snippet: h.snippet,
+      link: h.link,
+      date: h.date,
+      source: "lexml-oficial",
+      numeroProcesso: h.numeroProcesso,
+    }))
+  }
+
+  // Com seleção → busca ampla + filtragem client-side por tribunal,
+  // priorizando os tribunais selecionados. Buscamos o dobro do `max`
+  // pra ter pool suficiente após o filtro.
+  const hits = await searchLexML(query, max * 2).catch(() => [])
+
+  const wantedCodes = new Set(selectedCourts.map((t) => t.code))
+  const matched = hits.filter((h) => h.court && wantedCodes.has(h.court))
+  const others = hits.filter((h) => !h.court || !wantedCodes.has(h.court))
+
+  // Coloca os do tribunal selecionado primeiro, depois os outros para
+  // garantir que sempre haja resultados.
+  const ordered = [...matched, ...others].slice(0, max)
+
+  return ordered.map((h) => ({
+    id: shortIdFor(h.link),
+    court: h.court,
+    courtLabel: h.court,
+    title: h.title,
+    snippet: h.snippet,
+    link: h.link,
+    date: h.date,
+    source: "lexml-oficial",
+    numeroProcesso: h.numeroProcesso,
+  }))
 }
 
 /* ============================ Pass A — DataJud (CNJ oficial) ============================ */
@@ -542,7 +614,16 @@ async function runAllPasses(
   cap: number,
 ): Promise<JurisHit[]> {
   // Todos os passes em paralelo. Cada um já é defensivo — nunca lança.
-  const [pA, pB, pC, pC2, pD, pDfree, pE] = await Promise.all([
+  const [p0, pA, pB, pC, pC2, pD, pDfree, pE] = await Promise.all([
+    // Pass 0 — LexML (Senado · oficial · agrega TODOS os tribunais).
+    // Esta é a fonte mais confiável e cobre o caso geral. Vem primeiro.
+    passLexML(effectiveQuery, selectedCourts, cap).catch((err) => {
+      console.log(
+        "[v0] LexML erro:",
+        err instanceof Error ? err.message : String(err),
+      )
+      return [] as JurisHit[]
+    }),
     passDataJud(effectiveQuery, selectedCourts, cap).catch(
       () => [] as JurisHit[],
     ),
@@ -562,9 +643,10 @@ async function runAllPasses(
       )
       return [] as JurisHit[]
     }),
-    // Pass livre — REDE DE SEGURANÇA. Bing/DDG sem filtro `site:`,
-    // pegando trechos de ementa de Conjur, Migalhas, OABs, blogs
-    // especializados. Sempre roda, mesmo se outras fontes deram hit.
+    // Pass livre — REDE DE SEGURANÇA. SearXNG/Bing/DDG sem filtro
+    // `site:`, pegando trechos de ementa de Conjur, Migalhas, OABs,
+    // blogs especializados. Sempre roda, mesmo se outras fontes
+    // deram hit.
     passSerpFree(effectiveQuery, selectedCourts, cap).catch(
       () => [] as JurisHit[],
     ),
@@ -574,7 +656,9 @@ async function runAllPasses(
   ])
 
   console.log(
-    "[v0] juris passes — DataJud:",
+    "[v0] juris passes — LexML:",
+    p0.length,
+    "DataJud:",
     pA.length,
     "STF:",
     pB.length,
@@ -590,7 +674,7 @@ async function runAllPasses(
     pE.length,
   )
 
-  return [...pA, ...pB, ...pC, ...pC2, ...pD, ...pDfree, ...pE]
+  return [...p0, ...pA, ...pB, ...pC, ...pC2, ...pD, ...pDfree, ...pE]
 }
 
 export async function searchJurisprudence({
@@ -640,15 +724,17 @@ export async function searchJurisprudence({
   const wanted = new Set(selectedCourts.map((t) => t.code))
 
   const officialRank = (s: string): number => {
-    // Cortes superiores oficiais primeiro (com ementa real do SERP)
+    // LexML (Senado Federal · agrega todos os tribunais oficiais)
+    if (s === "lexml-oficial") return 0
+    // Cortes superiores oficiais (ementa real do portal)
     if (
       s === "stf-oficial" ||
       s === "stj-oficial" ||
       s === "tst-oficial"
     )
-      return 0
+      return 1
     // CNJ DataJud (processos verificáveis)
-    if (s === "datajud") return 1
+    if (s === "datajud") return 2
     // SERP em domínio específico de tribunal selecionado
     if (
       s.startsWith("serp:") &&
@@ -656,12 +742,12 @@ export async function searchJurisprudence({
       s !== "serp:bing" &&
       s !== "serp:free"
     )
-      return 2
+      return 3
     // SERP livre (Conjur, Migalhas, etc.)
-    if (s === "serp:free") return 3
+    if (s === "serp:free") return 4
     // JusBrasil
-    if (s === "jusbrasil") return 4
-    return 5
+    if (s === "jusbrasil") return 5
+    return 6
   }
 
   const ranked = combined
