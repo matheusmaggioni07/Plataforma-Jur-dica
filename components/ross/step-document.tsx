@@ -363,9 +363,14 @@ export function StepDocument({
     const key = `${output.length}::${edited === null ? "src" : "edited"}::${effectiveOutput.length}`
     if (key === lastSyncedKey.current) return
 
-    // Só re-renderizamos do zero quando o `edited` é null (ou seja,
-    // o usuário ainda não fez edições inline e a fonte é o stream).
-    // Quando ele já editou, preservamos o DOM dele.
+    // Re-renderizamos do zero quando:
+    //   - `edited` é null (fonte é o stream — usuário não editou ainda); OU
+    //   - `lastSyncedKey.current === ""` (sentinela de "force re-sync"
+    //     usada por: discardEdits, saveEditing, attachJurisToDoc).
+    //
+    // Quando o usuário edita inline (digita no contentEditable), o
+    // `lastSyncedKey` está populado com a chave atual e os caminhos
+    // acima não disparam — preservamos o DOM dele intacto.
     if (edited === null || lastSyncedKey.current === "") {
       el.innerHTML = renderBlocksToHtml(blocks)
       lastSyncedKey.current = key
@@ -433,6 +438,13 @@ export function StepDocument({
         : `> (Disponível em: ${hit.link})`,
       "",
     ].join("\n")
+
+    // CRÍTICO: forçar re-sync do contentEditable. O `useEffect` que
+    // renderiza os blocos só re-injeta o HTML quando `edited === null`
+    // OU quando `lastSyncedKey.current === ""`. Sem este reset, o
+    // `setEdited` abaixo atualiza o estado React mas o DOM mostra a
+    // versão antiga (sem a ementa inserida).
+    lastSyncedKey.current = ""
 
     setEdited((prev) => (prev ?? output) + block)
     setSearchOpen(false)
@@ -2539,17 +2551,42 @@ function SearchJurisModal({
               ) : null}
             </div>
           ) : results && realHits.length === 0 && shortcutHits.length > 0 ? (
-            // Caso 0 ementas reais: oferece atalhos para fontes oficiais
-            // como ação manual claramente rotulada.
+            // Caso 0 ementas reais (modo estrito): oferece atalhos para
+            // os portais OFICIAIS dos tribunais selecionados como ação
+            // manual claramente rotulada.
             <div className="space-y-2.5">
               <div className="rounded-md border border-dashed border-border bg-foreground/[0.02] px-4 py-4 text-[12px] text-muted-foreground">
-                <p>
-                  Não recebemos ementa indexada nas fontes consultadas para
-                  esta combinação. Tente reduzir as palavras-chave a 2-3
-                  termos centrais (ex.:{" "}
-                  <span className="font-mono">dano moral consumidor</span>),
-                  ou amplie a seleção de tribunais.
-                </p>
+                {tribunals.length > 0 ? (
+                  <p>
+                    <span className="font-medium text-foreground/80">
+                      Modo estrito ativo:
+                    </span>{" "}
+                    nenhuma ementa indexada foi encontrada para esta
+                    combinação nos {tribunals.length} tribunais selecionados
+                    {tribunals.length <= 6 ? (
+                      <>
+                        {" "}(
+                        <span className="font-mono text-foreground/70">
+                          {tribunals.join(", ")}
+                        </span>
+                        )
+                      </>
+                    ) : null}
+                    . Tente reduzir as palavras-chave a 2-3 termos centrais
+                    (ex.:{" "}
+                    <span className="font-mono">dano moral consumidor</span>
+                    ), ou amplie a seleção para incluir cortes superiores
+                    (STJ/STF) e o TJ do estado do caso.
+                  </p>
+                ) : (
+                  <p>
+                    Não recebemos ementa indexada nas fontes consultadas
+                    para esta combinação. Tente reduzir as palavras-chave a
+                    2-3 termos centrais (ex.:{" "}
+                    <span className="font-mono">dano moral consumidor</span>
+                    ).
+                  </p>
+                )}
               </div>
               <p className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
                 Abrir busca pública oficial
@@ -2570,15 +2607,44 @@ function SearchJurisModal({
             </div>
           ) : results && realHits.length === 0 && shortcutHits.length === 0 ? (
             <div className="rounded-md border border-dashed border-border bg-foreground/[0.02] px-4 py-6 text-center text-[12px] text-muted-foreground">
-              <p>
-                Não encontramos ementa indexada nas fontes oficiais
-                consultadas.
-              </p>
-              <p className="mt-1.5 text-[11px]">
-                Tente reduzir as palavras-chave a 2-3 termos centrais
-                (ex.: <span className="font-mono">dano moral consumidor</span>),
-                ou amplie a seleção para STJ e o TJ do estado do caso.
-              </p>
+              {tribunals.length > 0 ? (
+                <>
+                  <p>
+                    <span className="font-medium text-foreground/80">
+                      Modo estrito ativo:
+                    </span>{" "}
+                    nenhuma ementa indexada nos{" "}
+                    {tribunals.length} tribunais selecionados.
+                  </p>
+                  <p className="mt-1.5 text-[11px]">
+                    {tribunals.length <= 6 ? (
+                      <>
+                        Consultados:{" "}
+                        <span className="font-mono">
+                          {tribunals.join(", ")}
+                        </span>
+                        .{" "}
+                      </>
+                    ) : null}
+                    Reduza as palavras-chave a 2-3 termos centrais ou
+                    amplie a seleção (STJ, STF e o TJ do estado do caso
+                    costumam ter mais cobertura).
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p>
+                    Não encontramos ementa indexada nas fontes oficiais
+                    consultadas.
+                  </p>
+                  <p className="mt-1.5 text-[11px]">
+                    Tente reduzir as palavras-chave a 2-3 termos centrais
+                    (ex.:{" "}
+                    <span className="font-mono">dano moral consumidor</span>
+                    ).
+                  </p>
+                </>
+              )}
             </div>
           ) : null}
         </div>

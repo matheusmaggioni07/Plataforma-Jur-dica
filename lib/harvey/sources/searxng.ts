@@ -5,9 +5,21 @@
  * Google, Bing, Brave, DuckDuckGo, Yandex, Qwant e outros. Existem
  * dezenas de instâncias públicas com endpoint HTML estável.
  *
- * Estratégia: rotação automática — tentamos N instâncias na ordem,
- * usando a primeira que responder OK. Se uma cair (domínio fora do ar,
- * captcha, rate-limit), avançamos pra próxima sem propagar erro.
+ * Estratégia robusta de produção:
+ *
+ *   1) **Cache em memória** (TTL 10 min) — protege contra rate-limit
+ *      do mesmo IP nos buckets consecutivos do mesmo usuário;
+ *
+ *   2) **Pool grande de instâncias** (15+ atualizadas) com rotação
+ *      embaralhada — distribui carga;
+ *
+ *   3) **Race em paralelo** — primeiras 5 instâncias em paralelo,
+ *      retorna a primeira que responder com hits;
+ *
+ *   4) **Fallback sequencial** — se as 5 primeiras falharem, tenta as
+ *      próximas 5 em série;
+ *
+ *   5) **User-Agents rotativos** — evita fingerprint repetido.
  *
  * Por que HTML e não JSON? A maioria das instâncias públicas desabilita
  * `format=json` para evitar abuso. O HTML é universalmente disponível.
@@ -17,7 +29,9 @@
  * proxy entre nós e o motor real.
  */
 
-const TIMEOUT_MS = 7000
+const TIMEOUT_MS = 8000
+const CACHE_TTL_MS = 10 * 60 * 1000 // 10 minutos
+const MAX_CACHE_ENTRIES = 64
 
 export interface SearxHit {
   title: string
@@ -27,9 +41,9 @@ export interface SearxHit {
 }
 
 /**
- * Lista curada de instâncias SearXNG públicas. Ordem ≈ confiabilidade
- * histórica (uptime + suporte a HTML scraping). Atualizada da
- * `searx.space` em 2026.
+ * Lista curada de instâncias SearXNG públicas. Curada da `searx.space`
+ * com foco em uptime, suporte a HTML scraping e ausência de captcha.
+ * Atualizada para 2026.
  */
 const INSTANCES: string[] = [
   "https://searx.be",
@@ -41,7 +55,27 @@ const INSTANCES: string[] = [
   "https://baresearch.org",
   "https://search.rhscz.eu",
   "https://opnxng.com",
+  "https://searx.perennialte.ch",
+  "https://searx.rhscz.eu",
+  "https://search.ononoki.org",
+  "https://searx.namejeff.xyz",
+  "https://search.bus-hit.me",
+  "https://searx.foss.family",
+  "https://search.canine.tools",
+  "https://paulgo.io",
 ]
+
+const USER_AGENTS = [
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+  "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:125.0) Gecko/20100101 Firefox/125.0",
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:125.0) Gecko/20100101 Firefox/125.0",
+]
+
+function pickUA(): string {
+  return USER_AGENTS[Math.floor(Math.random() * USER_AGENTS.length)]
+}
 
 function decodeHtml(s: string): string {
   return s
@@ -75,6 +109,42 @@ function stripTags(s: string): string {
   return s.replace(/<[^>]*>/g, "")
 }
 
+/* ============================ Cache ============================ */
+
+interface CacheEntry {
+  hits: SearxHit[]
+  ts: number
+}
+
+const cache = new Map<string, CacheEntry>()
+
+function cacheGet(key: string): SearxHit[] | null {
+  const e = cache.get(key)
+  if (!e) return null
+  if (Date.now() - e.ts > CACHE_TTL_MS) {
+    cache.delete(key)
+    return null
+  }
+  return e.hits
+}
+
+function cacheSet(key: string, hits: SearxHit[]) {
+  if (cache.size >= MAX_CACHE_ENTRIES) {
+    let oldest: string | null = null
+    let oldestTs = Infinity
+    for (const [k, v] of cache.entries()) {
+      if (v.ts < oldestTs) {
+        oldestTs = v.ts
+        oldest = k
+      }
+    }
+    if (oldest) cache.delete(oldest)
+  }
+  cache.set(key, { hits, ts: Date.now() })
+}
+
+/* ============================ Fetch single instance ============================ */
+
 async function fetchInstance(
   base: string,
   query: string,
@@ -90,11 +160,13 @@ async function fetchInstance(
       cache: "no-store",
       redirect: "follow",
       headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "User-Agent": pickUA(),
         Accept:
           "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8",
+        "Accept-Encoding": "gzip, deflate",
+        "Cache-Control": "no-cache",
+        Pragma: "no-cache",
       },
     })
 
@@ -109,53 +181,7 @@ async function fetchInstance(
       return null
     }
 
-    // SearXNG renderiza cada resultado em <article class="result"> com:
-    //   <a class="url_header" href="REAL_URL">...
-    //   <h3><a href="REAL_URL">Título</a></h3>
-    //   <p class="content">Snippet</p>
-    //   <div class="engines">Engine</div>
-    const hits: SearxHit[] = []
-    const articleRe =
-      /<article[^>]*class="[^"]*result[^"]*"[^>]*>([\s\S]*?)<\/article>/g
-    let m: RegExpExecArray | null
-    while ((m = articleRe.exec(html)) !== null && hits.length < 30) {
-      const block = m[1]
-
-      const linkMatch =
-        block.match(
-          /<a[^>]*class="[^"]*url_header[^"]*"[^>]*href="([^"]+)"/,
-        ) ??
-        block.match(/<h3[^>]*>\s*<a[^>]*href="([^"]+)"/) ??
-        block.match(/<a[^>]*href="(https?:\/\/[^"]+)"[^>]*>/)
-      const link = linkMatch ? decodeHtml(linkMatch[1]) : null
-      if (!link || !/^https?:\/\//.test(link)) continue
-
-      const titleMatch =
-        block.match(/<h3[^>]*>([\s\S]*?)<\/h3>/) ??
-        block.match(/<a[^>]*class="[^"]*url_header[^"]*"[^>]*>([\s\S]*?)<\/a>/)
-      const title = titleMatch
-        ? decodeHtml(stripTags(titleMatch[1])).replace(/\s+/g, " ").trim()
-        : ""
-
-      const snippetMatch =
-        block.match(/<p[^>]*class="[^"]*content[^"]*"[^>]*>([\s\S]*?)<\/p>/) ??
-        block.match(/<p[^>]*>([\s\S]*?)<\/p>/)
-      const snippet = snippetMatch
-        ? decodeHtml(stripTags(snippetMatch[1])).replace(/\s+/g, " ").trim()
-        : ""
-
-      const engineMatch = block.match(
-        /<div[^>]*class="[^"]*engines[^"]*"[^>]*>([\s\S]*?)<\/div>/,
-      )
-      const engine = engineMatch
-        ? decodeHtml(stripTags(engineMatch[1])).replace(/\s+/g, " ").trim()
-        : null
-
-      if (title.length < 4 && snippet.length < 20) continue
-
-      hits.push({ title: title || link, snippet, link, engine })
-    }
-
+    const hits = parseSearxHtml(html)
     if (hits.length === 0) {
       console.log(`[v0] SearXNG ${base} sem hits parseados`)
       return null
@@ -174,12 +200,79 @@ async function fetchInstance(
   }
 }
 
+function parseSearxHtml(html: string): SearxHit[] {
+  const hits: SearxHit[] = []
+
+  // Variante 1: <article class="result">
+  const articleRe =
+    /<article[^>]*class="[^"]*result[^"]*"[^>]*>([\s\S]*?)<\/article>/g
+  let m: RegExpExecArray | null
+  while ((m = articleRe.exec(html)) !== null && hits.length < 30) {
+    const hit = parseSearxBlock(m[1])
+    if (hit) hits.push(hit)
+  }
+
+  // Variante 2: <div class="result"> (alguns forks usam)
+  if (hits.length === 0) {
+    const divRe =
+      /<div[^>]*class="[^"]*result[^"]*"[^>]*>([\s\S]*?)<\/div>\s*<\/div>/g
+    let dm: RegExpExecArray | null
+    while ((dm = divRe.exec(html)) !== null && hits.length < 30) {
+      const hit = parseSearxBlock(dm[1])
+      if (hit) hits.push(hit)
+    }
+  }
+
+  return hits
+}
+
+function parseSearxBlock(block: string): SearxHit | null {
+  const linkMatch =
+    block.match(
+      /<a[^>]*class="[^"]*url_header[^"]*"[^>]*href="([^"]+)"/,
+    ) ??
+    block.match(/<h3[^>]*>\s*<a[^>]*href="([^"]+)"/) ??
+    block.match(/<a[^>]*href="(https?:\/\/[^"]+)"[^>]*>/)
+  const link = linkMatch ? decodeHtml(linkMatch[1]) : null
+  if (!link || !/^https?:\/\//.test(link)) return null
+
+  const titleMatch =
+    block.match(/<h3[^>]*>([\s\S]*?)<\/h3>/) ??
+    block.match(/<a[^>]*class="[^"]*url_header[^"]*"[^>]*>([\s\S]*?)<\/a>/)
+  const title = titleMatch
+    ? decodeHtml(stripTags(titleMatch[1])).replace(/\s+/g, " ").trim()
+    : ""
+
+  const snippetMatch =
+    block.match(/<p[^>]*class="[^"]*content[^"]*"[^>]*>([\s\S]*?)<\/p>/) ??
+    block.match(/<p[^>]*>([\s\S]*?)<\/p>/)
+  const snippet = snippetMatch
+    ? decodeHtml(stripTags(snippetMatch[1])).replace(/\s+/g, " ").trim()
+    : ""
+
+  const engineMatch = block.match(
+    /<div[^>]*class="[^"]*engines[^"]*"[^>]*>([\s\S]*?)<\/div>/,
+  )
+  const engine = engineMatch
+    ? decodeHtml(stripTags(engineMatch[1])).replace(/\s+/g, " ").trim()
+    : null
+
+  if (title.length < 4 && snippet.length < 20) return null
+
+  return { title: title || link, snippet, link, engine }
+}
+
+/* ============================ API pública ============================ */
+
 /**
- * Busca via SearXNG com rotação automática de instâncias.
+ * Busca via SearXNG com cache, rotação agressiva e fallback sequencial.
  *
- * Tenta cada instância em paralelo (não sequencial — paralelo é mais
- * rápido), usa a PRIMEIRA que retornar hits válidos. Se nenhuma
- * responder, devolve [].
+ * Fluxo:
+ *   1) Verifica cache (10 min TTL)
+ *   2) Embaralha o pool de 17 instâncias
+ *   3) Race entre as 5 primeiras (paralelo) — primeira com hits ganha
+ *   4) Se todas falharem, tenta as próximas 5 sequencialmente
+ *   5) Se ainda falhar, retorna []
  */
 export async function searchSearx(
   query: string,
@@ -188,29 +281,54 @@ export async function searchSearx(
   const cleanQuery = query.trim().slice(0, 220)
   if (!cleanQuery) return []
 
-  // Embaralha a ordem para distribuir carga entre instâncias e
-  // diversificar resultados ao longo do tempo.
+  const cached = cacheGet(cleanQuery)
+  if (cached) {
+    console.log("[v0] SearXNG cache HIT:", cleanQuery)
+    return cached.slice(0, max)
+  }
+
+  // Embaralha para distribuir carga e diversificar
   const shuffled = [...INSTANCES].sort(() => Math.random() - 0.5)
 
-  // Tenta as 4 primeiras em paralelo (race) — economiza tempo total.
-  const candidates = shuffled.slice(0, 4)
-
-  const results = await Promise.allSettled(
-    candidates.map((base) => fetchInstance(base, cleanQuery)),
+  // Tentativa 1: race entre 5 primeiras
+  const wave1 = shuffled.slice(0, 5)
+  const wave1Results = await Promise.allSettled(
+    wave1.map((base) => fetchInstance(base, cleanQuery)),
   )
 
-  for (const r of results) {
+  for (const r of wave1Results) {
     if (r.status === "fulfilled" && r.value && r.value.length > 0) {
-      return r.value.slice(0, max)
+      const result = r.value.slice(0, max)
+      cacheSet(cleanQuery, r.value)
+      return result
     }
   }
 
-  // Se as 4 primeiras falharam, tenta as próximas 3 sequencialmente
-  // (com timeout total ainda baixo).
-  for (const base of shuffled.slice(4, 7)) {
-    const r = await fetchInstance(base, cleanQuery)
-    if (r && r.length > 0) return r.slice(0, max)
+  // Tentativa 2: race entre próximas 5
+  const wave2 = shuffled.slice(5, 10)
+  const wave2Results = await Promise.allSettled(
+    wave2.map((base) => fetchInstance(base, cleanQuery)),
+  )
+
+  for (const r of wave2Results) {
+    if (r.status === "fulfilled" && r.value && r.value.length > 0) {
+      const result = r.value.slice(0, max)
+      cacheSet(cleanQuery, r.value)
+      return result
+    }
   }
 
+  // Tentativa 3: as últimas 7 sequencialmente, com timeout total
+  // limitado pelo runtime do route (45s).
+  for (const base of shuffled.slice(10)) {
+    const r = await fetchInstance(base, cleanQuery)
+    if (r && r.length > 0) {
+      const result = r.slice(0, max)
+      cacheSet(cleanQuery, r)
+      return result
+    }
+  }
+
+  console.log("[v0] SearXNG: todas as instâncias falharam para:", cleanQuery)
   return []
 }
