@@ -24,7 +24,10 @@ import { TRIBUNAIS, type Tribunal } from "@/lib/ross/tribunais"
 const DATAJUD_KEY =
   "cDZHYzZqQUJjMlNiMmQwZUE6NmJDZGZNamtSVDZxRk1tWlNHU3BqUQ=="
 const DATAJUD_BASE = "https://api-publica.datajud.cnj.jus.br"
-const TIMEOUT_MS = 9_000
+// Timeout generoso para o STF/STJ que costumam ter latência maior, e
+// também porque o Elasticsearch do CNJ pode levar até 8-10s no primeiro
+// hit do dia (cold start). Vale a pena esperar — é a fonte oficial.
+const TIMEOUT_MS = 15_000
 
 /* ============================ Tipos ============================ */
 
@@ -135,15 +138,17 @@ async function searchAlias(
         _source: sourceFields,
         query: {
           bool: {
-            // Combinamos `multi_match` (com fuzziness/AUTO para tolerar
-            // erros de digitação) e `simple_query_string` (que aceita
-            // operadores e aspas) em paralelo. O score consolida ambos.
+            // Três estratégias somadas para maximizar recall sem perder
+            // relevância: (a) multi_match com fuzziness AUTO (erros de
+            // digitação e variações morfológicas), (b) simple_query_string
+            // aceitando operadores e aspas, (c) match_phrase em assuntos
+            // para termos compostos como "dano moral".
             should: [
               {
                 multi_match: {
                   query,
                   fields: [
-                    "assuntos.nome^4",
+                    "assuntos.nome^5",
                     "classe.nome^3",
                     "orgaoJulgador.nome^2",
                     "movimentos.nome",
@@ -151,18 +156,30 @@ async function searchAlias(
                   fuzziness: "AUTO",
                   type: "best_fields",
                   operator: "or",
+                  // Reduz o limiar mínimo para evitar zero-resultados em
+                  // queries longas (mais palavras = exigência alta padrão).
+                  minimum_should_match: "30%",
                 },
               },
               {
                 simple_query_string: {
                   query,
                   fields: [
-                    "assuntos.nome^4",
+                    "assuntos.nome^5",
                     "classe.nome^3",
                     "orgaoJulgador.nome^2",
                     "movimentos.nome",
                   ],
                   default_operator: "or",
+                },
+              },
+              {
+                match_phrase: {
+                  "assuntos.nome": {
+                    query,
+                    boost: 2,
+                    slop: 3,
+                  },
                 },
               },
             ],

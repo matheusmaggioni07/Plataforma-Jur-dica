@@ -351,6 +351,16 @@ export function StepOutline({
   }
 
   function attachHit(hit: JurisHit) {
+    // Hits "portal-oficial" são atalhos para a busca pública do tribunal
+    // (não ementas indexadas). Em vez de anexá-los ao tópico, abrimos o
+    // link em nova aba para o advogado pesquisar manualmente em fonte
+    // oficial e depois colar a ementa encontrada.
+    if (hit.source === "portal-oficial") {
+      if (typeof window !== "undefined") {
+        window.open(hit.link, "_blank", "noopener,noreferrer")
+      }
+      return
+    }
     if (!searchTarget) return
     const { topicId, subId } = searchTarget
     if (!subId) {
@@ -1017,6 +1027,33 @@ function describeJurisSource(source: JurisHit["source"]): {
         "Fonte: API pública DataJud do Conselho Nacional de Justiça. Processo verificável no portal de consulta processual unificada.",
     }
   }
+  if (s === "stf-oficial") {
+    return {
+      label: "STF · OFICIAL",
+      className:
+        "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+      tooltip:
+        "Acórdão indexado pelo portal oficial de jurisprudência do Supremo Tribunal Federal.",
+    }
+  }
+  if (s === "stj-oficial") {
+    return {
+      label: "STJ · OFICIAL",
+      className:
+        "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+      tooltip:
+        "Acórdão recuperado do Sistema Consultivo (SCON) — base oficial do Superior Tribunal de Justiça.",
+    }
+  }
+  if (s === "portal-oficial") {
+    return {
+      label: "PORTAL OFICIAL",
+      className:
+        "border-foreground/30 bg-foreground/[0.06] text-foreground/75",
+      tooltip:
+        "Atalho para a página de busca pública oficial do tribunal já preenchida com os termos. Use para verificar manualmente.",
+    }
+  }
   if (s === "jusbrasil") {
     return {
       label: "JUSBRASIL",
@@ -1027,12 +1064,23 @@ function describeJurisSource(source: JurisHit["source"]): {
   }
   if (s.startsWith("serp:") || s === "tribunal-oficial") {
     const tribunal = s.startsWith("serp:") ? s.slice(5).toUpperCase() : null
+    // Os sub-sources "serp:ddg"/"serp:bing" são buscas globais sem
+    // filtro de tribunal — não confundimos com OFICIAL.
+    if (tribunal === "DDG" || tribunal === "BING") {
+      return {
+        label: "WEB",
+        className:
+          "border-foreground/20 bg-foreground/[0.04] text-foreground/70",
+        tooltip:
+          "Resultado de busca aberta com filtro por domínio oficial do tribunal.",
+      }
+    }
     return {
       label: tribunal ? `${tribunal} · OFICIAL` : "PORTAL OFICIAL",
       className:
         "border-foreground/30 bg-foreground/[0.06] text-foreground/75",
       tooltip:
-        "Resultado proveniente do portal oficial do tribunal selecionado.",
+        "Resultado proveniente do portal oficial do tribunal selecionado (busca site:dominio.jus.br).",
     }
   }
   return {

@@ -16,7 +16,15 @@
  */
 
 const QUERY_TIMEOUT_MS = 10_000
-const COOLDOWN_MS = 60_000
+
+/**
+ * Cooldown LOCAL (e curto) para evitar spam consecutivo. Antes era
+ * global e por 60s, o que penalizava todos os usuários por causa de
+ * um único 403. Agora o cooldown é apenas para a chamada subsequente
+ * imediata e expira em 8s — tempo suficiente para a tela do usuário
+ * atualizar com hits de outras fontes.
+ */
+const COOLDOWN_MS = 8_000
 
 let cooldownUntil = 0
 function isOnCooldown(): boolean {
