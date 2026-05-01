@@ -298,6 +298,11 @@ export function StepDocument({
 
   // Captura mudanças do contentEditable e converte em texto plano para
   // os exporters (docx/pdf) e copy. O estado HTML fica vivo no DOM.
+  //
+  // Também emite o CustomEvent `specter:peca-edited` para que páginas
+  // que abrem o editor em modo standalone (ex.: /dashboard/peca/[id])
+  // possam fazer auto-save. Dentro do fluxo normal do Ross ninguém
+  // escuta, então o broadcast é gratuito.
   const handleEditorInput = useCallback(() => {
     const el = editorRef.current
     if (!el) return
@@ -311,7 +316,14 @@ export function StepDocument({
             .join("\n\n")
         : el.innerText ?? ""
     setEdited(text)
-  }, [])
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("specter:peca-edited", {
+          detail: { text, pecaId },
+        }),
+      )
+    }
+  }, [pecaId])
 
   // Inserir imagem inline (toolbar). Lê o arquivo como dataURL e usa
   // execCommand insertImage para colocar onde estiver o cursor.
