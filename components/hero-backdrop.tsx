@@ -58,25 +58,46 @@ export function HeroBackdrop() {
     setShowVideo(true)
   }, [])
 
-  // Garante autoplay em browsers que adiam o `autoPlay` declarativo.
-  // Algumas versões de Safari só iniciam quando chamamos `.play()`
-  // explicitamente após o primeiro frame disponível.
+  // Garante autoplay em browsers que adiam o `autoPlay` declarativo
+  // (Safari principalmente). A Promise retornada por `play()` só
+  // resolve quando o vídeo de fato começa a reproduzir — esse é o
+  // sinal definitivo para liberar o crossfade. Mais confiável que
+  // o evento `loadeddata`, que pode disparar com 0 frames decodados.
   useEffect(() => {
     if (!showVideo) return
     const v = videoRef.current
     if (!v) return
+
+    let cancelled = false
+
     const tryPlay = () => {
       const p = v.play()
-      if (p && typeof p.catch === "function") {
-        p.catch(() => {
-          // Política bloqueou — não há nada a fazer; o poster
-          // segue cobrindo. Não polui o console.
+      if (p && typeof p.then === "function") {
+        p.then(() => {
+          if (!cancelled) setVideoReady(true)
+        }).catch(() => {
+          // Política de autoplay bloqueou ou erro de decode.
+          // Mantém o poster cobrindo — o usuário não percebe.
+          if (!cancelled) {
+            setShowVideo(false)
+          }
         })
+      } else {
+        // Browser sem retorno de Promise (muito antigo).
+        if (!cancelled) setVideoReady(true)
       }
     }
-    if (v.readyState >= 2) tryPlay()
-    else v.addEventListener("loadeddata", tryPlay, { once: true })
-    return () => v.removeEventListener("loadeddata", tryPlay)
+
+    if (v.readyState >= 2) {
+      tryPlay()
+    } else {
+      v.addEventListener("loadeddata", tryPlay, { once: true })
+    }
+
+    return () => {
+      cancelled = true
+      v.removeEventListener("loadeddata", tryPlay)
+    }
   }, [showVideo])
 
   return (
