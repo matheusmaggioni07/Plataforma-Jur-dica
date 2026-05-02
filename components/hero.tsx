@@ -99,8 +99,8 @@ export function Hero() {
 
         {/* Subhead — Harvey-style: curto, sem ornamentos. */}
         <p className="mt-8 max-w-[52ch] text-pretty text-[15px] leading-[1.55] text-ink-foreground/75 sm:text-[16.5px] md:text-[18px]">
-          As bancas mais exigentes do Brasil confiam à Specter para
-          aprimorar sua atuação e enfrentar o que mais exige.
+          Os principais escritórios de advocacia da atualidade confiam em
+          Specter para aprimorar sua atuação e lidar com situações complexas.
         </p>
 
         {/* CTAs */}
