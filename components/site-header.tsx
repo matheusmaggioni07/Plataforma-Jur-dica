@@ -220,7 +220,7 @@ export function SiteHeader() {
             <SpecterLink
               href="/login"
               className={cn(
-                "hidden text-[13.5px] tracking-[0.005em] transition-colors duration-200 sm:inline",
+                "text-[13.5px] tracking-[0.005em] transition-colors duration-200",
                 openMenu !== null
                   ? "text-ink-foreground/80 hover:text-ink-foreground"
                   : scrolled
