@@ -105,7 +105,7 @@ export function SiteHeader() {
           dark ? "bg-foreground text-background" : "bg-white text-ink",
         )}
       >
-        <span>Specter executa o trabalho jurídico de ponta a ponta.</span>
+        <span>A plataforma jurídica feita para Advogados vencedores.</span>
         <Link href="#manifesto" className="underline-offset-4 hover:underline">
           Saber mais
         </Link>
