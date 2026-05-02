@@ -384,6 +384,11 @@ export function StepDocument({
   const [searchTribunals, setSearchTribunals] = useState<string[]>([])
   const [searchResults, setSearchResults] = useState<JurisHit[] | null>(null)
   const [searching, setSearching] = useState(false)
+  // Indica que estamos buscando a ementa COMPLETA do hit selecionado no
+  // portal oficial — exibe overlay com mensagem "Buscando ementa completa…"
+  // dentro do modal de busca para o advogado entender o pequeno delay
+  // (geralmente 1-3s; teto de 10s no servidor).
+  const [attachingFull, setAttachingFull] = useState(false)
 
   const [jurisFmtOpen, setJurisFmtOpen] = useState(false)
   const [jurisFmt, setJurisFmt] = useState<JurisFormat>(DEFAULT_JURIS_FORMAT)
@@ -432,7 +437,10 @@ export function StepDocument({
    *                     com `<texto>` (entre o último parágrafo da seção
    *                     e o início da próxima seção/fecho/data).
    */
-  function attachJurisToDoc(hit: JurisHit, targetSection: string | null) {
+  async function attachJurisToDoc(
+    hit: JurisHit,
+    targetSection: string | null,
+  ) {
     // Hits do tipo `portal-oficial` são ATALHOS para a busca pública do
     // tribunal (não ementas). Em vez de inserir no documento, abrimos o
     // link em uma nova aba para o advogado pesquisar manualmente — o
@@ -444,12 +452,47 @@ export function StepDocument({
       return
     }
 
-    // 1) Linha de metadados expandida — formato profissional forense.
+    // 1) BUSCA A EMENTA COMPLETA na fonte oficial. Os snippets das fontes
+    //    de busca (LexML, SearXNG, Bing, JusBrasil) são truncados em
+    //    250-600 chars — inserir esse trecho na peça produz resultado
+    //    profissional ruim, com reticências no meio do raciocínio. A
+    //    rota `/api/ross/jurisprudence/full` faz `fetch` da URL oficial
+    //    e parseia o HTML buscando o bloco `EMENTA:`. Quando falha,
+    //    devolve o `fallbackText` (snippet original) — assim o usuário
+    //    nunca fica sem ementa, no pior caso fica com o que tinha antes.
+    let fullEmenta = hit.snippet?.trim() || hit.title.trim()
+    setAttachingFull(true)
+    try {
+      const r = await fetch("/api/ross/jurisprudence/full", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          link: hit.link,
+          fallbackText: fullEmenta,
+        }),
+      })
+      if (r.ok) {
+        const j = (await r.json()) as { ementa?: string }
+        if (typeof j.ementa === "string" && j.ementa.length > fullEmenta.length) {
+          fullEmenta = j.ementa
+        }
+      }
+    } catch (err) {
+      console.log(
+        "[v0] attachJurisToDoc.fullEmenta erro:",
+        err instanceof Error ? err.message : String(err),
+      )
+      // segue com o snippet original — não bloqueia o advogado.
+    } finally {
+      setAttachingFull(false)
+    }
+
+    // 2) Linha de metadados expandida — formato profissional forense.
     //    Ex.: "TJSE, Processo nº 0002619-05.2023.8.25.0072,
     //          Julgado em 11/07/2025"
-    //    Tenta extrair o relator do título/snippet ("Rel.: ..." ou
+    //    Tenta extrair o relator do título/snippet/ementa ("Rel.: ..." ou
     //    "Relator(a): ...") quando presente, senão omite.
-    const relatorMatch = `${hit.title} ${hit.snippet}`.match(
+    const relatorMatch = `${hit.title} ${hit.snippet} ${fullEmenta}`.match(
       /\bRel(?:ator)?(?:\(a\))?\.?\s*:?\s*((?:Des(?:embargador)?(?:\.|ª|a)?|Min(?:istro)?(?:\.|ª|a)?|Juiz(?:a)?)\s*[A-Z][^,()\n.]{2,80})/i,
     )
     const metaParts: string[] = []
@@ -463,19 +506,15 @@ export function StepDocument({
     if (hit.date) metaParts.push(`Julgado em ${hit.date}`)
     const metaStr = metaParts.join(", ")
 
-    // 2) Texto da ementa — usamos o snippet COMPLETO (até 3000 chars
-    //    para evitar payloads absurdos), normalizamos espaços e
-    //    convertemos para CAIXA ALTA. O prefixo "EMENTA:" garante que
-    //    o parser classifique como `juris` (vide
-    //    `isJurisprudenceEmenta` em parser.ts).
-    const ementaRaw = (hit.snippet?.trim() || hit.title.trim()).replace(
-      /\s+/g,
-      " ",
-    )
+    // 3) Texto da ementa — agora `fullEmenta` é o texto INTEGRAL extraído
+    //    do portal oficial quando possível. Mantemos o teto generoso de
+    //    8000 chars (ementas longas do STF chegam a 5000) e só
+    //    truncamos com reticências em casos verdadeiramente extremos.
+    const ementaNorm = fullEmenta.replace(/\s+/g, " ").trim()
     const truncated =
-      ementaRaw.length > 3000
-        ? `${ementaRaw.slice(0, 2997).trim()}…`
-        : ementaRaw
+      ementaNorm.length > 8000
+        ? `${ementaNorm.slice(0, 7997).trim()}…`
+        : ementaNorm
     const ementaUpper = truncated.toUpperCase()
     const ementaLine = /^EMENTA[:\s]/.test(ementaUpper)
       ? ementaUpper
@@ -588,6 +627,19 @@ export function StepDocument({
     lastSyncedKey.current = ""
 
     setEdited(next)
+    // Emite o evento de mudança para que o auto-save do
+    // `closer/page.tsx` (e do `peca-editor-client.tsx`) capture a
+    // inserção. O `onInput` do contentEditable NÃO dispara para
+    // mudanças programáticas via setEdited — sem este broadcast a
+    // ementa inserida ficava só na memória até o próximo `onInput`
+    // espontâneo do advogado, e podia se perder se ele saísse antes.
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("specter:peca-edited", {
+          detail: { text: next, pecaId },
+        }),
+      )
+    }
     setSearchOpen(false)
     setSearchResults(null)
     setSearchTopic("")
@@ -605,6 +657,15 @@ export function StepDocument({
     // (sem isso, ele guardaria o HTML antigo).
     lastSyncedKey.current = ""
     setEditing(false)
+    // Broadcast para auto-save em consumidores (closer/page.tsx,
+    // peca-editor-client.tsx). Vide comentário em attachJurisToDoc.
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("specter:peca-edited", {
+          detail: { text: draft, pecaId },
+        }),
+      )
+    }
   }
   function cancelEditing() {
     setEditing(false)
@@ -1017,6 +1078,7 @@ export function StepDocument({
           searching={searching}
           onAttach={attachJurisToDoc}
           documentSections={documentSections}
+          attachingFull={attachingFull}
         />
       ) : null}
 
@@ -2336,6 +2398,7 @@ function SearchJurisModal({
   searching,
   onAttach,
   documentSections,
+  attachingFull,
 }: {
   topic: string
   onTopicChange: (v: string) => void
@@ -2347,9 +2410,11 @@ function SearchJurisModal({
   onClose: () => void
   onSearch: () => void
   searching: boolean
-  onAttach: (h: JurisHit, targetSection: string | null) => void
+  onAttach: (h: JurisHit, targetSection: string | null) => void | Promise<void>
   /** Seções existentes no documento para escolher onde inserir a ementa. */
   documentSections: string[]
+  /** True enquanto o caller busca a ementa COMPLETA da fonte oficial. */
+  attachingFull: boolean
 }) {
   // Hit atualmente em modo "escolher onde inserir" — quando definido,
   // o card daquele hit mostra um seletor inline de seções do documento
@@ -2430,6 +2495,27 @@ function SearchJurisModal({
         onClick={(e) => e.stopPropagation()}
         className="glass-card relative flex max-h-[90vh] w-[min(640px,92vw)] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl"
       >
+        {/* Overlay durante a busca da ementa COMPLETA na fonte oficial.
+            Bloqueia interação no modal e dá feedback claro do que está
+            acontecendo — fica entre 1-3s na maioria dos casos. */}
+        {attachingFull ? (
+          <div
+            className="absolute inset-0 z-[70] flex flex-col items-center justify-center gap-3 bg-card/85 backdrop-blur-sm"
+            aria-live="polite"
+          >
+            <span
+              aria-hidden
+              className="h-7 w-7 animate-spin rounded-full border-2 border-foreground/20 border-t-foreground"
+            />
+            <p className="text-[11px] uppercase tracking-[0.22em] text-foreground">
+              Buscando ementa completa…
+            </p>
+            <p className="max-w-[320px] text-balance text-center text-[11px] leading-relaxed text-muted-foreground">
+              Estamos lendo o acórdão direto da fonte oficial para inserir a
+              ementa íntegra na sua peça.
+            </p>
+          </div>
+        ) : null}
         {/* Header fixo */}
         <div className="flex shrink-0 items-center justify-between border-b border-border px-5 py-3.5">
           <h3
@@ -2910,7 +2996,7 @@ function HitDetailsModal({
 }: {
   hit: JurisHit
   onClose: () => void
-  onAttach: (h: JurisHit, targetSection: string | null) => void
+  onAttach: (h: JurisHit, targetSection: string | null) => void | Promise<void>
   documentSections: string[]
 }) {
   const meta = describeModalSource(hit.source)
