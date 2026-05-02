@@ -164,6 +164,70 @@ function detectCourtFromText(text: string): string | null {
   return null
 }
 
+/**
+ * Atribui um hit a um dos `selectedCourts` usando MÚLTIPLOS sinais
+ * combinados. Retorna a sigla do tribunal correspondente ou `null`
+ * quando não há match plausível (apenas nesse caso o hit é descartado
+ * em modo estrito).
+ *
+ * Sinais avaliados, em ordem de prioridade:
+ *
+ *   1) **`detectedCourt`** — sigla extraída por regex do título/snippet
+ *      pelo `detectCourtFromText`. Sinal mais confiável quando presente.
+ *
+ *   2) **Domínio do link** — `tjrs.jus.br/...` é OBVIAMENTE do TJRS,
+ *      mesmo que o detector textual tenha falhado. Funciona muito bem
+ *      para hits do `passSerp` que usa `site:` por design.
+ *
+ *   3) **Sigla no texto** — varre title+snippet+URL inteira procurando
+ *      `\bTJRS\b` (qualquer um dos selecionados). Pega casos em que o
+ *      detector falhou por causa de pontuação grudada (ex.: "TJRS,").
+ *
+ * Esta tripla evita o falso negativo do filtro estrito anterior, que
+ * descartava hits válidos quando a heurística textual zerava — comum
+ * em snippets curtos do JusBrasil/SerpFree e em parses parciais do
+ * LexML. Mantém precisão (só aceita se há evidência objetiva de
+ * pertencer ao subconjunto selecionado).
+ */
+function findMatchingCourt(
+  hit: { title: string; snippet: string; link: string; court?: string | null },
+  selectedCourts: Tribunal[],
+): string | null {
+  if (selectedCourts.length === 0) return hit.court ?? null
+
+  const wantedCodes = new Set(selectedCourts.map((t) => t.code))
+
+  // Sinal 1: court explícito (LexML, Serp dedicado, STF/STJ/TST passes).
+  if (hit.court && wantedCodes.has(hit.court)) return hit.court
+
+  const linkLower = (hit.link || "").toLowerCase()
+
+  // Sinal 2: domínio do link bate com algum tribunal selecionado.
+  for (const t of selectedCourts) {
+    if (!t.domain) continue
+    if (linkLower.includes(t.domain.toLowerCase())) return t.code
+  }
+
+  // Sinal 3: sigla canônica aparece no título+snippet+URL.
+  //
+  //   Normalizamos o haystack removendo hífens entre letras para que o
+  //   JusBrasil (`tj-sp`, `trf-3`, `trt-12`) seja reconhecido. Também
+  //   ordenamos do código MAIS LONGO para o mais curto para que TRT12
+  //   ganhe de TRT1 quando ambos estão selecionados.
+  const haystackUpper = `${hit.title} ${hit.snippet} ${hit.link}`
+    .toUpperCase()
+    .replace(/([A-Z])-(?=[A-Z0-9])/g, "$1") // "TJ-SP" → "TJSP"
+  const ordered = selectedCourts
+    .slice()
+    .sort((a, b) => b.code.length - a.code.length)
+  for (const t of ordered) {
+    const re = new RegExp(`\\b${t.code}\\b`)
+    if (re.test(haystackUpper)) return t.code
+  }
+
+  return null
+}
+
 function shortIdFor(link: string): string {
   // Hash leve para deduplicar links idênticos sem precisar de crypto.
   let h = 5381
@@ -222,39 +286,42 @@ async function passLexML(
     }))
   }
 
-  // MODO ESTRITO: com seleção, devolvemos APENAS hits que pertencem
-  // a um dos tribunais selecionados. Hits sem tribunal identificado
-  // ou de outros tribunais são descartados — o usuário pediu apenas
-  // aquele subconjunto e o sistema respeita isso.
+  // MODO ESTRITO INTELIGENTE: com seleção, devolvemos hits que
+  // pertencem a um dos tribunais selecionados — mas em vez de exigir
+  // o `h.court` heurístico (que falha com frequência em snippets
+  // curtos), usamos `findMatchingCourt`, que combina court explícito,
+  // domínio do link e sigla canônica no texto.
   //
-  // Buscamos um pool maior (3x max) para garantir que sobre material
-  // depois da filtragem.
+  // Buscamos pool 3x max para sobrar material após o filtro.
   const hits = await searchLexML(query, max * 3).catch(() => [])
-  const wantedCodes = new Set(selectedCourts.map((t) => t.code))
 
-  const filtered = hits
-    .filter((h) => h.court && wantedCodes.has(h.court))
-    .slice(0, max)
+  const filtered: Array<{ hit: (typeof hits)[number]; matched: string }> = []
+  for (const h of hits) {
+    const matched = findMatchingCourt(h, selectedCourts)
+    if (matched) filtered.push({ hit: h, matched })
+    if (filtered.length >= max) break
+  }
 
   console.log(
-    "[v0] LexML estrito:",
+    "[v0] LexML estrito-inteligente:",
     filtered.length,
     "/",
     hits.length,
-    "hits passaram filtro",
-    Array.from(wantedCodes).join(","),
+    "hits passaram filtro [",
+    selectedCourts.map((t) => t.code).join(","),
+    "]",
   )
 
-  return filtered.map((h) => ({
-    id: shortIdFor(h.link),
-    court: h.court,
-    courtLabel: h.court,
-    title: h.title,
-    snippet: h.snippet,
-    link: h.link,
-    date: h.date,
+  return filtered.map(({ hit, matched }) => ({
+    id: shortIdFor(hit.link),
+    court: matched,
+    courtLabel: matched,
+    title: hit.title,
+    snippet: hit.snippet,
+    link: hit.link,
+    date: hit.date,
     source: "lexml-oficial",
-    numeroProcesso: h.numeroProcesso,
+    numeroProcesso: hit.numeroProcesso,
   }))
 }
 
@@ -491,31 +558,53 @@ async function passSerpFree(
     "tse.jus.br",
   ]
 
-  const wantedCodes = new Set(selectedCourts.map((t) => t.code))
   const isStrict = selectedCourts.length > 0
 
-  const mapped = hits
-    .filter((h) => allowedDomains.some((d) => h.link.includes(d)))
-    .map((h) => {
-      const court = detectCourtFromText(`${h.title} ${h.snippet}`)
-      return {
-        id: shortIdFor(h.link),
-        court,
-        courtLabel: court ?? null,
-        title: h.title,
-        snippet: h.snippet,
-        link: h.link,
-        date: extractDateFromText(`${h.title} ${h.snippet}`),
-        source: `serp:free`,
-      } as JurisHit
-    })
+  // Pré-filtra por domínio confiável (.jus.br, .gov.br, portais
+  // jurídicos canônicos) — fora dessa allowlist é blogspam.
+  const domainOk = hits.filter((h) =>
+    allowedDomains.some((d) => h.link.includes(d)),
+  )
 
-  // MODO ESTRITO: quando o usuário selecionou tribunais, descartamos
-  // qualquer hit cujo tribunal detectado não esteja na lista, e também
-  // hits sem tribunal identificável (ambíguos). Sem fallback.
-  const filtered = isStrict
-    ? mapped.filter((h) => h.court && wantedCodes.has(h.court))
-    : mapped
+  const mapped = domainOk.map((h) => {
+    // No modo estrito, atribui o hit a um dos tribunais selecionados
+    // com `findMatchingCourt` (court explícito → domínio → sigla).
+    // No modo aberto, usa o detector textual padrão.
+    const matched = isStrict
+      ? findMatchingCourt(
+          {
+            title: h.title,
+            snippet: h.snippet,
+            link: h.link,
+            court: detectCourtFromText(`${h.title} ${h.snippet}`),
+          },
+          selectedCourts,
+        )
+      : detectCourtFromText(`${h.title} ${h.snippet}`)
+
+    return {
+      id: shortIdFor(h.link),
+      court: matched,
+      courtLabel: matched ?? null,
+      title: h.title,
+      snippet: h.snippet,
+      link: h.link,
+      date: extractDateFromText(`${h.title} ${h.snippet}`),
+      source: `serp:free`,
+    } as JurisHit
+  })
+
+  // MODO ESTRITO INTELIGENTE: descarta apenas hits que falharam todos
+  // os 3 sinais de matching (court, domínio, sigla). Mantém o resto.
+  const filtered = isStrict ? mapped.filter((h) => h.court) : mapped
+
+  console.log(
+    "[v0] SerpFree estrito-inteligente:",
+    filtered.length,
+    "/",
+    domainOk.length,
+    "hits passaram filtro",
+  )
 
   return filtered.slice(0, max)
 }
@@ -541,7 +630,6 @@ async function passJusBrasil(
     }
   }
 
-  const wantedCodes = new Set(selectedCourts.map((t) => t.code))
   const isStrict = selectedCourts.length > 0
 
   for (const q of queries) {
@@ -552,20 +640,29 @@ async function passJusBrasil(
       if (out.length >= max) break
       if (seen.has(h.link)) continue
       seen.add(h.link)
-      const court = detectCourtFromText(`${h.title} ${h.snippet}`)
 
-      // MODO ESTRITO: com tribunais selecionados, só aceita hits cujo
-      // tribunal identificado bate com a lista. Hits sem tribunal são
-      // descartados (ambíguos demais para o JusBrasil, que mistura
-      // pareceres, doutrina e ementa).
-      if (isStrict) {
-        if (!court || !wantedCodes.has(court)) continue
-      }
+      // MODO ESTRITO INTELIGENTE: combina court detectado, domínio do
+      // link (jusbrasil.com.br/jurisprudencia/tjsp/...) e sigla no
+      // texto. Descarta apenas se nenhum dos 3 sinais corresponder.
+      const detected = detectCourtFromText(`${h.title} ${h.snippet}`)
+      const matched = isStrict
+        ? findMatchingCourt(
+            {
+              title: h.title,
+              snippet: h.snippet,
+              link: h.link,
+              court: detected,
+            },
+            selectedCourts,
+          )
+        : detected
+
+      if (isStrict && !matched) continue
 
       out.push({
         id: shortIdFor(h.link),
-        court,
-        courtLabel: court ? court : null,
+        court: matched,
+        courtLabel: matched ?? null,
         title: h.title,
         snippet: h.snippet,
         link: h.link,
