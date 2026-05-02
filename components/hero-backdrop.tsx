@@ -59,10 +59,13 @@ export function HeroBackdrop() {
       return
     }
 
-    // 2) Mobile / viewports estreitos → poster (economia de
-    //    bateria/dados). 768px = breakpoint md do Tailwind.
-    const isNarrow = window.matchMedia("(max-width: 768px)").matches
-    if (isNarrow) {
+    // 2) Apenas celulares PEQUENOS (≤480px) ficam no poster.
+    //    Tablets (≥481px) já ganham o vídeo, igual ao harvey.ai —
+    //    rodam 60fps confortavelmente e o impacto visual compensa.
+    //    Em telas de smartphone reais o poster cinematográfico já
+    //    é convincente e poupa dados/bateria.
+    const isPhone = window.matchMedia("(max-width: 480px)").matches
+    if (isPhone) {
       setMode("poster")
       return
     }
@@ -144,6 +147,14 @@ export function HeroBackdrop() {
           preload="auto"
           poster="/specter-hero-poster.jpg"
           aria-hidden="true"
+          // Impede que o vídeo seja "puxado" para PiP / AirPlay.
+          // É decoração de fundo, não conteúdo consumível — o
+          // usuário acionando isso por engano quebra o hero.
+          disablePictureInPicture
+          disableRemotePlayback
+          // Garante que controles nativos NUNCA aparecem mesmo
+          // se algum browser tentar renderizar.
+          controls={false}
           onLoadedData={() => setVideoReady(true)}
           onError={() => {
             // Vídeo quebrou após carregar (rede cortou, codec não
