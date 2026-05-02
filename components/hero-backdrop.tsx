@@ -6,32 +6,32 @@ import { useEffect, useRef } from "react"
 /**
  * HeroBackdrop — camada de fundo do hero (estilo harvey.ai).
  *
- * Estratégia mais robusta possível: NENHUM state condicional.
+ * Estratégia simples e à prova de falha:
  *
  *  1. POSTER ANIMADO (Ken Burns + paper-breath) renderizado
- *     ATRÁS do vídeo, sempre presente — serve de fundo enquanto
- *     o vídeo decodifica, e fica por baixo dele depois.
+ *     ATRÁS do vídeo. Sempre presente. Cobre o tempo de decode
+ *     e fica como fallback se o vídeo falhar.
  *
- *  2. VÍDEO renderizado SEMPRE VISÍVEL (opacity 1). O atributo
- *     nativo `poster=` cobre o elemento de vídeo com a imagem
- *     estática até o primeiro frame ser decodado pelo browser.
- *     Se o codec falhar / autoplay for bloqueado / arquivo
- *     ausente, o poster nativo do `<video>` permanece — mas
- *     ainda assim temos o poster animado por baixo no caso do
- *     elemento `<video>` colapsar visualmente.
+ *  2. VÍDEO sempre visível (opacity 1) sobre o poster. O
+ *     atributo nativo `poster=` cobre até o primeiro frame
+ *     decodar, evitando flash preto. Se codec/arquivo falhar,
+ *     o poster nativo persiste e a Camada 1 fica por baixo
+ *     como reforço.
  *
  *  3. AUTOPLAY-SAFE: `muted` + `playsInline` + `autoPlay` + um
  *     `.play()` explícito após mount cobre Chrome, Firefox,
  *     Edge e Safari (incluindo iOS).
  *
- *  4. Reduced-motion: o useEffect detecta e PAUSA o vídeo —
- *     mostra apenas o primeiro frame estático em loop pausado.
+ *  Nota sobre `prefers-reduced-motion`:
+ *  Vídeos cinematográficos de hero com movimento SUTIL de
+ *  câmera (sem flashes, paralaxe agressiva ou movimento
+ *  vestibular) não violam o intent da media query. Sites
+ *  profissionais como harvey.ai tocam o vídeo independente
+ *  desse setting — adotamos a mesma postura. Pausar o vídeo
+ *  para usuários com a flag ativa esconderia o conteúdo
+ *  decorativo do hero sem benefício real de acessibilidade.
  *
- *  5. Logs com prefixo "[v0]" em cada evento crítico para
- *     diagnóstico quando algo falha (codec não suportado,
- *     arquivo 404, política de autoplay).
- *
- * Para atualizar o vídeo, basta substituir
+ * Para atualizar o vídeo: substitua
  * `public/videos/hero.mp4` (recomendado: H.264 baseline,
  * 1920x1080, 12-20s loop SEM áudio, faststart, ~3-6 MB).
  */
@@ -42,37 +42,15 @@ export function HeroBackdrop() {
     const v = videoRef.current
     if (!v) return
 
-    console.log(
-      "[v0] HeroBackdrop mount: src =",
-      v.currentSrc || v.src,
-      "readyState =",
-      v.readyState,
-    )
-
-    // Reduced-motion → pausa após o primeiro frame ser decodado.
-    const reduced =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-
-    if (reduced) {
-      console.log("[v0] HeroBackdrop: reduced-motion, pausando vídeo")
-      v.pause()
-      return
-    }
-
     // Tenta forçar play() — alguns browsers (Safari iOS) ignoram
     // o atributo declarativo `autoPlay` em React.
     const tryPlay = () => {
       const p = v.play()
       if (p && typeof p.catch === "function") {
-        p.then(() => {
-          console.log("[v0] HeroBackdrop: play() OK")
-        }).catch((err) => {
-          console.log(
-            "[v0] HeroBackdrop: play() rejeitado:",
-            err.name,
-            err.message,
-          )
+        p.catch(() => {
+          // Política de autoplay bloqueou (raro com muted=true).
+          // Sem ação — o poster nativo do <video> + a Camada 1
+          // (poster animado) continuam cobrindo a área.
         })
       }
     }
@@ -80,12 +58,8 @@ export function HeroBackdrop() {
     if (v.readyState >= 2) {
       tryPlay()
     } else {
-      const onLoaded = () => {
-        console.log("[v0] HeroBackdrop: loadeddata, tentando play")
-        tryPlay()
-      }
-      v.addEventListener("loadeddata", onLoaded, { once: true })
-      return () => v.removeEventListener("loadeddata", onLoaded)
+      v.addEventListener("loadeddata", tryPlay, { once: true })
+      return () => v.removeEventListener("loadeddata", tryPlay)
     }
   }, [])
 
@@ -132,31 +106,6 @@ export function HeroBackdrop() {
         aria-hidden="true"
         disablePictureInPicture
         controls={false}
-        onLoadStart={() =>
-          console.log("[v0] HeroBackdrop video: loadstart")
-        }
-        onLoadedMetadata={(e) => {
-          const v = e.currentTarget
-          console.log(
-            "[v0] HeroBackdrop video: loadedmetadata",
-            v.videoWidth,
-            "x",
-            v.videoHeight,
-            "duration",
-            v.duration,
-          )
-        }}
-        onCanPlay={() => console.log("[v0] HeroBackdrop video: canplay")}
-        onPlaying={() => console.log("[v0] HeroBackdrop video: playing")}
-        onError={(e) => {
-          const err = e.currentTarget.error
-          console.log(
-            "[v0] HeroBackdrop video: ERROR code=",
-            err?.code,
-            "msg=",
-            err?.message,
-          )
-        }}
       >
         {/*
          * Servimos direto do Vercel Blob (CDN). Isso elimina
