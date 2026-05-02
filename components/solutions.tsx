@@ -11,7 +11,9 @@ import { useEffect, useState } from "react"
  *    cada item de cima para baixo.
  *  - Direita: CTA "Conhecer a plataforma"
  *
- *  Ciclo: hold 2.2s + fade-out 420ms + fade-in 420ms = ~3s por solução.
+ *  Ciclo: hold 900ms + fade-out 260ms + fade-in 260ms ≈ 1,4s por solução.
+ *  Suficientemente rápido para o olho não enjoar e ainda dar tempo de
+ *  ler cada item — o ritmo do harvey.ai.
  */
 
 const ITEMS = [
@@ -24,8 +26,8 @@ const ITEMS = [
   "Sites institucionais",
 ] as const
 
-const HOLD_MS = 2200
-const FADE_MS = 420
+const HOLD_MS = 900
+const FADE_MS = 260
 
 export function Solutions() {
   const [activeIndex, setActiveIndex] = useState(0)
