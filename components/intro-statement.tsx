@@ -27,7 +27,7 @@ export function IntroStatement() {
          */}
         <h2 className="max-w-[42ch] font-serif text-[26px] leading-[1.12] tracking-[-0.02em] text-foreground sm:text-[34px] md:text-[42px] lg:text-[52px]">
           <span className="block">
-            Specter é uma IA projetada para o Direito.
+            As melhores equipes jurídicas utilizam Specter para
           </span>
           <span className="mt-1 block text-foreground/45 sm:mt-2">
             Aprimore sua banca em uma plataforma segura, calibrada e
