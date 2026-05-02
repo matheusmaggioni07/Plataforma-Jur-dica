@@ -249,7 +249,7 @@ export function StepDocument({
    * ============================================================
    *
    * Decisão arquitetural:
-   *   - O <div contentEditable> ���� a fonte da verdade visual; o texto
+   *   - O <div contentEditable> ������ a fonte da verdade visual; o texto
    *     plano `effectiveOutput` permanece como base estrutural (parser,
    *     export DOCX/PDF) para não perder o esqueleto da peça.
    *   - As ações da toolbar usam `document.execCommand`. Sim, é
@@ -402,7 +402,37 @@ export function StepDocument({
     }
   }
 
-  function attachJurisToDoc(hit: JurisHit) {
+  /**
+   * Lista de seções existentes no documento — usada pelo modal de busca
+   * para oferecer ao advogado a escolha de ONDE inserir a ementa.
+   * Derivada dos blocos parseados, não do raw text, garantindo que só
+   * vemos seções de verdade (não confundindo com parágrafos em CAIXA).
+   */
+  const documentSections = useMemo(
+    () => blocks.filter((b) => b.kind === "section").map((b) => b.text),
+    [blocks],
+  )
+
+  /**
+   * Insere uma ementa no documento no formato padrão forense brasileiro
+   * (Jurídico AI / praxe profissional):
+   *
+   *   - Texto da ementa em CAIXA ALTA, justificado, recuo 4cm, fonte 10pt
+   *     (CSS já configurado em `data-block="juris"`).
+   *   - Linha de metadados na sequência: `(Tribunal, Processo nº ...,
+   *     Rel.: ..., Julgado em dd/mm/aaaa — disponível em fonte oficial)`.
+   *   - Prefixo "EMENTA:" garante que o parser detecte como `juris`
+   *     mesmo quando o snippet é curto e não contém os keywords
+   *     canônicos (APELAÇÃO/RECURSO/AGRAVO/REsp).
+   *
+   * O parâmetro `targetSection` define ONDE o bloco entra:
+   *
+   *   - `null`        → no final do documento (fallback antigo);
+   *   - `"<texto>"`   → ao final da seção cujo título bate exatamente
+   *                     com `<texto>` (entre o último parágrafo da seção
+   *                     e o início da próxima seção/fecho/data).
+   */
+  function attachJurisToDoc(hit: JurisHit, targetSection: string | null) {
     // Hits do tipo `portal-oficial` são ATALHOS para a busca pública do
     // tribunal (não ementas). Em vez de inserir no documento, abrimos o
     // link em uma nova aba para o advogado pesquisar manualmente — o
@@ -414,30 +444,141 @@ export function StepDocument({
       return
     }
 
-    // Anexa a ementa selecionada ao final do texto efetivo no formato
-    // canônico (`> "ementa"` + linha meta) — o parser detecta como
-    // juris/juris-meta e o renderer aplica o estilo correto.
-    const meta: string[] = []
-    if (hit.court) meta.push(hit.court)
-    if (hit.numeroProcesso) meta.push(`Processo nº ${hit.numeroProcesso}`)
-    if (hit.date) meta.push(`j. ${hit.date}`)
-    const metaStr = meta.join(" · ")
+    // 1) Linha de metadados expandida — formato profissional forense.
+    //    Ex.: "TJSE, Processo nº 0002619-05.2023.8.25.0072,
+    //          Julgado em 11/07/2025"
+    //    Tenta extrair o relator do título/snippet ("Rel.: ..." ou
+    //    "Relator(a): ...") quando presente, senão omite.
+    const relatorMatch = `${hit.title} ${hit.snippet}`.match(
+      /\bRel(?:ator)?(?:\(a\))?\.?\s*:?\s*((?:Des(?:embargador)?(?:\.|ª|a)?|Min(?:istro)?(?:\.|ª|a)?|Juiz(?:a)?)\s*[A-Z][^,()\n.]{2,80})/i,
+    )
+    const metaParts: string[] = []
+    if (hit.court) metaParts.push(hit.court)
+    if (hit.numeroProcesso) {
+      metaParts.push(`Processo nº ${hit.numeroProcesso}`)
+    }
+    if (relatorMatch && relatorMatch[1]) {
+      metaParts.push(`Rel.: ${relatorMatch[1].trim()}`)
+    }
+    if (hit.date) metaParts.push(`Julgado em ${hit.date}`)
+    const metaStr = metaParts.join(", ")
 
-    const ementa = (hit.snippet?.trim() || hit.title.trim()).replace(
+    // 2) Texto da ementa — usamos o snippet COMPLETO (até 3000 chars
+    //    para evitar payloads absurdos), normalizamos espaços e
+    //    convertemos para CAIXA ALTA. O prefixo "EMENTA:" garante que
+    //    o parser classifique como `juris` (vide
+    //    `isJurisprudenceEmenta` em parser.ts).
+    const ementaRaw = (hit.snippet?.trim() || hit.title.trim()).replace(
       /\s+/g,
       " ",
     )
-    const ementaShort =
-      ementa.length > 360 ? `${ementa.slice(0, 357).trim()}…` : ementa
+    const truncated =
+      ementaRaw.length > 3000
+        ? `${ementaRaw.slice(0, 2997).trim()}…`
+        : ementaRaw
+    const ementaUpper = truncated.toUpperCase()
+    const ementaLine = /^EMENTA[:\s]/.test(ementaUpper)
+      ? ementaUpper
+      : `EMENTA: ${ementaUpper}`
 
+    // 3) Bloco final no formato canônico do parser.
     const block = [
       "",
-      `> "${ementaShort}"`,
+      `> "${ementaLine}"`,
       metaStr
         ? `> (${metaStr} — disponível em: ${hit.link})`
         : `> (Disponível em: ${hit.link})`,
       "",
     ].join("\n")
+
+    // 4) Decide a posição de inserção.
+    const current = edited ?? output
+    let next: string
+
+    if (targetSection) {
+      const sectionLower = targetSection.trim().toLowerCase()
+      const lines = current.split("\n")
+
+      // Procura a linha cujo conteúdo (sem markdown) bate com a seção
+      // escolhida. O parser remove `**` e `#`, então comparamos o texto
+      // limpo.
+      const cleanLine = (s: string) =>
+        s
+          .replace(/\*\*(.+?)\*\*/g, "$1")
+          .replace(/__(.+?)__/g, "$1")
+          .replace(/^#+\s+/, "")
+          .trim()
+          .toLowerCase()
+
+      const sectionIdx = lines.findIndex((l) => cleanLine(l) === sectionLower)
+
+      if (sectionIdx >= 0) {
+        // Localiza onde a seção termina — é o início da próxima seção,
+        // do fecho ("Termos em que pede deferimento"), da linha de data
+        // ("Local, dd de mês de aaaa.") ou o final do documento.
+        const isBoundary = (line: string): boolean => {
+          const cleanedRaw = line
+            .replace(/\*\*(.+?)\*\*/g, "$1")
+            .replace(/__(.+?)__/g, "$1")
+            .replace(/^#+\s+/, "")
+            .trim()
+          if (!cleanedRaw) return false
+          const lower = cleanedRaw.toLowerCase()
+
+          // Próxima seção numerada (romana ou arábica)
+          if (/^[ivxlcdm]+\s*[—–\-.)]\s+\S/i.test(cleanedRaw)) return true
+          if (/^\d+(\.\d+)?\s*[—–\-.)]\s+\S/.test(cleanedRaw)) return true
+
+          // Cabeçalho próprio em CAIXA ALTA (sem letras minúsculas) e
+          // razoavelmente curto — "DOS FATOS", "DO MÉRITO" etc.
+          const letters = cleanedRaw.replace(/[^A-Za-zÀ-ÖØ-öø-ÿ]/g, "")
+          const upper = letters.replace(/[a-zà-öø-ÿ]/g, "")
+          const upperRatio = letters.length
+            ? upper.length / letters.length
+            : 0
+          if (
+            cleanedRaw.length <= 90 &&
+            letters.length >= 4 &&
+            upperRatio >= 0.85 &&
+            /^(D[OAE]S?|SOBRE|QUANTO|DA|DAS|DO|DOS)\b/i.test(cleanedRaw)
+          ) {
+            return true
+          }
+
+          // Fecho
+          if (/termos em que.*pede deferimento/.test(lower)) return true
+          if (/^nestes termos/.test(lower)) return true
+          if (/^p\.\s*deferimento/.test(lower)) return true
+
+          // Data ("São Paulo, 12 de março de 2026.")
+          if (
+            /^[a-záéíóúâêôãõç]+(\s+[a-záéíóúâêôãõç]+)*,\s*\d{1,2}\s+de\s+/i.test(
+              cleanedRaw,
+            )
+          ) {
+            return true
+          }
+          return false
+        }
+
+        let endIdx = lines.length
+        for (let j = sectionIdx + 1; j < lines.length; j++) {
+          if (isBoundary(lines[j])) {
+            endIdx = j
+            break
+          }
+        }
+
+        const before = lines.slice(0, endIdx).join("\n")
+        const after = lines.slice(endIdx).join("\n")
+        next = after ? `${before}\n${block}\n${after}` : `${before}\n${block}`
+      } else {
+        // Seção não encontrada (caso raro) — fallback para o final.
+        next = current + block
+      }
+    } else {
+      next = current + block
+    }
 
     // CRÍTICO: forçar re-sync do contentEditable. O `useEffect` que
     // renderiza os blocos só re-injeta o HTML quando `edited === null`
@@ -446,7 +587,7 @@ export function StepDocument({
     // versão antiga (sem a ementa inserida).
     lastSyncedKey.current = ""
 
-    setEdited((prev) => (prev ?? output) + block)
+    setEdited(next)
     setSearchOpen(false)
     setSearchResults(null)
     setSearchTopic("")
@@ -875,6 +1016,7 @@ export function StepDocument({
           onSearch={runJurisSearch}
           searching={searching}
           onAttach={attachJurisToDoc}
+          documentSections={documentSections}
         />
       ) : null}
 
@@ -2193,6 +2335,7 @@ function SearchJurisModal({
   onSearch,
   searching,
   onAttach,
+  documentSections,
 }: {
   topic: string
   onTopicChange: (v: string) => void
@@ -2204,8 +2347,14 @@ function SearchJurisModal({
   onClose: () => void
   onSearch: () => void
   searching: boolean
-  onAttach: (h: JurisHit) => void
+  onAttach: (h: JurisHit, targetSection: string | null) => void
+  /** Seções existentes no documento para escolher onde inserir a ementa. */
+  documentSections: string[]
 }) {
+  // Hit atualmente em modo "escolher onde inserir" — quando definido,
+  // o card daquele hit mostra um seletor inline de seções do documento
+  // em vez do botão direto "Inserir na peça".
+  const [pickerHitId, setPickerHitId] = useState<string | null>(null)
   // Sem limite: o advogado pode selecionar quantos tribunais quiser. O
   // engine de busca consulta as fontes em paralelo e cada uma é
   // defensiva contra timeout/erro, então mais tribunais = mais cobertura.
@@ -2485,9 +2634,9 @@ function SearchJurisModal({
                     </div>
                     <button
                       type="button"
-                      onClick={() => onAttach(hit)}
+                      onClick={() => setDetailHit(hit)}
                       className="mt-1.5 block w-full text-left"
-                      title="Clique para inserir esta ementa na peça"
+                      title="Clique para ler a ementa completa"
                     >
                       <p className="line-clamp-2 text-[12px] font-medium text-foreground/90 transition-colors hover:text-foreground">
                         {hit.title}
@@ -2498,31 +2647,80 @@ function SearchJurisModal({
                         </p>
                       ) : null}
                     </button>
-                    {/* Ações por hit: ler integral + abrir fonte oficial + inserir */}
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => onAttach(hit)}
-                        className="inline-flex items-center gap-1 rounded-sm border border-foreground bg-foreground px-2 py-1 text-[9px] uppercase tracking-[0.2em] text-background transition-opacity hover:opacity-90"
-                      >
-                        <Plus className="h-3 w-3" /> Inserir na peça
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDetailHit(hit)}
-                        className="inline-flex items-center gap-1 rounded-sm border border-border bg-background px-2 py-1 text-[9px] uppercase tracking-[0.2em] text-foreground/75 transition-colors hover:border-foreground/30 hover:text-foreground"
-                      >
-                        <Search className="h-3 w-3" /> Ler integral
-                      </button>
-                      <a
-                        href={hit.link}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 rounded-sm border border-border bg-background px-2 py-1 text-[9px] uppercase tracking-[0.2em] text-foreground/75 transition-colors hover:border-foreground/30 hover:text-foreground"
-                      >
-                        <ExternalLink className="h-3 w-3" /> Fonte oficial
-                      </a>
-                    </div>
+                    {/* Ações por hit: inserir (com seletor de seção)
+                        + ler integral + fonte oficial */}
+                    {pickerHitId === hit.id ? (
+                      <div className="mt-2 rounded-sm border border-foreground/20 bg-foreground/[0.03] p-2">
+                        <p className="mb-1.5 text-[9px] uppercase tracking-[0.2em] text-foreground/60">
+                          Inserir ao final de qual seção?
+                        </p>
+                        <div className="flex flex-wrap gap-1">
+                          {documentSections.length > 0 ? (
+                            documentSections.map((section) => (
+                              <button
+                                key={section}
+                                type="button"
+                                onClick={() => {
+                                  onAttach(hit, section)
+                                  setPickerHitId(null)
+                                }}
+                                className="inline-flex max-w-full items-center gap-1 rounded-sm border border-border bg-background px-2 py-1 text-[10px] text-foreground/85 transition-colors hover:border-foreground/40 hover:bg-foreground hover:text-background"
+                                title={section}
+                              >
+                                <span className="truncate max-w-[180px]">
+                                  {section}
+                                </span>
+                              </button>
+                            ))
+                          ) : null}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onAttach(hit, null)
+                              setPickerHitId(null)
+                            }}
+                            className="inline-flex items-center gap-1 rounded-sm border border-foreground bg-foreground px-2 py-1 text-[10px] text-background transition-opacity hover:opacity-90"
+                          >
+                            {documentSections.length > 0
+                              ? "No final do documento"
+                              : "Inserir no final"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPickerHitId(null)}
+                            className="inline-flex items-center gap-1 rounded-sm px-2 py-1 text-[10px] text-foreground/55 transition-colors hover:text-foreground"
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setPickerHitId(hit.id)}
+                          className="inline-flex items-center gap-1 rounded-sm border border-foreground bg-foreground px-2 py-1 text-[9px] uppercase tracking-[0.2em] text-background transition-opacity hover:opacity-90"
+                          title="Escolher onde inserir esta ementa"
+                        >
+                          <Plus className="h-3 w-3" /> Inserir na peça
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDetailHit(hit)}
+                          className="inline-flex items-center gap-1 rounded-sm border border-border bg-background px-2 py-1 text-[9px] uppercase tracking-[0.2em] text-foreground/75 transition-colors hover:border-foreground/30 hover:text-foreground"
+                        >
+                          <Search className="h-3 w-3" /> Ler integral
+                        </button>
+                        <a
+                          href={hit.link}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 rounded-sm border border-border bg-background px-2 py-1 text-[9px] uppercase tracking-[0.2em] text-foreground/75 transition-colors hover:border-foreground/30 hover:text-foreground"
+                        >
+                          <ExternalLink className="h-3 w-3" /> Fonte oficial
+                        </a>
+                      </div>
+                    )}
                   </div>
                 )
               })}
@@ -2654,10 +2852,11 @@ function SearchJurisModal({
           <HitDetailsModal
             hit={detailHit}
             onClose={() => setDetailHit(null)}
-            onAttach={(h) => {
+            onAttach={(h, section) => {
               setDetailHit(null)
-              onAttach(h)
+              onAttach(h, section)
             }}
+            documentSections={documentSections}
           />
         ) : null}
 
@@ -2707,12 +2906,15 @@ function HitDetailsModal({
   hit,
   onClose,
   onAttach,
+  documentSections,
 }: {
   hit: JurisHit
   onClose: () => void
-  onAttach: (h: JurisHit) => void
+  onAttach: (h: JurisHit, targetSection: string | null) => void
+  documentSections: string[]
 }) {
   const meta = describeModalSource(hit.source)
+  const [pickerOpen, setPickerOpen] = useState(false)
   return (
     <div
       role="dialog"
@@ -2799,23 +3001,61 @@ function HitDetailsModal({
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border bg-card px-5 py-3.5">
-          <a
-            href={hit.link}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-card px-4 text-[11px] uppercase tracking-[0.22em] text-foreground transition-colors hover:border-foreground/30 hover:bg-secondary"
-          >
-            <ExternalLink className="h-3.5 w-3.5" /> Ver no portal oficial
-          </a>
-          <button
-            type="button"
-            onClick={() => onAttach(hit)}
-            className="dark-button inline-flex h-9 items-center gap-1.5 rounded-md px-4 text-[11px] uppercase tracking-[0.22em]"
-          >
-            <Plus className="h-3.5 w-3.5" /> Inserir na peça
-          </button>
-        </div>
+        {pickerOpen ? (
+          <div className="shrink-0 border-t border-border bg-foreground/[0.02] px-5 py-3.5">
+            <p className="mb-2 text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+              Inserir ao final de qual seção?
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {documentSections.map((section) => (
+                <button
+                  key={section}
+                  type="button"
+                  onClick={() => onAttach(hit, section)}
+                  className="inline-flex max-w-full items-center gap-1 rounded-sm border border-border bg-background px-2.5 py-1.5 text-[11px] text-foreground/85 transition-colors hover:border-foreground/40 hover:bg-foreground hover:text-background"
+                  title={section}
+                >
+                  <span className="truncate max-w-[280px]">{section}</span>
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => onAttach(hit, null)}
+                className="inline-flex items-center gap-1 rounded-sm border border-foreground bg-foreground px-2.5 py-1.5 text-[11px] text-background transition-opacity hover:opacity-90"
+              >
+                {documentSections.length > 0
+                  ? "No final do documento"
+                  : "Inserir no final"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPickerOpen(false)}
+                className="inline-flex items-center gap-1 rounded-sm px-2.5 py-1.5 text-[11px] text-foreground/55 transition-colors hover:text-foreground"
+              >
+                Cancelar
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border bg-card px-5 py-3.5">
+            <a
+              href={hit.link}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-card px-4 text-[11px] uppercase tracking-[0.22em] text-foreground transition-colors hover:border-foreground/30 hover:bg-secondary"
+            >
+              <ExternalLink className="h-3.5 w-3.5" /> Ver no portal oficial
+            </a>
+            <button
+              type="button"
+              onClick={() => setPickerOpen(true)}
+              className="dark-button inline-flex h-9 items-center gap-1.5 rounded-md px-4 text-[11px] uppercase tracking-[0.22em]"
+              title="Escolher onde inserir esta ementa"
+            >
+              <Plus className="h-3.5 w-3.5" /> Inserir na peça
+            </button>
+          </div>
+        )}
       </div>
     </div>
   )
