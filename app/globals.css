@@ -631,6 +631,59 @@
 }
 
 /* ============================================================
+   Specter mega-menu — animação de entrada do painel.
+   Slide-down sutil + fade, easing editorial (220ms).
+   ============================================================ */
+
+@keyframes specterMegaEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.specter-megamenu-enter {
+  animation: specterMegaEnter 220ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .specter-megamenu-enter {
+    animation: none !important;
+  }
+}
+
+/* ============================================================
+   Specter cookie consent — slide-up suave a partir do bottom.
+   ============================================================ */
+
+@keyframes specterCookieIn {
+  0% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.specter-cookie-card {
+  animation: specterCookieIn 320ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .specter-cookie-card {
+    animation: none !important;
+  }
+}
+
+/* ============================================================
    Specter splash — transição entre rotas (estilo harvey.ai).
    Card branco e monograma "S" sobem juntos com easing premium.
    ============================================================ */

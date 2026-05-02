@@ -21,12 +21,10 @@ export function Manifesto() {
           <span className="block text-foreground/45">aperfeiçoada.</span>
         </h2>
 
-        <p className="mt-12 max-w-[58ch] text-pretty text-[15px] leading-[1.7] text-foreground/70 md:text-[16px]">
-          Specter não foi construída para automatizar a advocacia. Foi
-          construída para que os melhores advogados possam dedicar todo o
-          tempo ao que apenas eles fazem — pensar a tese, sentir o cliente,
-          desenhar a estratégia. O resto, a Specter executa em segundos, com
-          precisão de agulha.
+        <p className="mt-12 max-w-[52ch] text-pretty text-[15px] leading-[1.7] text-foreground/70 md:text-[16px]">
+          Specter não foi feita para automatizar a advocacia. Foi feita
+          para que o advogado dedique todo o tempo ao que apenas ele faz —
+          a tese, o cliente, a estratégia. O resto, executamos em segundos.
         </p>
       </div>
     </section>
