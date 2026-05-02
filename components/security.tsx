@@ -52,11 +52,8 @@ export function Security() {
             </h2>
           </div>
           <p className="self-end text-pretty text-[15px] leading-[1.6] text-background/70 md:text-[16px]">
-            Specter atende aos mais altos padrões da indústria para escritórios
-            de advocacia e departamentos jurídicos. Auditoria contínua,
-            criptografia ponta a ponta, isolamento por banca, SSO, logs de
-            acesso e gestão completa do ciclo de vida do dado — incluídos por
-            padrão, sem custo adicional.
+            Auditoria contínua, criptografia ponta a ponta, isolamento por
+            banca, SSO e logs de acesso — incluídos por padrão.
           </p>
         </div>
 

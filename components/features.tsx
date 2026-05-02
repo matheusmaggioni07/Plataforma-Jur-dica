@@ -29,15 +29,15 @@ const features: Feature[] = [
     title: "Ross",
     tagline: "Geração de peças",
     description:
-      "Mais de 70 modelos calibrados para cada rito brasileiro. Da inicial complexa ao recurso especial — estrutura, linguagem e citações em padrão pericial.",
+      "Da inicial ao recurso especial. Estrutura, linguagem e citações em padrão pericial.",
   },
   {
     id: "harvey",
     icon: Brain,
     title: "Harvey",
-    tagline: "Análise preditiva de magistrado",
+    tagline: "Análise de magistrado",
     description:
-      "Pesquisa profunda do julgador no DataJud, em decisões anteriores e na produção acadêmica. Calibra a peça ao DNA do juiz e blinda contra reforma.",
+      "DataJud, decisões anteriores e produção acadêmica. Calibra a peça ao DNA do julgador.",
   },
   {
     id: "louis",
@@ -45,7 +45,7 @@ const features: Feature[] = [
     title: "Louis",
     tagline: "Cálculos periciais",
     description:
-      "Treze módulos especializados — trabalhista, FGTS, revisional, dosimetria, pensão, INSS. Memória de cálculo auditável, ano a ano, em padrão judicial.",
+      "Treze módulos especializados. Memória auditável, ano a ano, em padrão judicial.",
   },
   {
     id: "saul",
@@ -53,7 +53,7 @@ const features: Feature[] = [
     title: "Saul",
     tagline: "Transcrição forense",
     description:
-      "Whisper-large-v3 com diarização e timestamps. Cruza áudio com documentos do processo e devolve mapa de contradições e perguntas de acareação.",
+      "Diarização e timestamps. Mapa de contradições e perguntas de acareação prontos.",
   },
   {
     id: "sherlock",
@@ -61,7 +61,7 @@ const features: Feature[] = [
     title: "Sherlock",
     tagline: "Investigação patrimonial",
     description:
-      "BrasilAPI, ReceitaWS e OSINT em uma só varredura. QSA, capital social, editais, juntas comerciais, Jusbrasil e radar de fraude à execução.",
+      "QSA, capital social, editais e radar de fraude à execução em uma só varredura.",
   },
   {
     id: "architect",
@@ -69,7 +69,7 @@ const features: Feature[] = [
     title: "Architect",
     tagline: "Sites institucionais",
     description:
-      "Sites premium para bancas, com SEO jurídico, copy de autoridade e implantação em horas. Design top-tier sem depender de agência.",
+      "Sites premium para bancas, com SEO jurídico e implantação em horas.",
   },
 ]
 
@@ -95,9 +95,8 @@ export function Features() {
             </h2>
           </div>
           <p className="text-pretty text-[15px] leading-[1.6] text-foreground/70 md:text-[16px]">
-            Cada produto da Specter foi forjado para uma fase decisiva da
-            atuação jurídica. Operam de forma independente — e se conectam
-            quando o caso exige.
+            Cada produto resolve uma fase decisiva da atuação. Operam
+            sozinhos — e se conectam quando o caso exige.
           </p>
         </div>
 

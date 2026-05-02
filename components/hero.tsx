@@ -93,16 +93,14 @@ export function Hero() {
       <div className="relative z-10 mx-auto flex w-full max-w-[1480px] flex-1 flex-col justify-end px-6 pb-20 pt-40 sm:pb-24 sm:pt-44 lg:px-14 lg:pb-28 lg:pt-48 xl:px-20">
         {/* Headline display, two-line, white */}
         <h1 className="max-w-[20ch] text-balance font-serif text-[44px] leading-[1.02] tracking-[-0.022em] text-ink-foreground sm:text-[64px] md:text-[88px] lg:text-[112px]">
-          <span className="block">A excelência</span>
-          <span className="block">jurídica, executada.</span>
+          <span className="block">A prática leva</span>
+          <span className="block">à perfeição.</span>
         </h1>
 
-        {/* Subhead — corpo curto, branco/75 */}
-        <p className="mt-8 max-w-[58ch] text-pretty text-[15px] leading-[1.55] text-ink-foreground/75 sm:text-[16.5px] md:text-[18px]">
-          As bancas mais exigentes do Brasil confiam à Specter o que antes
-          consumia noites: pesquisa profunda, geração de peças, análise
-          preditiva de magistrados e investigação patrimonial — em uma
-          plataforma única, segura e auditável.
+        {/* Subhead — Harvey-style: curto, sem ornamentos. */}
+        <p className="mt-8 max-w-[52ch] text-pretty text-[15px] leading-[1.55] text-ink-foreground/75 sm:text-[16.5px] md:text-[18px]">
+          As bancas mais exigentes do Brasil confiam à Specter para
+          aprimorar sua atuação e enfrentar o que mais exige.
         </p>
 
         {/* CTAs */}

@@ -1,42 +1,56 @@
 "use client"
 
 import Link from "next/link"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
+import { ChevronDown } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { SpecterLink } from "./specter-link"
+import { SiteMegaMenu, type MenuKind } from "./site-mega-menu"
 
 /**
  * Header editorial estilo harvey.ai homepage 2026.
  *
- * Posicionamento (corrigido):
- *  - Wordmark "Specter" ENCOSTADO no canto superior esquerdo da
- *    viewport (não ao container central). Padding lateral grande
- *    em telas largas para respirar sem perder o "canto".
- *  - Nav inline centrada de forma absoluta (centro real da tela).
- *  - Actions ("Entrar" + "Solicitar demonstração") encostados no
- *    canto superior direito da viewport.
+ * Posicionamento:
+ *  - Wordmark "Specter" colado ao canto superior esquerdo da viewport.
+ *  - Nav inline centrada (centro real da tela).
+ *  - Actions ("Entrar" + "Solicitar demonstração") coladas ao canto direito.
  *
  * Modos visuais:
- *  - over-hero: fundo transparente, texto branco — usado enquanto
- *    o usuário ainda está sobre a cena cinematográfica do Hero.
- *  - on-cream: fundo cream com blur e texto ink — depois do scroll.
+ *  - over-hero: fundo transparente, texto branco — usuário sobre o vídeo do Hero.
+ *  - on-cream:  fundo cream com blur e texto ink — depois do scroll.
+ *  - menu-open: fundo INK escuro mesmo sobre cream, durante mega-menu aberto.
+ *
+ * Mega-menus:
+ *  - Plataforma e Soluções abrem em hover (com forgiving bridge de 180ms para
+ *    o usuário atravessar a fenda do trigger até o painel sem fechar).
+ *  - Painel é full-width, dark, posicionado top:full do header.
+ *  - Fechamento: mouseleave (com delay), Escape, ou clique em um item.
  */
 
-const NAV = [
-  { label: "Plataforma", href: "#plataforma" },
-  { label: "Soluções", href: "#solucoes" },
+const SIMPLE_NAV: { label: string; href: string }[] = [
   { label: "Clientes", href: "#clientes" },
   { label: "Segurança", href: "#seguranca" },
   { label: "Manifesto", href: "#manifesto" },
 ]
 
+const MENU_TRIGGERS: { label: string; kind: MenuKind }[] = [
+  { label: "Plataforma", kind: "plataforma" },
+  { label: "Soluções", kind: "solucoes" },
+]
+
 export function SiteHeader() {
   const [scrolled, setScrolled] = useState(false)
+  const [openMenu, setOpenMenu] = useState<MenuKind | null>(null)
+
+  // Timer compartilhado para forgiving close no hover bridge entre o
+  // trigger e o painel. Sem ele, mover o mouse uma fração diagonal
+  // já fecharia o menu — UX horrorosa.
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
-    // Threshold ~ 70% da viewport: enquanto a cena do Hero ainda
-    // ocupar a maior parte da tela, mantemos o header em modo escuro.
     const compute = () => {
+      // Threshold ~ 70% da viewport: enquanto a cena do Hero ainda
+      // ocupar a maior parte da tela, mantemos o header transparente.
       const threshold = Math.max(window.innerHeight * 0.7, 360)
       setScrolled(window.scrollY > threshold)
     }
@@ -49,55 +63,81 @@ export function SiteHeader() {
     }
   }, [])
 
+  // ESC fecha qualquer menu aberto.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpenMenu(null)
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [])
+
+  function clearCloseTimer() {
+    if (closeTimer.current) {
+      clearTimeout(closeTimer.current)
+      closeTimer.current = null
+    }
+  }
+  function scheduleClose() {
+    clearCloseTimer()
+    closeTimer.current = setTimeout(() => setOpenMenu(null), 180)
+  }
+  function openImmediate(kind: MenuKind) {
+    clearCloseTimer()
+    setOpenMenu(kind)
+  }
+
+  // Quando o menu está aberto, forçamos visual escuro independente
+  // do scroll — o painel é dark e o header precisa combinar.
+  const dark = scrolled || openMenu !== null
+
   return (
     <>
       {/*
        * Utility bar — contraste invertido em relação ao fundo,
        * espelhando harvey.ai:
        *   over-hero (vídeo escuro)   → faixa BRANCA com texto ink
-       *   on-cream  (fundo claro)    → faixa INK com texto branco
+       *   on-cream  (fundo claro) ou menu aberto → faixa INK com texto branco
        */}
       <div
         className={cn(
           "fixed inset-x-0 top-0 z-[60] hidden h-9 items-center justify-center gap-3 text-[12px] transition-colors duration-300 sm:flex",
-          scrolled
-            ? "bg-foreground text-background"
-            : "bg-white text-ink",
+          dark ? "bg-foreground text-background" : "bg-white text-ink",
         )}
       >
-        <span>Specter chega ao Brasil para os escritórios mais exigentes.</span>
+        <span>Specter executa o trabalho jurídico de ponta a ponta.</span>
         <Link href="#manifesto" className="underline-offset-4 hover:underline">
-          Saiba mais
+          Saber mais
         </Link>
       </div>
 
       <header
         className={cn(
-          "fixed inset-x-0 z-50 transition-all duration-300 sm:top-9",
+          "fixed inset-x-0 z-50 transition-colors duration-300 sm:top-9",
           "top-0",
-          scrolled
-            ? "border-b border-border/60 bg-background/85 text-foreground backdrop-blur-xl"
-            : "border-b border-transparent bg-transparent text-white",
+          openMenu !== null
+            ? "bg-ink text-ink-foreground"
+            : scrolled
+              ? "border-b border-border/60 bg-background/85 text-foreground backdrop-blur-xl"
+              : "border-b border-transparent bg-transparent text-white",
         )}
       >
-        {/*
-         * Layout em 3 zonas largura-total da viewport:
-         *   left  → wordmark colado na borda esquerda real
-         *   center → nav posicionada absoluta no centro da tela
-         *   right → actions coladas na borda direita real
-         * Padding lateral cresce com a largura: 24px → 40px → 56px → 80px.
-         */}
         <div className="relative flex h-16 w-full items-center px-6 sm:px-10 lg:px-14 xl:px-20">
-          {/* Wordmark — canto superior esquerdo real */}
+          {/* Wordmark */}
           <Link
             href="/"
             aria-label="Specter — início"
             className="z-10 flex shrink-0 items-center"
+            onMouseEnter={scheduleClose}
           >
             <span
               className={cn(
                 "font-serif text-[26px] leading-none tracking-tight transition-colors duration-300",
-                scrolled ? "text-foreground" : "text-white",
+                dark
+                  ? openMenu !== null
+                    ? "text-ink-foreground"
+                    : "text-foreground"
+                  : "text-white",
               )}
             >
               Specter
@@ -105,29 +145,66 @@ export function SiteHeader() {
           </Link>
 
           {/*
-           * Nav central — só aparece enquanto o usuário está sobre
-           * o Hero. Ao rolar para a área cream do IntroStatement,
-           * faz fade-out (opacity + pointer-events), ficando apenas
-           * o wordmark à esquerda e os CTAs à direita, como Harvey.
+           * Nav central — sempre visível (Harvey nunca esconde a nav).
+           * Plataforma e Soluções têm chevron e abrem mega-menu em hover.
            */}
           <nav
             aria-label="Navegação principal"
-            aria-hidden={scrolled}
-            className={cn(
-              "pointer-events-none absolute left-1/2 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 items-center gap-9 transition-opacity duration-300 md:flex",
-              scrolled ? "opacity-0" : "opacity-100",
-            )}
+            className="pointer-events-auto absolute left-1/2 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 items-center gap-9 md:flex"
           >
-            {NAV.map((item) => (
+            {MENU_TRIGGERS.map((trigger) => {
+              const isOpen = openMenu === trigger.kind
+              return (
+                <button
+                  key={trigger.kind}
+                  type="button"
+                  aria-haspopup="true"
+                  aria-expanded={isOpen}
+                  onMouseEnter={() => openImmediate(trigger.kind)}
+                  onMouseLeave={scheduleClose}
+                  onFocus={() => openImmediate(trigger.kind)}
+                  onClick={() =>
+                    setOpenMenu(isOpen ? null : trigger.kind)
+                  }
+                  className={cn(
+                    "inline-flex items-center gap-1 text-[13.5px] tracking-[0.005em] transition-colors duration-200",
+                    openMenu !== null
+                      ? "text-ink-foreground/80 hover:text-ink-foreground"
+                      : scrolled
+                        ? "text-foreground/75 hover:text-foreground"
+                        : "text-white/80 hover:text-white",
+                    isOpen &&
+                      (openMenu !== null
+                        ? "text-ink-foreground"
+                        : scrolled
+                          ? "text-foreground"
+                          : "text-white"),
+                  )}
+                >
+                  {trigger.label}
+                  <ChevronDown
+                    className={cn(
+                      "h-3.5 w-3.5 transition-transform duration-200",
+                      isOpen ? "rotate-180" : "rotate-0",
+                    )}
+                    strokeWidth={1.5}
+                  />
+                </button>
+              )
+            })}
+
+            {SIMPLE_NAV.map((item) => (
               <a
                 key={item.href}
                 href={item.href}
-                tabIndex={scrolled ? -1 : 0}
+                onMouseEnter={scheduleClose}
                 className={cn(
                   "text-[13.5px] tracking-[0.005em] transition-colors duration-200",
-                  scrolled
-                    ? "pointer-events-none text-white/0"
-                    : "pointer-events-auto text-white/80 hover:text-white",
+                  openMenu !== null
+                    ? "text-ink-foreground/80 hover:text-ink-foreground"
+                    : scrolled
+                      ? "text-foreground/75 hover:text-foreground"
+                      : "text-white/80 hover:text-white",
                 )}
               >
                 {item.label}
@@ -135,15 +212,20 @@ export function SiteHeader() {
             ))}
           </nav>
 
-          {/* Actions — canto superior direito real */}
-          <div className="z-10 ml-auto flex shrink-0 items-center gap-5">
+          {/* Actions */}
+          <div
+            className="z-10 ml-auto flex shrink-0 items-center gap-5"
+            onMouseEnter={scheduleClose}
+          >
             <SpecterLink
               href="/login"
               className={cn(
                 "hidden text-[13.5px] tracking-[0.005em] transition-colors duration-200 sm:inline",
-                scrolled
-                  ? "text-foreground/75 hover:text-foreground"
-                  : "text-white/80 hover:text-white",
+                openMenu !== null
+                  ? "text-ink-foreground/80 hover:text-ink-foreground"
+                  : scrolled
+                    ? "text-foreground/75 hover:text-foreground"
+                    : "text-white/80 hover:text-white",
               )}
             >
               Entrar
@@ -152,16 +234,38 @@ export function SiteHeader() {
               href="/signup"
               className={cn(
                 "inline-flex h-9 items-center rounded-md px-4 text-[12.5px] font-medium tracking-[0.01em] transition-[transform,filter,background-color,color] duration-200",
-                scrolled
-                  ? "bg-foreground text-background hover:brightness-110"
-                  : "bg-white text-ink hover:scale-[1.02]",
+                openMenu !== null
+                  ? "bg-ink-foreground text-ink hover:scale-[1.02]"
+                  : scrolled
+                    ? "bg-foreground text-background hover:brightness-110"
+                    : "bg-white text-ink hover:scale-[1.02]",
               )}
             >
               Solicitar demonstração
             </SpecterLink>
           </div>
         </div>
+
+        {/* Mega-menu panel */}
+        {openMenu !== null ? (
+          <SiteMegaMenu
+            kind={openMenu}
+            onClose={() => setOpenMenu(null)}
+            onMouseEnter={clearCloseTimer}
+            onMouseLeave={scheduleClose}
+          />
+        ) : null}
       </header>
+
+      {/* Backdrop atrás do mega-menu para escurecer o resto da página */}
+      {openMenu !== null ? (
+        <button
+          type="button"
+          aria-label="Fechar menu"
+          onClick={() => setOpenMenu(null)}
+          className="fixed inset-0 z-40 cursor-default bg-ink/50 backdrop-blur-[1px] sm:top-9"
+        />
+      ) : null}
     </>
   )
 }

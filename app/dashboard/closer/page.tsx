@@ -83,6 +83,131 @@ export default function CloserPage() {
 
   const { output, isStreaming, error, run, stop, reset } = useTextStream()
 
+  /* ----------------------- Persistência da peça ------------------------ */
+  //
+  // O backend (`/api/closer` + `instrumentTextStream`) já salva a peça em
+  // `peca_documents` quando o stream do Ross termina — mas o stream só
+  // carrega TEXTO, não devolve o id da row criada. Para que as edições
+  // posteriores do advogado (texto inline + jurisprudência inserida via
+  // modal) sejam persistidas, descobrimos o id consultando a rota
+  // `/api/peca-documents/latest?peca_type=...` logo após o stream fechar.
+  //
+  // Em seguida, qualquer mudança no texto (capturada pelo evento global
+  // `specter:peca-edited` que o `<StepDocument>` dispara a cada `onInput`
+  // do contentEditable) é persistida via PATCH com debounce de 1.2s.
+  // Mesmo se o advogado fechar a aba, as edições ficam salvas no banco.
+  const [pecaDocId, setPecaDocId] = useState<string | null>(null)
+  const lastSavedRef = useRef<string>("")
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const editedRef = useRef<string>("")
+
+  // Quando o stream termina (deixa de ser streaming e há output), buscamos
+  // o id da peça mais recente daquele tipo. Tentamos por até 6s com backoff
+  // — em casos raros o flush do `instrumentTextStream` ainda não persistiu
+  // quando o cliente já fechou o stream.
+  useEffect(() => {
+    if (isStreaming) return
+    if (!peca) return
+    if (!output.trim()) return
+    if (pecaDocId) return // já temos id, não buscar de novo
+
+    let cancelled = false
+    const attempts = [400, 800, 1500, 3000] // ms
+
+    async function tryFetchId(idx = 0): Promise<void> {
+      if (cancelled) return
+      try {
+        const r = await fetch(
+          `/api/peca-documents/latest?peca_type=${encodeURIComponent(peca!.id)}`,
+          { cache: "no-store" },
+        )
+        if (r.ok) {
+          const j = (await r.json()) as {
+            peca?: { id: string; content?: string } | null
+          }
+          if (j.peca?.id && !cancelled) {
+            setPecaDocId(j.peca.id)
+            // Inicializa baseline para evitar PATCH desnecessário logo
+            // após carregar (o conteúdo do banco já é o stream completo).
+            lastSavedRef.current = j.peca.content ?? output
+            return
+          }
+        }
+      } catch (e) {
+        console.log(
+          "[v0] closer.fetchPecaId erro (tentativa", idx + 1, "):",
+          e instanceof Error ? e.message : String(e),
+        )
+      }
+      if (idx + 1 < attempts.length && !cancelled) {
+        setTimeout(() => tryFetchId(idx + 1), attempts[idx]!)
+      }
+    }
+    setTimeout(() => tryFetchId(0), attempts[0]!)
+    return () => {
+      cancelled = true
+    }
+  }, [isStreaming, output, peca, pecaDocId])
+
+  // Escuta edições inline + inserção de jurisprudência. O `<StepDocument>`
+  // emite `specter:peca-edited` em cada onInput do contentEditable e em
+  // cada `attachJurisToDoc`. Aqui fazemos PATCH com debounce de 1.2s.
+  useEffect(() => {
+    if (!pecaDocId) return
+
+    function handleEdited(e: Event) {
+      const detail = (e as CustomEvent<{ text: string; pecaId?: string }>)
+        .detail
+      if (!detail?.text) return
+      editedRef.current = detail.text
+
+      if (saveTimer.current) clearTimeout(saveTimer.current)
+      saveTimer.current = setTimeout(async () => {
+        const next = editedRef.current
+        if (next === lastSavedRef.current) return
+        try {
+          const res = await fetch(`/api/peca-documents/${pecaDocId}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ content: next }),
+          })
+          if (res.ok) {
+            lastSavedRef.current = next
+          } else {
+            console.log("[v0] closer.autoSave HTTP", res.status)
+          }
+        } catch (err) {
+          console.log(
+            "[v0] closer.autoSave erro:",
+            err instanceof Error ? err.message : String(err),
+          )
+        }
+      }, 1200)
+    }
+
+    window.addEventListener(
+      "specter:peca-edited",
+      handleEdited as EventListener,
+    )
+    return () => {
+      window.removeEventListener(
+        "specter:peca-edited",
+        handleEdited as EventListener,
+      )
+      if (saveTimer.current) clearTimeout(saveTimer.current)
+    }
+  }, [pecaDocId])
+
+  // Resetar id quando o usuário inicia uma nova peça (selectPeca/backToCatalog).
+  // Isso evita que edições de uma peça nova sejam salvas no doc da anterior.
+  useEffect(() => {
+    if (phase === "catalog") {
+      setPecaDocId(null)
+      lastSavedRef.current = ""
+      editedRef.current = ""
+    }
+  }, [phase])
+
   /* --------------------- Handoff Sherlock → Ross --------------------- */
   useEffect(() => {
     if (typeof window === "undefined") return

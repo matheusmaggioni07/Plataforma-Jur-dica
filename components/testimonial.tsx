@@ -27,9 +27,8 @@ export function Testimonial() {
           <figure className="flex flex-col">
             <blockquote className="font-serif text-[28px] italic leading-[1.18] tracking-[-0.012em] text-foreground sm:text-[36px] md:text-[44px]">
               {"\u201C"}A Specter mudou a forma como pensamos a litigância
-              estratégica. O nível de profundidade da pesquisa de magistrado e
-              da geração de peças nos permite focar onde a banca de fato cria
-              valor — na tese.{"\u201D"}
+              estratégica. Concentramos a banca onde ela de fato cria valor —
+              na tese.{"\u201D"}
             </blockquote>
 
             <figcaption className="mt-10 flex flex-col gap-1">
