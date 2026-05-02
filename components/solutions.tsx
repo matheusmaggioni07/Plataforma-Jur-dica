@@ -4,7 +4,7 @@ import { useEffect, useState } from "react"
 
 /**
  * Solutions section — layout editorial estilo Harvey:
- *  - Esquerda: rótulo curto fixo ("As principais bancas usam Specter para")
+ *  - Esquerda: rótulo curto fixo ("As melhores equipes jurídicas utilizam Specter para")
  *  - Centro: lista EMPILHADA das 7 soluções, todas visíveis ao mesmo
  *    tempo em cinza claro. A solução ativa ganha um overlay preto que
  *    faz fade-out/fade-in profissional em loop infinito — passando por
@@ -76,9 +76,9 @@ export function Solutions() {
         {/* Eyebrow */}
         <div className="self-start">
           <p className="text-[14px] leading-relaxed text-foreground/70">
-            As principais bancas
+            As melhores equipes
             <br />
-            usam Specter para
+            jurídicas utilizam Specter para
           </p>
         </div>
 
