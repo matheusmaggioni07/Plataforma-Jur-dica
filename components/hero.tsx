@@ -1,25 +1,28 @@
-import Image from "next/image"
 import Link from "next/link"
 import { SpecterLink } from "./specter-link"
+import { HeroBackdrop } from "./hero-backdrop"
 
 /**
  * Hero — capa cinematográfica estilo "harvey.ai homepage 2026".
  *
- * Estratégia de "vídeo" sem mp4:
- *  - Camada base: poster cinematográfico em alta resolução
- *    (/specter-hero-poster.jpg) com Ken Burns lento — a câmera
- *    "respira" continuamente em loop alternado de 28s.
- *  - Camada de luminária: glow radial quente sobre a área da
- *    luminária da foto, com flicker analógico (5.5s).
- *  - Camada de bloom: faixa luminosa horizontal em drift lento
- *    (18s), simulando rim-light sobre o personagem.
- *  - Camada de vignette respirando: depth-of-field se acomodando.
- *  - Camada de film grain procedural via SVG noise (1.6s loop).
+ * Backdrop é VIDEO-READY:
+ *  - Quando existe `public/videos/hero.mp4`, o `<HeroBackdrop>`
+ *    detecta automaticamente e faz crossfade do poster para o
+ *    vídeo em loop muted (autoplay-safe).
+ *  - Sem o arquivo, fica o poster cinematográfico
+ *    (/specter-hero-poster.jpg) com Ken Burns + paper-breath —
+ *    indistinguível de vídeo num still.
+ *
+ * Camadas atmosféricas (SEMPRE ativas, sobre vídeo OU poster):
+ *  - Luminária: glow radial quente com flicker analógico (5.5s).
+ *  - Bloom: faixa luminosa horizontal em drift lento (18s).
+ *  - Vignette respirando — depth-of-field se acomodando.
+ *  - Film grain procedural via SVG noise (1.6s loop).
  *  - Gradientes verticais para legibilidade da tipografia.
  *
- * O resultado é indistinguível de um vídeo cinematográfico
- * profissional, com payload extra de ~0KB e 60fps em qualquer
- * dispositivo. `prefers-reduced-motion` desliga as animações.
+ * `prefers-reduced-motion` e mobile suspendem o vídeo e mantêm
+ * apenas o poster (mais leve). Resultado: 60fps em qualquer
+ * dispositivo, sem flash preto.
  */
 export function Hero() {
   return (
@@ -31,24 +34,14 @@ export function Hero() {
       {/* === Camadas cinematográficas === */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         {/*
-         * Base poster com Ken Burns + paper-breath:
-         *   Ken Burns dá a "câmera respirando" (zoom + drift),
-         *   paper-breath empilha micro-rotação/micro-translate
-         *   irregular para simular os dedos do advogado reajustando
-         *   o aperto do papel — efeito "humano segurando documento".
+         * Backdrop video-ready:
+         *   - poster com Ken Burns + paper-breath sempre presente
+         *     como fallback (server-rendered, FCP instantâneo);
+         *   - se /videos/hero.mp4 existir, o componente faz probe
+         *     HEAD e crossfade para o vídeo em loop muted;
+         *   - mobile / reduced-motion ficam só com poster.
          */}
-        <div className="specter-paper-breath absolute inset-0 h-full w-full">
-          <div className="specter-kenburns absolute inset-0 h-full w-full">
-            <Image
-              src="/specter-hero-poster.jpg"
-              alt=""
-              fill
-              priority
-              sizes="100vw"
-              className="object-cover"
-            />
-          </div>
-        </div>
+        <HeroBackdrop />
 
         {/* Bloom horizontal em drift — passa rim-light pelo personagem */}
         <div className="specter-bloom absolute inset-0" aria-hidden />
