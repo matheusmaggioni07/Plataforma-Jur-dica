@@ -102,6 +102,23 @@ type AnalysisReport = {
     score?: number
     reason?: string
   }[]
+  /**
+   * Telemetria da camada anti-alucinação. O servidor descarta itens cujos
+   * trechos não puderam ser localizados na fonte real (transcrição/docs).
+   */
+  verification?: {
+    droppedContradictions: number
+    droppedHesitations: number
+    droppedLieAlerts: number
+    droppedHeatmap: number
+    kept: {
+      contradictions: number
+      hesitations: number
+      lieAlerts: number
+      heatmap: number
+      questions: number
+    }
+  }
 }
 
 /* ------------------ Web Speech API minimal types (lib-free) -------------- */
@@ -448,24 +465,42 @@ export default function SaulPage() {
 
   /* -------------------------------- stats -------------------------------- */
 
+  /**
+   * Estatísticas reais derivadas dos insumos no estado:
+   *  - segs    = número de segmentos da transcrição (live OU upload)
+   *  - words   = palavras da transcrição + palavras dos documentos
+   *  - flagged = SEMPRE o nº de contradições verificadas no relatório (não
+   *              o "flagged" manual da live, que era inflado pelo usuário)
+   *
+   * Stats nunca são inventados — refletem 1:1 o que o usuário forneceu.
+   */
   const stats = useMemo(() => {
-    const segs =
+    const transcriptSegs =
       mode === "live"
         ? liveEntries.length
-        : uploadResult?.segments.length ?? 0
-    const wordCount =
+        : (uploadResult?.segments.length ?? 0)
+
+    const transcriptWords =
       mode === "live"
         ? liveEntries.reduce(
             (acc, e) => acc + e.text.split(/\s+/).filter(Boolean).length,
             0,
           )
         : (uploadResult?.text.split(/\s+/).filter(Boolean).length ?? 0)
-    const flagged =
-      mode === "live"
-        ? liveEntries.filter((e) => e.flagged).length
-        : (report?.contradictions?.length ?? 0)
-    return { segs, wordCount, flagged }
-  }, [mode, liveEntries, uploadResult, report])
+
+    const docWords = docs.reduce(
+      (acc, d) => acc + d.content.split(/\s+/).filter(Boolean).length,
+      0,
+    )
+
+    const flagged = report?.contradictions?.length ?? 0
+
+    return {
+      segs: transcriptSegs,
+      wordCount: transcriptWords + docWords,
+      flagged,
+    }
+  }, [mode, liveEntries, uploadResult, docs, report])
 
   /* =================================== UI ================================= */
 
@@ -850,7 +885,7 @@ export default function SaulPage() {
               </span>
               <div className="flex-1">
                 <p className="font-serif text-base text-foreground">
-                  Análise tática
+                  Análise t��tica
                 </p>
                 <p className="text-[11px] leading-relaxed text-muted-foreground">
                   Cruza a transcrição com os documentos e devolve o mapa
@@ -861,7 +896,7 @@ export default function SaulPage() {
             <button
               type="button"
               onClick={runAnalysis}
-              disabled={!transcriptReady || analyzing}
+              disabled={(!transcriptReady && docs.length === 0) || analyzing}
               className="gold-button inline-flex h-10 items-center justify-center gap-2 rounded-md px-4 text-xs font-medium tracking-wide text-black disabled:opacity-50"
             >
               {analyzing ? (
@@ -883,10 +918,48 @@ export default function SaulPage() {
                 <span>{analysisError}</span>
               </div>
             ) : null}
-            {!transcriptReady ? (
+            {!transcriptReady && docs.length === 0 ? (
               <p className="text-[11px] text-muted-foreground">
-                Capture ao vivo ou transcreva um áudio gravado para liberar a
-                análise.
+                Capture, envie um áudio ou anexe pelo menos um documento para
+                liberar a análise.
+              </p>
+            ) : !transcriptReady ? (
+              <p className="text-[11px] text-muted-foreground">
+                Sem transcrição: a análise se concentrará em contradições entre
+                os documentos anexados.
+              </p>
+            ) : null}
+            {report?.verification &&
+            report.verification.droppedContradictions +
+              report.verification.droppedHesitations +
+              report.verification.droppedLieAlerts +
+              report.verification.droppedHeatmap >
+              0 ? (
+              <p className="text-[11px] leading-relaxed text-muted-foreground">
+                <span className="font-medium text-foreground">
+                  Verificação anti-alucinação:
+                </span>{" "}
+                {report.verification.droppedContradictions +
+                  report.verification.droppedHesitations +
+                  report.verification.droppedLieAlerts +
+                  report.verification.droppedHeatmap}{" "}
+                citaç
+                {report.verification.droppedContradictions +
+                  report.verification.droppedHesitations +
+                  report.verification.droppedLieAlerts +
+                  report.verification.droppedHeatmap >
+                1
+                  ? "ões"
+                  : "ão"}{" "}
+                descartada
+                {report.verification.droppedContradictions +
+                  report.verification.droppedHesitations +
+                  report.verification.droppedLieAlerts +
+                  report.verification.droppedHeatmap >
+                1
+                  ? "s"
+                  : ""}{" "}
+                por não constar literalmente na fonte.
               </p>
             ) : null}
           </div>

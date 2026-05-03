@@ -1,12 +1,17 @@
 "use client"
 
-import { useState } from "react"
-import { Loader2, Play, RotateCcw, Sparkles } from "lucide-react"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { toast } from "sonner"
+import { Cloud, CloudOff, Loader2, Play, RotateCcw, Sparkles } from "lucide-react"
 import { DashboardTopbar } from "@/components/dashboard/topbar"
 import { PageHeader } from "@/components/dashboard/page-header"
-import { TEMPLATES, type TemplateId } from "@/lib/architect/templates"
+import { TEMPLATES, type TemplateId, type ArchitectInput } from "@/lib/architect/templates"
 import { TemplateCard } from "@/components/architect/template-card"
 import { SitePreview } from "@/components/architect/site-preview"
+import { MySitesPanel } from "@/components/architect/my-sites-panel"
+import { AiEditPanel } from "@/components/architect/ai-edit-panel"
+import { sanitizeContent } from "@/lib/architect/sanitize"
+import { renderSite } from "@/lib/architect/skeletons"
 
 const TONES = [
   "Sóbrio e premium",
@@ -31,6 +36,221 @@ export default function ArchitectPage() {
   const [html, setHtml] = useState("")
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  /* ---------------- Persistência server-side ---------------- */
+  // Quando o usuário gera um site (logado), criamos um row em
+  // `published_sites` com is_published=false. Mantemos o id para todos os
+  // auto-saves subsequentes (edição manual no painel Código + edição via IA).
+  const [siteId, setSiteId] = useState<string | null>(null)
+  const [ownerToken, setOwnerToken] = useState<string | null>(null)
+  // saveStatus comunica visualmente o estado do auto-save: "idle" (nada
+  // pendente), "pending" (debounce contando), "saving" (POST em voo),
+  // "saved" (último save ok), "error" (último save falhou).
+  const [saveStatus, setSaveStatus] = useState<
+    "idle" | "pending" | "saving" | "saved" | "error"
+  >("idle")
+  // Incrementa para forçar a `MySitesPanel` a recarregar a lista
+  // (após criar/atualizar/excluir).
+  const [sitesReloadKey, setSitesReloadKey] = useState(0)
+  // Guarda último payload salvo para evitar PATCHs sem mudança real.
+  const lastSavedRef = useRef<{ html: string; firmName: string } | null>(null)
+  // ID transitório do save em curso para descartar respostas atrasadas.
+  const saveCounterRef = useRef(0)
+
+  /**
+   * Cria um rascunho persistido em `published_sites` com is_published=false.
+   * Se o usuário não estiver logado, o endpoint inserts com user_id=null e
+   * autoriza via owner_token (que guardamos em estado, não em localStorage).
+   *
+   * Falha silenciosa: persistência é "best-effort" — se o backend cair,
+   * o usuário continua editando localmente. O HTML não some.
+   */
+  const persistDraft = useCallback(
+    async (htmlValue: string, firmNameValue: string) => {
+      if (!htmlValue || htmlValue.length < 200) return
+      try {
+        const res = await fetch("/api/architect/sites", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            html: htmlValue,
+            firmName: firmNameValue,
+            templateId,
+            input: {
+              firmName: firmNameValue,
+              areas,
+              tone,
+              audience,
+              edge,
+              templateId,
+              includeTeam,
+              includeTestimonials,
+              contactEmail,
+              contactPhone,
+              contactCity,
+            },
+          }),
+        })
+        const data = await res.json().catch(() => null)
+        if (!res.ok || !data?.id) return
+        setSiteId(data.id as string)
+        setOwnerToken(
+          typeof data.ownerToken === "string" ? data.ownerToken : null,
+        )
+        lastSavedRef.current = { html: htmlValue, firmName: firmNameValue }
+        setSaveStatus("saved")
+        setSitesReloadKey((k) => k + 1)
+      } catch (err) {
+        console.log(
+          "[v0] persistDraft error:",
+          err instanceof Error ? err.message : String(err),
+        )
+      }
+    },
+    [
+      templateId,
+      areas,
+      tone,
+      audience,
+      edge,
+      includeTeam,
+      includeTestimonials,
+      contactEmail,
+      contactPhone,
+      contactCity,
+    ],
+  )
+
+  /**
+   * Auto-save com debounce de 1.2s. Roda APÓS termos um siteId
+   * (ou seja, após o draft inicial ter sido criado por persistDraft).
+   * Compara com `lastSavedRef` para evitar PATCHs sem mudança.
+   */
+  useEffect(() => {
+    if (!siteId) return
+    if (!html || html.length < 200) return
+    const last = lastSavedRef.current
+    if (last && last.html === html && last.firmName === firmName) return
+
+    setSaveStatus("pending")
+    const timeout = setTimeout(async () => {
+      const counter = ++saveCounterRef.current
+      setSaveStatus("saving")
+      try {
+        const res = await fetch("/api/architect/sites", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: siteId,
+            html,
+            firmName: firmName || undefined,
+            ownerToken: ownerToken ?? undefined,
+          }),
+        })
+        if (!res.ok) {
+          if (counter === saveCounterRef.current) setSaveStatus("error")
+          return
+        }
+        // ignora respostas atrasadas (race condition em edição rápida)
+        if (counter !== saveCounterRef.current) return
+        lastSavedRef.current = { html, firmName }
+        setSaveStatus("saved")
+        setSitesReloadKey((k) => k + 1)
+      } catch {
+        if (counter === saveCounterRef.current) setSaveStatus("error")
+      }
+    }, 1200)
+
+    return () => clearTimeout(timeout)
+  }, [html, firmName, siteId, ownerToken])
+
+  /**
+   * Carrega um site existente da lista (clique em MySitesPanel).
+   * Popula form + html. Se o site tiver `input` salvo, restaura todos
+   * os campos do form para que edições via form continuem coerentes.
+   */
+  const handleLoadSite = useCallback(async (id: string) => {
+    try {
+      const res = await fetch(
+        `/api/architect/sites?id=${encodeURIComponent(id)}`,
+        { cache: "no-store" },
+      )
+      const data = await res.json().catch(() => null)
+      if (!res.ok || !data?.site) {
+        throw new Error(data?.error || "Site não encontrado.")
+      }
+      const s = data.site as {
+        id: string
+        firmName: string
+        ownerToken: string
+        html: string
+        templateId: string | null
+        input: ArchitectInput | null
+      }
+      setSiteId(s.id)
+      setOwnerToken(s.ownerToken)
+      setHtml(s.html)
+      setFirmName(s.firmName || "")
+      if (s.templateId && TEMPLATES.some((t) => t.id === s.templateId)) {
+        setTemplateId(s.templateId as TemplateId)
+      }
+      if (s.input) {
+        if (typeof s.input.areas === "string") setAreas(s.input.areas)
+        if (typeof s.input.tone === "string") setTone(s.input.tone)
+        if (typeof s.input.audience === "string") setAudience(s.input.audience)
+        if (typeof s.input.edge === "string") setEdge(s.input.edge)
+        if (typeof s.input.includeTeam === "boolean")
+          setIncludeTeam(s.input.includeTeam)
+        if (typeof s.input.includeTestimonials === "boolean")
+          setIncludeTestimonials(s.input.includeTestimonials)
+        if (typeof s.input.contactEmail === "string")
+          setContactEmail(s.input.contactEmail)
+        if (typeof s.input.contactPhone === "string")
+          setContactPhone(s.input.contactPhone)
+        if (typeof s.input.contactCity === "string")
+          setContactCity(s.input.contactCity)
+      }
+      lastSavedRef.current = { html: s.html, firmName: s.firmName || "" }
+      setSaveStatus("saved")
+      setError(null)
+      toast.success("Site carregado para edição.")
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Falha ao carregar.")
+    }
+  }, [])
+
+  /**
+   * Aplica novo HTML vindo da edição via IA. O auto-save dispara
+   * automaticamente porque `html` mudou.
+   */
+  const handleAiEdit = useCallback((newHtml: string) => {
+    setHtml(newHtml)
+  }, [])
+
+  /**
+   * Fallback client-side: monta o site direto no browser usando os mesmos
+   * helpers puros do server (`sanitizeContent` + `renderSite`). Garante que
+   * o usuário SEMPRE receba um site renderizável, mesmo que a IA esteja fora,
+   * o backend caia, ou a network quebre. A copy é extraída dos campos do
+   * próprio form — depois ele edita à vontade no painel "Código".
+   */
+  function buildLocallyFromForm(): string {
+    const input: ArchitectInput = {
+      firmName,
+      areas,
+      tone,
+      audience,
+      edge,
+      templateId,
+      includeTeam,
+      includeTestimonials,
+      contactEmail,
+      contactPhone,
+      contactCity,
+    }
+    const safe = sanitizeContent({}, input)
+    return renderSite(templateId, safe)
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -61,17 +281,63 @@ export default function ArchitectPage() {
 
       const data = await res.json().catch(() => null)
 
-      if (!res.ok || !data?.html) {
-        throw new Error(
-          data?.error ||
-            "Não foi possível compilar o site. Tente novamente em alguns segundos.",
-        )
+      // Cada nova geração é um SITE NOVO — limpamos o vínculo com o draft
+      // anterior antes de salvar, senão o auto-save sobrescreveria o site
+      // antigo.
+      setSiteId(null)
+      setOwnerToken(null)
+      lastSavedRef.current = null
+      setSaveStatus("idle")
+
+      // Caminho feliz: server entregou HTML válido (com IA ou fallback do server).
+      if (res.ok && data?.html) {
+        setHtml(data.html)
+        if (data.usedFallback) {
+          toast.info("Site gerado em modo local.", {
+            description:
+              "A IA está indisponível no momento — entregamos o site com a copy padrão. Edite à vontade no painel Código.",
+          })
+        }
+        // Persiste o draft inicial em background para que apareça em
+        // "Meus sites" e os auto-saves subsequentes possam atualizar.
+        void persistDraft(data.html, firmName)
+        return
       }
 
-      setHtml(data.html)
+      // Caminho de degradação: server falhou (rede, 503, payload inválido).
+      // Tentamos montar o site localmente no navegador para que o usuário
+      // NUNCA fique travado com "ERRO AO CONSTRUIR".
+      console.log("[v0] architect server falhou, fallback client-side", {
+        status: res.status,
+        body: data,
+      })
+      const localHtml = buildLocallyFromForm()
+      setHtml(localHtml)
+      toast.warning("IA temporariamente indisponível.", {
+        description:
+          "Geramos o site localmente com a copy padrão. Edite no painel Código e publique normalmente.",
+      })
+      void persistDraft(localHtml, firmName)
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      setError(msg)
+      // Exceção de rede / parse — ainda assim entregamos o site local.
+      console.log(
+        "[v0] architect fetch fatal, fallback client-side:",
+        err instanceof Error ? err.message : String(err),
+      )
+      try {
+        const localHtml = buildLocallyFromForm()
+        setHtml(localHtml)
+        toast.warning("Sem conexão com a IA.", {
+          description:
+            "Site montado localmente com a copy padrão. Edite no painel Código e publique normalmente.",
+        })
+        void persistDraft(localHtml, firmName)
+      } catch (innerErr) {
+        // Se ATÉ o render local falhar, aí sim mostramos erro real.
+        const msg =
+          innerErr instanceof Error ? innerErr.message : String(innerErr)
+        setError(msg)
+      }
     } finally {
       setLoading(false)
     }
@@ -87,6 +353,11 @@ export default function ArchitectPage() {
     setContactEmail("")
     setContactPhone("")
     setContactCity("")
+    // Desfaz vínculo com o site persistido — próximo "Construir" cria draft novo.
+    setSiteId(null)
+    setOwnerToken(null)
+    setSaveStatus("idle")
+    lastSavedRef.current = null
   }
 
   return (
@@ -103,6 +374,15 @@ export default function ArchitectPage() {
         }
         description="Escolha um template profissional, descreva a banca e o Architect compila um site institucional completo, autocontido e pronto para deploy. Layouts esculpidos por designers — copy editorial gerada pela IA."
       />
+
+      {/* ===================== Meus sites — picker ===================== */}
+      <div className="px-4 sm:px-6 lg:px-8">
+        <MySitesPanel
+          reloadKey={sitesReloadKey}
+          activeSiteId={siteId}
+          onLoadSite={handleLoadSite}
+        />
+      </div>
 
       <div className="grid gap-5 px-4 py-6 sm:px-6 sm:py-8 lg:grid-cols-12 lg:px-8">
         {/* ===================== Coluna esquerda — Form ===================== */}
@@ -287,8 +567,26 @@ export default function ArchitectPage() {
           </div>
         </form>
 
-        {/* ===================== Coluna direita — Preview ===================== */}
-        <div className="lg:col-span-7 xl:col-span-8">
+        {/* ===================== Coluna direita — Preview + IA ===================== */}
+        <div className="flex min-w-0 flex-col gap-4 lg:col-span-7 xl:col-span-8">
+          {/* Indicador discreto de auto-save — só aparece quando há draft */}
+          {siteId ? (
+            <div className="flex flex-wrap items-center gap-3 rounded-md border border-border/60 bg-background/40 px-3 py-2 text-[11px] text-muted-foreground">
+              <SaveBadge status={saveStatus} />
+              <span className="text-muted-foreground/70">
+                Rascunho salvo automaticamente — vinculado a este site.
+              </span>
+            </div>
+          ) : null}
+
+          {/* Edição via IA por linguagem natural */}
+          <AiEditPanel
+            html={html}
+            firmName={firmName}
+            onApply={handleAiEdit}
+            disabled={loading}
+          />
+
           <SitePreview
             html={html}
             onHtmlChange={setHtml}
@@ -299,6 +597,45 @@ export default function ArchitectPage() {
         </div>
       </div>
     </>
+  )
+}
+
+/* ============================== Save badge ============================== */
+
+function SaveBadge({
+  status,
+}: {
+  status: "idle" | "pending" | "saving" | "saved" | "error"
+}) {
+  if (status === "saving" || status === "pending") {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-foreground">
+        <Loader2 className="h-3 w-3 animate-spin" />
+        Salvando…
+      </span>
+    )
+  }
+  if (status === "error") {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-destructive">
+        <CloudOff className="h-3 w-3" />
+        Erro ao salvar
+      </span>
+    )
+  }
+  if (status === "saved") {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-foreground">
+        <Cloud className="h-3 w-3" />
+        Salvo
+      </span>
+    )
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 text-muted-foreground/70">
+      <Cloud className="h-3 w-3" />
+      Aguardando
+    </span>
   )
 }
 
