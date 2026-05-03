@@ -500,10 +500,12 @@ export default function SaulPage() {
 
   /**
    * Estatísticas reais derivadas dos insumos no estado:
-   *  - segs    = número de segmentos da transcrição (live OU upload)
-   *  - words   = palavras da transcrição + palavras dos documentos
-   *  - flagged = SEMPRE o nº de contradições verificadas no relatório (não
-   *              o "flagged" manual da live, que era inflado pelo usuário)
+   *  - segs    = número de segmentos da TRANSCRIÇÃO (live OU upload)
+   *  - words   = palavras da TRANSCRIÇÃO apenas (audiência). Documentos
+   *              têm a própria contagem no painel "Documentos do processo"
+   *              — somar tudo confunde o usuário (inflava de ~30 falas
+   *              para milhares por causa de uma petição anexada).
+   *  - flagged = nº de contradições VERIFICADAS no relatório.
    *
    * Stats nunca são inventados — refletem 1:1 o que o usuário forneceu.
    */
@@ -513,6 +515,8 @@ export default function SaulPage() {
         ? liveEntries.length
         : (uploadResult?.segments.length ?? 0)
 
+    // Palavras da TRANSCRIÇÃO somente. A textarea exibe "Palavras" para
+    // medir a audiência, não o tamanho dos documentos anexados.
     const transcriptWords =
       mode === "live"
         ? liveEntries.reduce(
@@ -521,19 +525,14 @@ export default function SaulPage() {
           )
         : (uploadResult?.text.split(/\s+/).filter(Boolean).length ?? 0)
 
-    const docWords = docs.reduce(
-      (acc, d) => acc + d.content.split(/\s+/).filter(Boolean).length,
-      0,
-    )
-
     const flagged = report?.contradictions?.length ?? 0
 
     return {
       segs: transcriptSegs,
-      wordCount: transcriptWords + docWords,
+      wordCount: transcriptWords,
       flagged,
     }
-  }, [mode, liveEntries, uploadResult, docs, report])
+  }, [mode, liveEntries, uploadResult, report])
 
   /* =================================== UI ================================= */
 
@@ -912,7 +911,7 @@ export default function SaulPage() {
               </span>
               <div className="flex-1">
                 <p className="font-serif text-base text-foreground">
-                  Análise t��tica
+                  Análise tática
                 </p>
                 <p className="text-[11px] leading-relaxed text-muted-foreground">
                   Cruza a transcrição com os documentos e devolve o mapa
@@ -1230,7 +1229,10 @@ function ReportPanel({
   onExport: () => void
 }) {
   return (
-    <div className="glass-card flex flex-col gap-5 overflow-hidden rounded-2xl border border-gold/20 p-5">
+    <div className="glass-card flex flex-col gap-5 overflow-x-clip rounded-2xl border border-gold/20 p-5">
+      {/* overflow-x-clip evita que bordas saiam horizontalmente, MAS não
+          corta texto na vertical — o relatório expande o quanto precisar
+          e o scroll fica natural na página. */}
       <div className="flex items-start justify-between gap-4">
         <div>
           <span className="text-[10px] uppercase tracking-[0.22em] text-gold">
@@ -1279,7 +1281,7 @@ function ReportPanel({
                   ) : null}
                   {c.severity ? <SeverityBadge level={c.severity} /> : null}
                 </div>
-                <p className="mt-2 text-sm leading-relaxed text-foreground">
+                <p className="mt-2 break-words text-sm leading-relaxed text-foreground">
                   &ldquo;{c.audio_excerpt}&rdquo;
                 </p>
                 {c.document_excerpt ? (
@@ -1287,11 +1289,13 @@ function ReportPanel({
                     <span className="text-[10px] uppercase tracking-[0.22em] text-foreground">
                       {c.document_reference || "Documento"}
                     </span>
-                    <p className="mt-1">&ldquo;{c.document_excerpt}&rdquo;</p>
+                    <p className="mt-1 break-words">
+                      &ldquo;{c.document_excerpt}&rdquo;
+                    </p>
                   </div>
                 ) : null}
                 {c.explanation ? (
-                  <p className="mt-3 text-[12px] leading-relaxed text-muted-foreground">
+                  <p className="mt-3 break-words text-[12px] leading-relaxed text-muted-foreground">
                     {c.explanation}
                   </p>
                 ) : null}
@@ -1331,11 +1335,11 @@ function ReportPanel({
                     </span>
                   ) : null}
                 </div>
-                <p className="mt-2 text-sm leading-relaxed text-foreground">
+                <p className="mt-2 break-words text-sm leading-relaxed text-foreground">
                   &ldquo;{l.excerpt}&rdquo;
                 </p>
                 {l.reason ? (
-                  <p className="mt-2 text-[12px] leading-relaxed text-muted-foreground">
+                  <p className="mt-2 break-words text-[12px] leading-relaxed text-muted-foreground">
                     {l.reason}
                   </p>
                 ) : null}
@@ -1370,11 +1374,14 @@ function ReportPanel({
                     </span>
                   ) : null}
                 </div>
-                <p className="mt-2 text-sm leading-relaxed text-foreground">
+                {/* break-words garante que palavras muito longas (URLs,
+                    nomes técnicos) não estourem a largura do card e
+                    truquem o texto visualmente. */}
+                <p className="mt-2 break-words text-sm leading-relaxed text-foreground">
                   &ldquo;{h.excerpt}&rdquo;
                 </p>
                 {h.reason ? (
-                  <p className="mt-2 text-[12px] leading-relaxed text-muted-foreground">
+                  <p className="mt-2 break-words text-[12px] leading-relaxed text-muted-foreground">
                     {h.reason}
                   </p>
                 ) : null}

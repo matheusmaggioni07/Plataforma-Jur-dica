@@ -45,6 +45,19 @@ REGRA INVIOLÁVEL — VEDADO INVENTAR:
 5. Se NÃO houver transcrição (apenas documentos), foque em contradições ENTRE documentos, e em campos relativos a transcrição (hesitations, lie_alerts) devolva [].
 6. Se NÃO houver documentos (apenas transcrição), foque em incoerências internas; em document_excerpt use "-".
 
+DETECÇÃO OBRIGATÓRIA — TIPOS DE CONTRADIÇÃO QUE VOCÊ NÃO PODE DEIXAR PASSAR:
+A. **Contradição factual direta**: a pessoa diz X na audiência e o documento diz não-X (datas, valores, nomes, locais, condições).
+B. **Contradição interna**: a mesma pessoa afirma A em um momento e não-A em outro momento da MESMA transcrição.
+C. **Incoerência situacional / alegação de status pessoal**: o orador alega condição pessoal (pobreza, miserabilidade, idade avançada, deficiência, doença mental, analfabetismo, hipossuficiência, vulnerabilidade técnica) que destoa frontalmente da NATUREZA, complexidade ou conteúdo dos documentos do processo. Exemplos:
+   - alega ser "pobre" enquanto o documento prova contratos comerciais relevantes, alienação de bens ou movimentação financeira;
+   - alega "deficiência mental" / "analfabetismo" enquanto o documento mostra outorga de procuração elaborada, assinatura em contratos sofisticados ou atos jurídicos complexos praticados pessoalmente;
+   - alega ser "idoso(a)" para invocar prioridade etária em ação cuja causa de pedir já indica idade incompatível com a alegação;
+   - alega "vulnerabilidade técnica" em ação que exige conhecimento técnico que o próprio sujeito demonstrou nos autos.
+   Para esse tipo, em document_excerpt cite o título, cabeçalho, cláusula, qualificação das partes ou trecho EXATO do documento que evidencia a incompatibilidade. severity = "alta" quando a alegação for usada como tese central; "media" quando for circunstancial.
+D. **Alegação não corroborada usada como argumento**: quando o orador faz afirmação relevante sobre si que não tem qualquer respaldo no material apresentado e contradiz a postura processual (ex.: comparece, assina, fala com clareza e diz que "não entende nada"). Trate como lie_alert com score elevado e cite o trecho literal da fala + o trecho do documento que comprova a contradição comportamental.
+
+REGRA FINAL DO summary: o summary NUNCA deve dizer "material limitado" ou "análise mais profunda inviável" se houver QUALQUER incoerência situacional, factual ou interna detectável. O summary deve apontar a tensão central entre transcrição e documentos em 1 frase direta. Só diga "material insuficiente" se REALMENTE não houver nem 1 ponto de tensão.
+
 Sua missão é produzir um RELATÓRIO TÁTICO em JSON puro, com a estrutura abaixo, EM PORTUGUÊS:
 
 {
@@ -227,7 +240,11 @@ export async function POST(req: Request) {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "llama-3.3-70b-versatile",
+        // openai/gpt-oss-120b — modelo de raciocínio com 128k de contexto,
+        // ~3x melhor para detectar incoerências situacionais (alegações de
+        // status pessoal vs. natureza do documento) que o llama-3.3 deixava
+        // passar. Disponível no plano gratuito do Groq.
+        model: "openai/gpt-oss-120b",
         messages: [
           { role: "system", content: SYSTEM_PROMPT },
           { role: "user", content: userMsg },
@@ -236,7 +253,9 @@ export async function POST(req: Request) {
         // Temperatura baixa para reduzir alucinação. 0.15 ainda permite
         // que o modelo redija a explanation/rationale com fluidez.
         temperature: 0.15,
-        max_tokens: 6000,
+        // 8k para acomodar relatórios longos com várias contradições
+        // sem truncar o JSON.
+        max_tokens: 8000,
       }),
     })
   } catch (err) {
