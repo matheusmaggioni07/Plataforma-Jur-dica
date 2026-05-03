@@ -356,9 +356,54 @@ export default function SaulPage() {
     setDocDraftContent("")
   }
 
+  /**
+   * Adiciona documento a partir de QUALQUER arquivo. Formatos com
+   * estrutura (PDF, DOCX, HTML, RTF) são extraídos no servidor via
+   * /api/extract-text — para .txt/.md fazemos atalho client-side
+   * para evitar round-trip.
+   */
   async function addDocFromFile(file: File) {
+    setAnalysisError(null)
     try {
-      const text = await file.text()
+      const lower = file.name.toLowerCase()
+      let text: string
+
+      // Atalho client-side para texto puro (sem round-trip).
+      if (
+        lower.endsWith(".txt") ||
+        lower.endsWith(".md") ||
+        lower.endsWith(".csv") ||
+        lower.endsWith(".json") ||
+        lower.endsWith(".log") ||
+        lower.endsWith(".xml") ||
+        lower.endsWith(".yml") ||
+        lower.endsWith(".yaml") ||
+        lower.endsWith(".srt") ||
+        lower.endsWith(".vtt")
+      ) {
+        text = (await file.text()).trim()
+      } else {
+        // Formatos com estrutura → extrator no servidor.
+        const fd = new FormData()
+        fd.set("file", file)
+        const res = await fetch("/api/extract-text", {
+          method: "POST",
+          body: fd,
+        })
+        const data = await res.json().catch(() => null)
+        if (!res.ok || !data?.text) {
+          throw new Error(
+            data?.error ||
+              `Não foi possível extrair o texto (HTTP ${res.status}).`,
+          )
+        }
+        text = String(data.text).trim()
+      }
+
+      if (!text) {
+        throw new Error("O arquivo não contém texto extraível.")
+      }
+
       setDocs((prev) => [
         ...prev,
         {
@@ -369,7 +414,7 @@ export default function SaulPage() {
       ])
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
-      setAnalysisError(`Não foi possível ler o arquivo: ${msg}`)
+      setAnalysisError(`Não foi possível ler "${file.name}": ${msg}`)
     }
   }
 
@@ -437,18 +482,6 @@ export default function SaulPage() {
   }
 
   /* -------------------------------- export -------------------------------- */
-
-  function exportTranscript() {
-    const blob = new Blob([consolidatedTranscript], {
-      type: "text/plain;charset=utf-8",
-    })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement("a")
-    a.href = url
-    a.download = "saul-transcricao.txt"
-    a.click()
-    URL.revokeObjectURL(url)
-  }
 
   function exportReport() {
     if (!report) return
@@ -622,14 +655,6 @@ export default function SaulPage() {
                 )}
                 <button
                   type="button"
-                  onClick={exportTranscript}
-                  disabled={liveEntries.length === 0}
-                  className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-foreground transition-colors hover:border-foreground/30 disabled:opacity-50"
-                >
-                  <Download className="h-3.5 w-3.5" /> Exportar
-                </button>
-                <button
-                  type="button"
                   onClick={clearLive}
                   disabled={liveEntries.length === 0 && !listening}
                   className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground disabled:opacity-50"
@@ -727,14 +752,6 @@ export default function SaulPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={exportTranscript}
-                  disabled={!uploadResult}
-                  className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-foreground transition-colors hover:border-foreground/30 disabled:opacity-50"
-                >
-                  <Download className="h-3.5 w-3.5" /> Exportar
-                </button>
-                <button
-                  type="button"
                   onClick={clearUpload}
                   disabled={!uploadFile && !uploadResult}
                   className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground disabled:opacity-50"
@@ -818,30 +835,40 @@ export default function SaulPage() {
                 rows={3}
                 className="rounded-md border border-border/80 bg-background/60 px-3 py-2 text-[12px] text-foreground outline-none transition-colors focus:border-foreground/40"
               />
+              {/* Único botão "Adicionar" — agora multifuncional:
+                  • se houver texto colado na textarea, salva como documento;
+                  • se a textarea estiver vazia, abre o seletor de arquivos
+                    aceitando QUALQUER tipo (txt, md, pdf, docx, json, etc.).
+                  Mantemos um único affordance para o usuário não ficar
+                  decidindo entre dois caminhos. */}
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={addDocFromDraft}
-                  disabled={!docDraftContent.trim()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border/80 bg-secondary/40 px-3 text-[11px] uppercase tracking-[0.18em] text-foreground transition-colors hover:border-foreground/30 disabled:opacity-50"
+                  onClick={() => {
+                    if (docDraftContent.trim()) {
+                      addDocFromDraft()
+                    } else {
+                      docFileRef.current?.click()
+                    }
+                  }}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border/80 bg-secondary/40 px-3 text-[11px] uppercase tracking-[0.18em] text-foreground transition-colors hover:border-foreground/30"
+                  title={
+                    docDraftContent.trim()
+                      ? "Salvar conteúdo colado como documento"
+                      : "Selecionar um arquivo do computador"
+                  }
                 >
                   <Plus className="h-3 w-3" /> Adicionar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => docFileRef.current?.click()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border/80 bg-secondary/40 px-3 text-[11px] uppercase tracking-[0.18em] text-foreground transition-colors hover:border-foreground/30"
-                >
-                  <Upload className="h-3 w-3" /> .txt
                 </button>
                 <input
                   ref={docFileRef}
                   type="file"
-                  accept="text/plain,.txt,.md"
+                  // Aceita qualquer tipo — extraímos texto conforme o
+                  // formato dentro de addDocFromFile.
                   className="hidden"
                   onChange={(e) => {
                     const f = e.target.files?.[0]
-                    if (f) addDocFromFile(f)
+                    if (f) void addDocFromFile(f)
                     if (docFileRef.current) docFileRef.current.value = ""
                   }}
                 />
