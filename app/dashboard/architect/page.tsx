@@ -2,7 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
-import { Cloud, CloudOff, Loader2, Play, RotateCcw, Sparkles } from "lucide-react"
+import {
+  ArrowLeft,
+  Cloud,
+  CloudOff,
+  Loader2,
+  Play,
+  Plus,
+  RotateCcw,
+  Sparkles,
+} from "lucide-react"
 import { DashboardTopbar } from "@/components/dashboard/topbar"
 import { PageHeader } from "@/components/dashboard/page-header"
 import { TEMPLATES, type TemplateId, type ArchitectInput } from "@/lib/architect/templates"
@@ -360,6 +369,22 @@ export default function ArchitectPage() {
     lastSavedRef.current = null
   }
 
+  /**
+   * Sai do modo edição (site carregado) e volta à tela de criação de
+   * site novo. Não destrói o site persistido — apenas desvincula o
+   * editor para que o próximo "Construir" gere um draft novo.
+   */
+  function handleNewSite() {
+    handleReset()
+  }
+
+  /**
+   * Modo do editor: "create" mostra o form completo de geração (cenário
+   * inicial / sem site carregado). "edit" mostra apenas o preview + IA
+   * de edição (site recém-gerado ou carregado da lista).
+   */
+  const mode: "create" | "edit" = siteId || html ? "edit" : "create"
+
   return (
     <>
       <DashboardTopbar subtitle="Módulo VI · Architect" />
@@ -384,8 +409,14 @@ export default function ArchitectPage() {
         />
       </div>
 
-      <div className="grid gap-5 px-4 py-6 sm:px-6 sm:py-8 lg:grid-cols-12 lg:px-8">
-        {/* ===================== Coluna esquerda — Form ===================== */}
+      <div
+        className={
+          "px-4 py-6 sm:px-6 sm:py-8 lg:px-8 " +
+          (mode === "create" ? "grid gap-5 lg:grid-cols-12" : "flex flex-col gap-5")
+        }
+      >
+        {/* ===================== Coluna esquerda — Form (apenas modo "create") ===================== */}
+        {mode === "create" ? (
         <form
           onSubmit={handleSubmit}
           className="glass-card flex min-w-0 flex-col gap-6 rounded-2xl p-5 sm:p-6 lg:col-span-5 xl:col-span-4"
@@ -566,9 +597,48 @@ export default function ArchitectPage() {
             </button>
           </div>
         </form>
+        ) : null}
 
-        {/* ===================== Coluna direita — Preview + IA ===================== */}
-        <div className="flex min-w-0 flex-col gap-4 lg:col-span-7 xl:col-span-8">
+        {/* ===================== Coluna direita — Preview + IA =====================
+            Em modo "create": ocupa 7-8 colunas ao lado do form.
+            Em modo "edit"  : ocupa toda a largura (sem form ao lado). */}
+        <div
+          className={
+            "flex min-w-0 flex-col gap-4 " +
+            (mode === "create" ? "lg:col-span-7 xl:col-span-8" : "")
+          }
+        >
+          {/* Header do modo edição: nome do site + sair para a lista. */}
+          {mode === "edit" ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/60 bg-secondary/30 px-4 py-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleNewSite}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border/70 bg-background/60 px-2.5 text-[11px] uppercase tracking-[0.16em] text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground"
+                  aria-label="Voltar e criar um novo site"
+                >
+                  <ArrowLeft className="h-3 w-3" /> Lista
+                </button>
+                <div className="min-w-0">
+                  <p className="truncate font-serif text-sm text-foreground">
+                    {firmName || "Site sem nome"}
+                  </p>
+                  <p className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+                    Editando · {siteId ? "vinculado" : "sem persistência"}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleNewSite}
+                className="dark-button inline-flex h-9 items-center justify-center gap-1.5 rounded-md px-3 text-[11px] uppercase tracking-[0.16em]"
+              >
+                <Plus className="h-3 w-3" /> Novo site
+              </button>
+            </div>
+          ) : null}
+
           {/* Indicador discreto de auto-save — só aparece quando há draft */}
           {siteId ? (
             <div className="flex flex-wrap items-center gap-3 rounded-md border border-border/60 bg-background/40 px-3 py-2 text-[11px] text-muted-foreground">
@@ -579,13 +649,15 @@ export default function ArchitectPage() {
             </div>
           ) : null}
 
-          {/* Edição via IA por linguagem natural */}
-          <AiEditPanel
-            html={html}
-            firmName={firmName}
-            onApply={handleAiEdit}
-            disabled={loading}
-          />
+          {/* Edição via IA — só aparece quando há um site para editar */}
+          {mode === "edit" ? (
+            <AiEditPanel
+              html={html}
+              firmName={firmName}
+              onApply={handleAiEdit}
+              disabled={loading}
+            />
+          ) : null}
 
           <SitePreview
             html={html}

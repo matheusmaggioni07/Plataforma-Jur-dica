@@ -108,23 +108,24 @@ export function MySitesPanel({ activeSiteId, onLoadSite, reloadKey }: Props) {
     }
   }, [])
 
-  if (loading && sites.length === 0) {
-    return (
-      <div className="flex items-center justify-center gap-2 rounded-2xl border border-border/60 bg-secondary/30 p-4 text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
-        <Loader2 className="h-3 w-3 animate-spin" />
-        Carregando seus sites…
-      </div>
-    )
+  // Primeira carga: nada visível (não mostra spinner gigante atrapalhando o
+  // form de criação que aparece logo abaixo).
+  if (loading && sites.length === 0 && !error) {
+    return null
   }
 
-  if (error) {
+  // Erro: banner DISCRETO (não bloqueia a página). Usuário ainda pode usar
+  // todo o resto do Architect mesmo sem conseguir ver o histórico.
+  if (error && sites.length === 0) {
     return (
-      <div className="flex items-center justify-between gap-2 rounded-2xl border border-destructive/40 bg-destructive/10 p-3 text-[11px] text-destructive-foreground">
-        <span>{error}</span>
+      <div className="flex items-center justify-between gap-2 rounded-2xl border border-border/60 bg-secondary/30 p-3 text-[11px] text-muted-foreground">
+        <span className="truncate">
+          Histórico de sites indisponível no momento.
+        </span>
         <button
           type="button"
           onClick={() => void load()}
-          className="inline-flex items-center gap-1 rounded-md border border-destructive/40 px-2 py-1 text-foreground hover:bg-destructive/20"
+          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border/70 px-2 py-1 transition-colors hover:border-foreground/40 hover:text-foreground"
         >
           <RefreshCcw className="h-3 w-3" /> Tentar de novo
         </button>
@@ -143,7 +144,10 @@ export function MySitesPanel({ activeSiteId, onLoadSite, reloadKey }: Props) {
     >
       <header className="flex items-center justify-between">
         <h2 className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-          Meus sites · {sites.length}
+          Meus sites · {sites.length}{" "}
+          <span className="font-mono text-muted-foreground/60">
+            (rascunhos + publicados)
+          </span>
         </h2>
         <button
           type="button"
