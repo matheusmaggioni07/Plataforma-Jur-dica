@@ -15,6 +15,19 @@
 
 import { NextResponse } from "next/server"
 import { createAdminClient } from "@/lib/supabase/admin"
+import { createClient } from "@/lib/supabase/server"
+
+async function getUserIdSafely(): Promise<string | null> {
+  try {
+    const supabase = await createClient()
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+    return user?.id ?? null
+  } catch {
+    return null
+  }
+}
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -129,12 +142,19 @@ export async function POST(req: Request) {
     slug = buildSlug(firmName, "site")
   }
 
+  // Se o usuário está logado, anexamos user_id — assim o site aparece no painel
+  // "Meus sites" do Architect.  Usuários anônimos continuam tendo apenas o
+  // owner_token como credencial (compat retroativa).
+  const userId = await getUserIdSafely()
+
   const { data, error } = await admin
     .from("published_sites")
     .insert({
       slug,
       firm_name: firmName.trim().slice(0, 200),
       html,
+      user_id: userId,
+      is_published: true,
     })
     .select("slug, owner_token, created_at")
     .single()
