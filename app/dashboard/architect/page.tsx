@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 import {
   ArrowLeft,
@@ -30,6 +31,14 @@ const TONES = [
 ] as const
 
 export default function ArchitectPage() {
+  const router = useRouter()
+  const searchParams = useSearchParams()
+  // Site solicitado via query string (?siteId=...). Disparado por:
+  //  - clique em "Atividade recente" no dashboard (módulo Architect)
+  //  - link de notificação
+  //  - share de URL entre membros do mesmo escritório
+  const requestedSiteId = searchParams.get("siteId")
+
   const [firmName, setFirmName] = useState("")
   const [areas, setAreas] = useState("")
   const [tone, setTone] = useState<string>(TONES[0])
@@ -222,11 +231,15 @@ export default function ArchitectPage() {
       lastSavedRef.current = { html: s.html, firmName: s.firmName || "" }
       setSaveStatus("saved")
       setError(null)
+      // Espelha o siteId carregado na URL para que: (a) o link seja
+      // partilhável, (b) F5 mantenha o site aberto, (c) o useEffect de
+      // auto-load não tente carregar de novo.
+      router.replace(`/dashboard/architect?siteId=${s.id}`, { scroll: false })
       toast.success("Site carregado para edição.")
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Falha ao carregar.")
     }
-  }, [])
+  }, [router])
 
   /**
    * Aplica novo HTML vindo da edição via IA. O auto-save dispara
@@ -235,6 +248,25 @@ export default function ArchitectPage() {
   const handleAiEdit = useCallback((newHtml: string) => {
     setHtml(newHtml)
   }, [])
+
+  /**
+   * Auto-carrega site quando ?siteId=... está na URL. Disparado por:
+   *  - clique em "Atividade recente" no dashboard (módulo Architect)
+   *  - link de notificação
+   *  - share de URL entre membros
+   *
+   * O ref `loadedFromUrlRef` evita refetch quando o usuário navega
+   * dentro da própria ferramenta (e.g. clica em outro site na lista
+   * "Meus sites" enquanto o siteId da URL ainda é o anterior).
+   */
+  const loadedFromUrlRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (!requestedSiteId) return
+    if (loadedFromUrlRef.current === requestedSiteId) return
+    if (siteId === requestedSiteId) return // já carregado por outro caminho
+    loadedFromUrlRef.current = requestedSiteId
+    void handleLoadSite(requestedSiteId)
+  }, [requestedSiteId, siteId, handleLoadSite])
 
   /**
    * Fallback client-side: monta o site direto no browser usando os mesmos
@@ -307,9 +339,29 @@ export default function ArchitectPage() {
               "A IA está indisponível no momento — entregamos o site com a copy padrão. Edite à vontade no painel Código.",
           })
         }
-        // Persiste o draft inicial em background para que apareça em
-        // "Meus sites" e os auto-saves subsequentes possam atualizar.
-        void persistDraft(data.html, firmName)
+
+        // O endpoint /api/architect agora persiste o site SINCRONAMENTE
+        // antes da Response. Se trouxe siteId, amarra o editor direto
+        // sem precisar do persistDraft (que é o caminho legado).
+        if (typeof data.siteId === "string" && data.siteId) {
+          setSiteId(data.siteId)
+          setOwnerToken(
+            typeof data.ownerToken === "string" ? data.ownerToken : null,
+          )
+          lastSavedRef.current = { html: data.html, firmName }
+          setSaveStatus("saved")
+          // Recarrega a lista "Meus sites" para mostrar o recém-criado.
+          setSitesReloadKey((k) => k + 1)
+          // Atualiza a URL com o siteId para que o link seja partilhável e
+          // o reload da página mantenha o site aberto (sem submeter de novo).
+          router.replace(`/dashboard/architect?siteId=${data.siteId}`, {
+            scroll: false,
+          })
+        } else {
+          // Fallback: rota antiga / persistência server falhou. Tenta persistir
+          // do client mesmo — assim o usuário não perde o site gerado.
+          void persistDraft(data.html, firmName)
+        }
         return
       }
 
@@ -373,9 +425,13 @@ export default function ArchitectPage() {
    * Sai do modo edição (site carregado) e volta à tela de criação de
    * site novo. Não destrói o site persistido — apenas desvincula o
    * editor para que o próximo "Construir" gere um draft novo.
+   * Também limpa o ?siteId da URL para que recarregar a página não
+   * traga o site de volta.
    */
   function handleNewSite() {
     handleReset()
+    loadedFromUrlRef.current = null
+    router.replace("/dashboard/architect", { scroll: false })
   }
 
   /**
@@ -649,13 +705,27 @@ export default function ArchitectPage() {
             </div>
           ) : null}
 
-          {/* Edição via IA — só aparece quando há um site para editar */}
+          {/* Edição via IA — só aparece quando há um site para editar.
+              siteId+ownerToken habilitam persistência SÍNCRONA no endpoint:
+              o HTML editado é salvo no banco ANTES da response chegar. */}
           {mode === "edit" ? (
             <AiEditPanel
               html={html}
               firmName={firmName}
               onApply={handleAiEdit}
               disabled={loading}
+              siteId={siteId}
+              ownerToken={ownerToken}
+              onPersisted={(savedHtml) => {
+                // O endpoint já salvou no banco — marca como salvo no
+                // ref para o useEffect de auto-save NÃO disparar PATCH
+                // duplicado pelo mesmo conteúdo. Usamos `savedHtml`
+                // (vindo do response) e não o `html` do closure, porque
+                // setHtml é assíncrono e ainda contém o valor antigo.
+                lastSavedRef.current = { html: savedHtml, firmName }
+                setSaveStatus("saved")
+                setSitesReloadKey((k) => k + 1)
+              }}
             />
           ) : null}
 

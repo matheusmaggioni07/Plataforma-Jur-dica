@@ -356,9 +356,54 @@ export default function SaulPage() {
     setDocDraftContent("")
   }
 
+  /**
+   * Adiciona documento a partir de QUALQUER arquivo. Formatos com
+   * estrutura (PDF, DOCX, HTML, RTF) são extraídos no servidor via
+   * /api/extract-text — para .txt/.md fazemos atalho client-side
+   * para evitar round-trip.
+   */
   async function addDocFromFile(file: File) {
+    setAnalysisError(null)
     try {
-      const text = await file.text()
+      const lower = file.name.toLowerCase()
+      let text: string
+
+      // Atalho client-side para texto puro (sem round-trip).
+      if (
+        lower.endsWith(".txt") ||
+        lower.endsWith(".md") ||
+        lower.endsWith(".csv") ||
+        lower.endsWith(".json") ||
+        lower.endsWith(".log") ||
+        lower.endsWith(".xml") ||
+        lower.endsWith(".yml") ||
+        lower.endsWith(".yaml") ||
+        lower.endsWith(".srt") ||
+        lower.endsWith(".vtt")
+      ) {
+        text = (await file.text()).trim()
+      } else {
+        // Formatos com estrutura → extrator no servidor.
+        const fd = new FormData()
+        fd.set("file", file)
+        const res = await fetch("/api/extract-text", {
+          method: "POST",
+          body: fd,
+        })
+        const data = await res.json().catch(() => null)
+        if (!res.ok || !data?.text) {
+          throw new Error(
+            data?.error ||
+              `Não foi possível extrair o texto (HTTP ${res.status}).`,
+          )
+        }
+        text = String(data.text).trim()
+      }
+
+      if (!text) {
+        throw new Error("O arquivo não contém texto extraível.")
+      }
+
       setDocs((prev) => [
         ...prev,
         {
@@ -369,7 +414,7 @@ export default function SaulPage() {
       ])
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
-      setAnalysisError(`Não foi possível ler o arquivo: ${msg}`)
+      setAnalysisError(`Não foi possível ler "${file.name}": ${msg}`)
     }
   }
 
@@ -438,18 +483,6 @@ export default function SaulPage() {
 
   /* -------------------------------- export -------------------------------- */
 
-  function exportTranscript() {
-    const blob = new Blob([consolidatedTranscript], {
-      type: "text/plain;charset=utf-8",
-    })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement("a")
-    a.href = url
-    a.download = "saul-transcricao.txt"
-    a.click()
-    URL.revokeObjectURL(url)
-  }
-
   function exportReport() {
     if (!report) return
     const blob = new Blob([JSON.stringify(report, null, 2)], {
@@ -467,10 +500,12 @@ export default function SaulPage() {
 
   /**
    * Estatísticas reais derivadas dos insumos no estado:
-   *  - segs    = número de segmentos da transcrição (live OU upload)
-   *  - words   = palavras da transcrição + palavras dos documentos
-   *  - flagged = SEMPRE o nº de contradições verificadas no relatório (não
-   *              o "flagged" manual da live, que era inflado pelo usuário)
+   *  - segs    = número de segmentos da TRANSCRIÇÃO (live OU upload)
+   *  - words   = palavras da TRANSCRIÇÃO apenas (audiência). Documentos
+   *              têm a própria contagem no painel "Documentos do processo"
+   *              — somar tudo confunde o usuário (inflava de ~30 falas
+   *              para milhares por causa de uma petição anexada).
+   *  - flagged = nº de contradições VERIFICADAS no relatório.
    *
    * Stats nunca são inventados — refletem 1:1 o que o usuário forneceu.
    */
@@ -480,6 +515,8 @@ export default function SaulPage() {
         ? liveEntries.length
         : (uploadResult?.segments.length ?? 0)
 
+    // Palavras da TRANSCRIÇÃO somente. A textarea exibe "Palavras" para
+    // medir a audiência, não o tamanho dos documentos anexados.
     const transcriptWords =
       mode === "live"
         ? liveEntries.reduce(
@@ -488,19 +525,14 @@ export default function SaulPage() {
           )
         : (uploadResult?.text.split(/\s+/).filter(Boolean).length ?? 0)
 
-    const docWords = docs.reduce(
-      (acc, d) => acc + d.content.split(/\s+/).filter(Boolean).length,
-      0,
-    )
-
     const flagged = report?.contradictions?.length ?? 0
 
     return {
       segs: transcriptSegs,
-      wordCount: transcriptWords + docWords,
+      wordCount: transcriptWords,
       flagged,
     }
-  }, [mode, liveEntries, uploadResult, docs, report])
+  }, [mode, liveEntries, uploadResult, report])
 
   /* =================================== UI ================================= */
 
@@ -622,14 +654,6 @@ export default function SaulPage() {
                 )}
                 <button
                   type="button"
-                  onClick={exportTranscript}
-                  disabled={liveEntries.length === 0}
-                  className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-foreground transition-colors hover:border-foreground/30 disabled:opacity-50"
-                >
-                  <Download className="h-3.5 w-3.5" /> Exportar
-                </button>
-                <button
-                  type="button"
                   onClick={clearLive}
                   disabled={liveEntries.length === 0 && !listening}
                   className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground disabled:opacity-50"
@@ -727,14 +751,6 @@ export default function SaulPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={exportTranscript}
-                  disabled={!uploadResult}
-                  className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-foreground transition-colors hover:border-foreground/30 disabled:opacity-50"
-                >
-                  <Download className="h-3.5 w-3.5" /> Exportar
-                </button>
-                <button
-                  type="button"
                   onClick={clearUpload}
                   disabled={!uploadFile && !uploadResult}
                   className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground disabled:opacity-50"
@@ -818,30 +834,40 @@ export default function SaulPage() {
                 rows={3}
                 className="rounded-md border border-border/80 bg-background/60 px-3 py-2 text-[12px] text-foreground outline-none transition-colors focus:border-foreground/40"
               />
+              {/* Único botão "Adicionar" — agora multifuncional:
+                  • se houver texto colado na textarea, salva como documento;
+                  • se a textarea estiver vazia, abre o seletor de arquivos
+                    aceitando QUALQUER tipo (txt, md, pdf, docx, json, etc.).
+                  Mantemos um único affordance para o usuário não ficar
+                  decidindo entre dois caminhos. */}
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={addDocFromDraft}
-                  disabled={!docDraftContent.trim()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border/80 bg-secondary/40 px-3 text-[11px] uppercase tracking-[0.18em] text-foreground transition-colors hover:border-foreground/30 disabled:opacity-50"
+                  onClick={() => {
+                    if (docDraftContent.trim()) {
+                      addDocFromDraft()
+                    } else {
+                      docFileRef.current?.click()
+                    }
+                  }}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border/80 bg-secondary/40 px-3 text-[11px] uppercase tracking-[0.18em] text-foreground transition-colors hover:border-foreground/30"
+                  title={
+                    docDraftContent.trim()
+                      ? "Salvar conteúdo colado como documento"
+                      : "Selecionar um arquivo do computador"
+                  }
                 >
                   <Plus className="h-3 w-3" /> Adicionar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => docFileRef.current?.click()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border/80 bg-secondary/40 px-3 text-[11px] uppercase tracking-[0.18em] text-foreground transition-colors hover:border-foreground/30"
-                >
-                  <Upload className="h-3 w-3" /> .txt
                 </button>
                 <input
                   ref={docFileRef}
                   type="file"
-                  accept="text/plain,.txt,.md"
+                  // Aceita qualquer tipo — extraímos texto conforme o
+                  // formato dentro de addDocFromFile.
                   className="hidden"
                   onChange={(e) => {
                     const f = e.target.files?.[0]
-                    if (f) addDocFromFile(f)
+                    if (f) void addDocFromFile(f)
                     if (docFileRef.current) docFileRef.current.value = ""
                   }}
                 />
@@ -885,7 +911,7 @@ export default function SaulPage() {
               </span>
               <div className="flex-1">
                 <p className="font-serif text-base text-foreground">
-                  Análise t��tica
+                  Análise tática
                 </p>
                 <p className="text-[11px] leading-relaxed text-muted-foreground">
                   Cruza a transcrição com os documentos e devolve o mapa
@@ -1203,7 +1229,10 @@ function ReportPanel({
   onExport: () => void
 }) {
   return (
-    <div className="glass-card flex flex-col gap-5 overflow-hidden rounded-2xl border border-gold/20 p-5">
+    <div className="glass-card flex flex-col gap-5 overflow-x-clip rounded-2xl border border-gold/20 p-5">
+      {/* overflow-x-clip evita que bordas saiam horizontalmente, MAS não
+          corta texto na vertical — o relatório expande o quanto precisar
+          e o scroll fica natural na página. */}
       <div className="flex items-start justify-between gap-4">
         <div>
           <span className="text-[10px] uppercase tracking-[0.22em] text-gold">
@@ -1252,7 +1281,7 @@ function ReportPanel({
                   ) : null}
                   {c.severity ? <SeverityBadge level={c.severity} /> : null}
                 </div>
-                <p className="mt-2 text-sm leading-relaxed text-foreground">
+                <p className="mt-2 break-words text-sm leading-relaxed text-foreground">
                   &ldquo;{c.audio_excerpt}&rdquo;
                 </p>
                 {c.document_excerpt ? (
@@ -1260,11 +1289,13 @@ function ReportPanel({
                     <span className="text-[10px] uppercase tracking-[0.22em] text-foreground">
                       {c.document_reference || "Documento"}
                     </span>
-                    <p className="mt-1">&ldquo;{c.document_excerpt}&rdquo;</p>
+                    <p className="mt-1 break-words">
+                      &ldquo;{c.document_excerpt}&rdquo;
+                    </p>
                   </div>
                 ) : null}
                 {c.explanation ? (
-                  <p className="mt-3 text-[12px] leading-relaxed text-muted-foreground">
+                  <p className="mt-3 break-words text-[12px] leading-relaxed text-muted-foreground">
                     {c.explanation}
                   </p>
                 ) : null}
@@ -1304,11 +1335,11 @@ function ReportPanel({
                     </span>
                   ) : null}
                 </div>
-                <p className="mt-2 text-sm leading-relaxed text-foreground">
+                <p className="mt-2 break-words text-sm leading-relaxed text-foreground">
                   &ldquo;{l.excerpt}&rdquo;
                 </p>
                 {l.reason ? (
-                  <p className="mt-2 text-[12px] leading-relaxed text-muted-foreground">
+                  <p className="mt-2 break-words text-[12px] leading-relaxed text-muted-foreground">
                     {l.reason}
                   </p>
                 ) : null}
@@ -1343,11 +1374,14 @@ function ReportPanel({
                     </span>
                   ) : null}
                 </div>
-                <p className="mt-2 text-sm leading-relaxed text-foreground">
+                {/* break-words garante que palavras muito longas (URLs,
+                    nomes técnicos) não estourem a largura do card e
+                    truquem o texto visualmente. */}
+                <p className="mt-2 break-words text-sm leading-relaxed text-foreground">
                   &ldquo;{h.excerpt}&rdquo;
                 </p>
                 {h.reason ? (
-                  <p className="mt-2 text-[12px] leading-relaxed text-muted-foreground">
+                  <p className="mt-2 break-words text-[12px] leading-relaxed text-muted-foreground">
                     {h.reason}
                   </p>
                 ) : null}

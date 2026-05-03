@@ -13,6 +13,23 @@ interface Props {
   firmName: string
   /** Quando true, todos os botões ficam disabled. */
   disabled?: boolean
+  /**
+   * ID do site no banco (`published_sites`). Quando presente, o endpoint
+   * persiste o HTML editado de forma SÍNCRONA antes de responder, garantindo
+   * que a edição não dependa do auto-save assíncrono do parent.
+   */
+  siteId?: string | null
+  /**
+   * Owner token alternativo para sites legados/anônimos (sem user_id).
+   * Apenas relevante se siteId for fornecido.
+   */
+  ownerToken?: string | null
+  /**
+   * Callback opcional disparado quando o endpoint confirma persistência
+   * síncrona. Recebe o NOVO HTML para o parent registrar como "última
+   * versão salva" no ref de auto-save (evita PATCH duplicado).
+   */
+  onPersisted?: (savedHtml: string) => void
 }
 
 const QUICK_INSTRUCTIONS = [
@@ -22,7 +39,15 @@ const QUICK_INSTRUCTIONS = [
   "Aumente o contraste do texto e melhore a legibilidade.",
 ] as const
 
-export function AiEditPanel({ html, onApply, firmName, disabled }: Props) {
+export function AiEditPanel({
+  html,
+  onApply,
+  firmName,
+  disabled,
+  siteId,
+  ownerToken,
+  onPersisted,
+}: Props) {
   const [instruction, setInstruction] = useState("")
   const [applying, setApplying] = useState(false)
 
@@ -31,7 +56,6 @@ export function AiEditPanel({ html, onApply, firmName, disabled }: Props) {
 
   async function applyEdit(text: string) {
     if (!canSubmit && !applying) {
-      // tentou um quick action sem html — mensagem útil
       if (!html) {
         toast.error("Gere um site primeiro.")
         return
@@ -42,21 +66,44 @@ export function AiEditPanel({ html, onApply, firmName, disabled }: Props) {
       const res = await fetch("/api/architect/ai-edit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ html, instruction: text, firmName }),
+        body: JSON.stringify({
+          html,
+          instruction: text,
+          firmName,
+          // Persistência síncrona: o endpoint salva no banco ANTES de
+          // responder. Garante que a edição não some se o auto-save
+          // assíncrono atrasar ou falhar por concorrência.
+          siteId: siteId ?? undefined,
+          ownerToken: ownerToken ?? undefined,
+        }),
       })
       const data = await res.json().catch(() => null)
       if (!res.ok || !data?.html) {
-        throw new Error(
-          data?.error || "Falha ao aplicar a edição com IA.",
-        )
+        throw new Error(data?.error || "Falha ao aplicar a edição com IA.")
       }
+
+      // Aplica o novo HTML no estado do parent — o auto-save do parent
+      // entra em ação se o endpoint NÃO persistiu sincronamente.
       onApply(data.html)
       setInstruction("")
-      toast.success("Edição aplicada.", {
-        description: data.usedModel
-          ? `Modelo: ${data.usedModel}`
-          : undefined,
+
+      // Feedback inteligente: distingue rewrite total de patch parcial.
+      const persistedNote = data.persisted ? " · Salvo" : ""
+      const opsNote =
+        data.strategy === "patch" && data.opsTotal > 0
+          ? ` · ${data.opsApplied}/${data.opsTotal} ajustes`
+          : ""
+      const modelNote = data.usedModel ? `Modelo: ${data.usedModel}` : ""
+
+      toast.success(`Edição aplicada${opsNote}${persistedNote}.`, {
+        description: modelNote || undefined,
       })
+
+      if (data.persisted && onPersisted) {
+        // Passa o html novo para o parent atualizar lastSavedRef ao mesmo
+        // tempo que o auto-save vê o novo html — evita PATCH redundante.
+        onPersisted(data.html as string)
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Falha ao editar.")
     } finally {
