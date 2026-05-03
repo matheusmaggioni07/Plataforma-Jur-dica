@@ -3,6 +3,7 @@ import { Inter, Fraunces, Geist_Mono } from "next/font/google"
 import { Analytics } from "@vercel/analytics/next"
 import { SpecterTransitionProvider } from "@/components/specter-transition"
 import { CookieConsent } from "@/components/cookie-consent"
+import { Toaster } from "@/components/ui/sonner"
 import "./globals.css"
 
 const inter = Inter({
@@ -67,6 +68,19 @@ export default function RootLayout({
       <body className="font-sans antialiased bg-background text-foreground selection:bg-gold/25">
         <SpecterTransitionProvider>{children}</SpecterTransitionProvider>
         <CookieConsent />
+        <Toaster
+          position="top-center"
+          richColors
+          closeButton
+          toastOptions={{
+            classNames: {
+              toast:
+                "font-sans !rounded-xl !border-border/70 !bg-background/95 !text-foreground !shadow-[0_8px_28px_-12px_rgba(0,0,0,0.18)] backdrop-blur-md",
+              title: "!text-[13.5px] !font-medium !tracking-[-0.005em]",
+              description: "!text-[12px] !text-muted-foreground",
+            },
+          }}
+        />
         {process.env.NODE_ENV === "production" && <Analytics />}
       </body>
     </html>
