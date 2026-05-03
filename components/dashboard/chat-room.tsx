@@ -17,7 +17,6 @@ import {
   Check,
   ChevronDown,
   FileText,
-  Library,
   Loader2,
   Mic,
   MicOff,
@@ -26,33 +25,23 @@ import {
   Sparkles,
   Square,
   Table2,
+  Trash2,
   User,
   Wand2,
   X,
 } from "lucide-react"
 
 /**
- * ChatRoom — Conselho IA
+ * ChatRoom — Conselho IA (canvas único, harvey.ai-style)
  * ---------------------------------------------------------------
- * Empty state inspirado em harvey.ai: canvas branco arejado,
- * wordmark serif "Conselho", pills de ações rápidas, prompt grande
- * com chips de integrações brasileiras e a faixa dos 5 passos
- * (01 Planeja · 02 Pesquisa · 03 Executa · 04 Entrega · 05 Revisa).
+ * O canvas é UM só: branco, arejado, com o prompt card sempre na
+ * mesma posição. Quando vazio, exibimos wordmark "Conselho" +
+ * pills + chips + recentes + pipeline. Quando há mensagens,
+ * essas seções somem e a thread aparece acima do mesmo card.
+ * Isso garante que a resposta NÃO mude de tela.
  *
- * TUDO funcional:
- *   - Dropdown "Cliente / Caso"  → seleção de caso ativo (mock list).
- *   - Dropdown "Prompts"         → templates jurídicos brasileiros.
- *   - Pills "Redigir peça" / "Tabela de revisão" → submetem prompt.
- *   - Botão "Arquivos"           → upload via /api/extract-text.
- *   - Botão "Fontes"             → toggles sincronizados aos chips.
- *   - Botão "Mencionar"          → insere "@" no input.
- *   - Botão "Aprimorar"          → /api/refine reescreve o input.
- *   - Botão "Ditar"              → Web Speech API (pt-BR).
- *   - Chips de integração        → toggle on/off, viram contexto.
- *   - Recentes                   → click submete o tema como prompt.
- *   - Stream                     → /api/chat com fallback de modelos
- *                                  free do OpenRouter (lib/ai).
- *   - Stop / Nova conversa       → controles do useChat.
+ * Recentes são reais: salvas em localStorage assim que a primeira
+ * resposta do Conselho completa. Clicar restaura a conversa.
  */
 
 // ============================================================
@@ -202,12 +191,139 @@ const PIPELINE = [
   { n: "05", label: "Revisa" },
 ] as const
 
-const RECENT: { title: string; when: string }[] = [
-  { title: "Análise de admissibilidade — REsp 1.987.654/SP", when: "Hoje" },
-  { title: "Tese de revisão de juros abusivos — Cliente XYZ", when: "Hoje" },
-  { title: "Resumo de audiência — Vara do Trabalho de Curitiba", when: "Ontem" },
-  { title: "Súmulas STJ aplicáveis ao recurso especial", when: "Ontem" },
-]
+// ============================================================
+// Persistência das conversas (localStorage)
+// ============================================================
+
+interface SavedChat {
+  id: string
+  title: string
+  when: string // ISO
+  messages: UIMessage[]
+}
+
+const STORAGE_KEY = "specter:conselho:recents"
+const MAX_RECENTS = 12
+
+function readRecents(): SavedChat[] {
+  if (typeof window === "undefined") return []
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as SavedChat[]
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter(
+      (c): c is SavedChat =>
+        typeof c?.id === "string" &&
+        typeof c?.title === "string" &&
+        typeof c?.when === "string" &&
+        Array.isArray(c?.messages),
+    )
+  } catch {
+    return []
+  }
+}
+
+function writeRecents(list: SavedChat[]): void {
+  if (typeof window === "undefined") return
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(list))
+  } catch {
+    // Quota exceeded — silenciosamente truncamos
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(list.slice(0, 5)))
+    } catch {}
+  }
+}
+
+/** Extrai um título legível da primeira mensagem do usuário, removendo
+ *  prefixos de contexto e blocos de documentos anexados. */
+function extractTitle(messages: UIMessage[]): string {
+  const firstUser = messages.find((m) => m.role === "user")
+  if (!firstUser) return "Conversa"
+  let text = getMessageText(firstUser)
+  // Remove prefixo de contexto da sessão (uma ou múltiplas linhas)
+  text = text.replace(/^\[Contexto da sessão\][^\n]*\n+/g, "")
+  // Remove blocos de documentos anexados
+  text = text.replace(
+    /--- Documento anexado:[\s\S]*?--- Fim do documento ---\n*/g,
+    "",
+  )
+  text = text.trim().split("\n").find((l) => l.trim().length > 0) ?? ""
+  if (text.length > 80) text = text.slice(0, 77).trimEnd() + "…"
+  return text || "Conversa"
+}
+
+function formatRecentWhen(iso: string): string {
+  const then = new Date(iso)
+  if (Number.isNaN(then.getTime())) return ""
+  const now = new Date()
+  if (then.toDateString() === now.toDateString()) return "HOJE"
+  const yesterday = new Date(now)
+  yesterday.setDate(yesterday.getDate() - 1)
+  if (then.toDateString() === yesterday.toDateString()) return "ONTEM"
+  const diffDays = Math.floor(
+    (now.getTime() - then.getTime()) / (24 * 60 * 60 * 1000),
+  )
+  if (diffDays < 7) {
+    return then
+      .toLocaleDateString("pt-BR", { weekday: "short" })
+      .replace(".", "")
+      .toUpperCase()
+      .slice(0, 3)
+  }
+  return then.toLocaleDateString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+  })
+}
+
+/** Hook de recentes com hidratação cliente-only para evitar mismatch SSR. */
+function useRecentChats() {
+  const [recents, setRecents] = useState<SavedChat[]>([])
+  const [hydrated, setHydrated] = useState(false)
+
+  useEffect(() => {
+    setRecents(readRecents())
+    setHydrated(true)
+  }, [])
+
+  const saveOrUpdate = useCallback(
+    (id: string, messages: UIMessage[]) => {
+      if (messages.length === 0) return
+      // só persiste se houver pelo menos uma resposta do assistant
+      if (!messages.some((m) => m.role === "assistant")) return
+      const entry: SavedChat = {
+        id,
+        title: extractTitle(messages),
+        when: new Date().toISOString(),
+        messages,
+      }
+      setRecents((prev) => {
+        const without = prev.filter((c) => c.id !== id)
+        const next = [entry, ...without].slice(0, MAX_RECENTS)
+        writeRecents(next)
+        return next
+      })
+    },
+    [],
+  )
+
+  const remove = useCallback((id: string) => {
+    setRecents((prev) => {
+      const next = prev.filter((c) => c.id !== id)
+      writeRecents(next)
+      return next
+    })
+  }, [])
+
+  const clear = useCallback(() => {
+    setRecents([])
+    writeRecents([])
+  }, [])
+
+  return { recents, hydrated, saveOrUpdate, remove, clear }
+}
 
 // ============================================================
 // Helpers
@@ -221,9 +337,6 @@ function getMessageText(message: UIMessage): string {
     .join("")
 }
 
-/** Concatena os IDs ativos em um bloco de contexto que vira parte
- *  da mensagem do usuário — assim o servidor recebe sem precisar
- *  alterar a /api/chat existente. Transparente para o advogado. */
 function buildContextPrefix(args: {
   activeCase: CaseEntry | null
   activeIntegrationIds: string[]
@@ -242,6 +355,13 @@ function buildContextPrefix(args: {
   }
   if (parts.length === 0) return ""
   return `[Contexto da sessão] ${parts.join(" · ")}\n\n`
+}
+
+function makeId(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return crypto.randomUUID()
+  }
+  return `id-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 }
 
 // ============================================================
@@ -294,24 +414,29 @@ export function ChatRoom({ userName }: { userName: string }) {
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null)
+  const currentChatId = useRef<string | null>(null)
+  const prevStatusRef = useRef<string>("ready")
 
   const { messages, sendMessage, status, stop, setMessages, regenerate, error } =
     useChat({
       transport: new DefaultChatTransport({ api: "/api/chat" }),
     })
 
+  const { recents, hydrated, saveOrUpdate, remove, clear } = useRecentChats()
+
   const isStreaming = status === "submitted" || status === "streaming"
-  const isEmpty = messages.length === 0
+  const hasMessages = messages.length > 0
   const speechAvailable = useMemo(() => getSpeechRecognitionCtor() !== null, [])
 
-  // Auto-scroll
+  // Auto-scroll na thread quando ativa
   useEffect(() => {
+    if (!hasMessages) return
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight
     }
-  }, [messages, status])
+  }, [messages, status, hasMessages])
 
-  // Cleanup do recognition se o componente desmontar
+  // Cleanup do recognition
   useEffect(() => {
     return () => {
       try {
@@ -319,6 +444,18 @@ export function ChatRoom({ userName }: { userName: string }) {
       } catch {}
     }
   }, [])
+
+  // Persistência: salva sempre que o status volta para 'ready' com
+  // pelo menos uma resposta do assistant — isso captura tanto o
+  // primeiro reply quanto follow-ups dentro da mesma sessão.
+  useEffect(() => {
+    const transitionedToReady =
+      prevStatusRef.current !== "ready" && status === "ready"
+    prevStatusRef.current = status
+    if (!transitionedToReady) return
+    if (!currentChatId.current) return
+    saveOrUpdate(currentChatId.current, messages)
+  }, [status, messages, saveOrUpdate])
 
   // ============================================================
   // Ações
@@ -328,6 +465,10 @@ export function ChatRoom({ userName }: { userName: string }) {
     (text: string) => {
       const value = text.trim()
       if (!value || isStreaming) return
+      // Marca o id da conversa atual no primeiro envio
+      if (!currentChatId.current) {
+        currentChatId.current = makeId()
+      }
       const prefix = buildContextPrefix({
         activeCase,
         activeIntegrationIds: Array.from(activeIntegrations),
@@ -349,6 +490,27 @@ export function ChatRoom({ userName }: { userName: string }) {
       submit(input)
     }
   }
+
+  const startNewChat = useCallback(() => {
+    setMessages([])
+    setInput("")
+    currentChatId.current = null
+    toast.success("Nova conversa iniciada.")
+    requestAnimationFrame(() => textareaRef.current?.focus())
+  }, [setMessages])
+
+  const loadRecent = useCallback(
+    (saved: SavedChat) => {
+      try {
+        stop()
+      } catch {}
+      currentChatId.current = saved.id
+      setMessages(saved.messages)
+      setInput("")
+      toast.success("Conversa restaurada.")
+    },
+    [setMessages, stop],
+  )
 
   const toggleIntegration = (id: string) => {
     setActiveIntegrations((prev) => {
@@ -411,7 +573,7 @@ export function ChatRoom({ userName }: { userName: string }) {
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
-    e.target.value = "" // permite re-upload do mesmo arquivo
+    e.target.value = ""
     if (!file) return
     if (uploading) return
     setUploading(true)
@@ -494,7 +656,6 @@ export function ChatRoom({ userName }: { userName: string }) {
         }
       }
       rec.onend = () => {
-        // Consolida o que foi falado: a baseline avança para o que ficou.
         baseline = baseline + (finalAddition ? finalAddition : "")
         finalAddition = ""
         setDictating(false)
@@ -509,377 +670,416 @@ export function ChatRoom({ userName }: { userName: string }) {
   }
 
   // ============================================================
-  // Empty state — Harvey-style canvas
+  // Prompt card — JSX compartilhado entre estados
   // ============================================================
-  if (isEmpty) {
-    return (
-      <section className="flex min-h-[calc(100svh-9rem)] flex-col">
-        <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col items-center justify-center gap-10 px-4 py-12 sm:gap-12 sm:py-16">
-          {/* Wordmark */}
-          <div className="flex flex-col items-center gap-4 text-center">
-            <h1 className="font-serif text-[40px] leading-none tracking-[-0.02em] text-foreground sm:text-[52px]">
-              Conselho
-            </h1>
-            <p className="max-w-md text-pretty text-sm leading-relaxed text-muted-foreground">
-              Olá, Dr(a).{" "}
-              <span className="font-serif italic text-foreground">{userName}</span>.
-              Pergunte qualquer coisa — o Conselho{" "}
-              <span className="text-foreground/70">
-                planeja, pesquisa, executa, entrega e revisa.
-              </span>
-            </p>
-          </div>
 
-          {/* Pills rápidas */}
-          <div className="flex flex-wrap items-center justify-center gap-2.5">
-            {QUICK_ACTIONS.map(({ label, icon: Icon, prompt }) => (
-              <button
-                key={label}
-                type="button"
-                onClick={() => submit(prompt)}
-                className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-background/70 px-4 py-2 text-[13px] text-foreground transition-colors hover:border-foreground/35 hover:bg-foreground/[0.04]"
-              >
-                <Icon className="h-3.5 w-3.5 text-foreground/70" />
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {/* Prompt */}
-          <form onSubmit={handleSubmit} className="w-full">
-            <div className="rounded-2xl border border-border/80 bg-card/80 shadow-[0_1px_0_rgba(0,0,0,0.02),0_8px_28px_-12px_rgba(0,0,0,0.08)] backdrop-blur-sm">
-              {/* Header: cliente + prompts */}
-              <div className="flex items-center justify-between border-b border-border/50 px-4 py-2.5">
-                <CasePicker value={activeCase} onChange={setActiveCase} />
-                <PromptPicker
-                  onPick={(t) => {
-                    setInput(t)
-                    requestAnimationFrame(() => textareaRef.current?.focus())
-                  }}
-                />
-              </div>
-
-              {/* Textarea */}
-              <div className="px-4 py-3.5">
-                <textarea
-                  ref={textareaRef}
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={handleKeyDown}
-                  rows={3}
-                  placeholder="Pergunte ao Conselho. Use @ para anexar fontes…"
-                  className="min-h-[64px] w-full resize-none border-0 bg-transparent text-[15px] leading-relaxed text-foreground placeholder:text-muted-foreground/70 outline-none"
-                />
-              </div>
-
-              {/* Footer */}
-              <div className="flex items-center justify-between border-t border-border/50 px-3 py-2.5">
-                <div className="flex items-center gap-1">
-                  <FooterTool
-                    icon={uploading ? Loader2 : Paperclip}
-                    label="Arquivos"
-                    onClick={handleFilePick}
-                    disabled={uploading}
-                    spinning={uploading}
-                  />
-                  <SourcesTool
-                    activeIds={activeIntegrations}
-                    onToggle={toggleIntegration}
-                  />
-                  <span className="mx-1 hidden h-4 w-px bg-border/80 sm:inline-block" />
-                  <FooterTool
-                    icon={AtSign}
-                    label="Mencionar"
-                    onClick={() => insertAtCursor("@")}
-                    hideOnMobile
-                  />
-                  <FooterTool
-                    icon={refining ? Loader2 : Wand2}
-                    label="Aprimorar"
-                    onClick={handleRefine}
-                    disabled={refining}
-                    spinning={refining}
-                    hideOnMobile
-                  />
-                  {speechAvailable ? (
-                    <FooterTool
-                      icon={dictating ? MicOff : Mic}
-                      label={dictating ? "Parar" : "Ditar"}
-                      onClick={toggleDictation}
-                      active={dictating}
-                      hideOnMobile
-                    />
-                  ) : null}
-                </div>
-                <button
-                  type="submit"
-                  disabled={!input.trim() || isStreaming}
-                  className="dark-button inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] disabled:opacity-50"
-                >
-                  Pedir ao Conselho
-                  <ArrowUp className="h-3.5 w-3.5" />
-                </button>
-              </div>
-
-              {/* Input file invisível */}
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".docx,.txt,.md"
-                className="sr-only"
-                onChange={handleFileChange}
-              />
-            </div>
-
-            {/* Chips de integração */}
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-              {INTEGRATIONS.map((it) => {
-                const active = activeIntegrations.has(it.id)
-                return (
-                  <button
-                    key={it.id}
-                    type="button"
-                    onClick={() => toggleIntegration(it.id)}
-                    aria-pressed={active}
-                    className={
-                      "group inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[12px] transition-colors " +
-                      (active
-                        ? "border-foreground/40 bg-foreground/[0.06] text-foreground"
-                        : "border-border/70 bg-background/60 text-muted-foreground hover:border-foreground/30 hover:text-foreground")
-                    }
-                  >
-                    <span aria-hidden className={"h-1.5 w-1.5 rounded-full " + it.dot} />
-                    {it.label}
-                    {active ? (
-                      <Check className="h-3 w-3 text-foreground" />
-                    ) : (
-                      <Plus className="h-3 w-3 text-foreground/50 transition-colors group-hover:text-foreground" />
-                    )}
-                  </button>
-                )
-              })}
-            </div>
-          </form>
+  const promptCard = (
+    <form onSubmit={handleSubmit} className="w-full">
+      <div className="rounded-2xl border border-border/80 bg-card/80 shadow-[0_1px_0_rgba(0,0,0,0.02),0_8px_28px_-12px_rgba(0,0,0,0.08)] backdrop-blur-sm">
+        {/* Header: cliente + prompts */}
+        <div className="flex items-center justify-between border-b border-border/50 px-4 py-2.5">
+          <CasePicker value={activeCase} onChange={setActiveCase} />
+          <PromptPicker
+            onPick={(t) => {
+              setInput(t)
+              requestAnimationFrame(() => textareaRef.current?.focus())
+            }}
+          />
         </div>
 
-        {/* Recentes */}
-        <div className="mx-auto w-full max-w-3xl px-4 pb-10">
-          <div className="mb-3 flex items-center justify-between">
-            <p className="text-[10px] uppercase tracking-[0.28em] text-muted-foreground">
-              Recentes
-            </p>
+        {/* Textarea */}
+        <div className="px-4 py-3.5">
+          <textarea
+            ref={textareaRef}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={handleKeyDown}
+            rows={hasMessages ? 2 : 3}
+            placeholder={
+              hasMessages
+                ? "Continue a conversa…"
+                : "Pergunte ao Conselho. Use @ para anexar fontes…"
+            }
+            className="min-h-[56px] w-full resize-none border-0 bg-transparent text-[15px] leading-relaxed text-foreground placeholder:text-muted-foreground/70 outline-none"
+          />
+        </div>
+
+        {/* Footer */}
+        <div className="flex items-center justify-between border-t border-border/50 px-3 py-2.5">
+          <div className="flex items-center gap-1">
+            <FooterTool
+              icon={uploading ? Loader2 : Paperclip}
+              label="Arquivos"
+              onClick={handleFilePick}
+              disabled={uploading}
+              spinning={uploading}
+            />
+            <SourcesTool
+              activeIds={activeIntegrations}
+              onToggle={toggleIntegration}
+            />
+            <span className="mx-1 hidden h-4 w-px bg-border/80 sm:inline-block" />
+            <FooterTool
+              icon={AtSign}
+              label="Mencionar"
+              onClick={() => insertAtCursor("@")}
+              hideOnMobile
+            />
+            <FooterTool
+              icon={refining ? Loader2 : Wand2}
+              label="Aprimorar"
+              onClick={handleRefine}
+              disabled={refining}
+              spinning={refining}
+              hideOnMobile
+            />
+            {speechAvailable ? (
+              <FooterTool
+                icon={dictating ? MicOff : Mic}
+                label={dictating ? "Parar" : "Ditar"}
+                onClick={toggleDictation}
+                active={dictating}
+                hideOnMobile
+              />
+            ) : null}
+          </div>
+
+          {isStreaming ? (
             <button
               type="button"
-              onClick={() =>
-                toast.info("Histórico completo em breve.", {
-                  description:
-                    "Estamos preparando a biblioteca de conversas anteriores.",
-                })
-              }
-              className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:text-foreground"
+              onClick={() => stop()}
+              className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-background px-3.5 py-1.5 text-[12px] text-foreground transition-colors hover:border-foreground/40"
             >
-              Ver todos
+              <Square className="h-3 w-3" /> Parar
             </button>
-          </div>
-          <ul className="overflow-hidden rounded-xl border border-border/70 divide-y divide-border/60">
-            {RECENT.map((item) => (
-              <li key={item.title}>
+          ) : (
+            <button
+              type="submit"
+              disabled={!input.trim()}
+              className="dark-button inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] disabled:opacity-50"
+            >
+              Pedir ao Conselho
+              <ArrowUp className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+
+        {/* Input file invisível */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".docx,.txt,.md"
+          className="sr-only"
+          onChange={handleFileChange}
+        />
+      </div>
+
+      {/* Chips de integração — sempre visíveis */}
+      <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+        {INTEGRATIONS.map((it) => {
+          const active = activeIntegrations.has(it.id)
+          return (
+            <button
+              key={it.id}
+              type="button"
+              onClick={() => toggleIntegration(it.id)}
+              aria-pressed={active}
+              className={
+                "group inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[12px] transition-colors " +
+                (active
+                  ? "border-foreground/40 bg-foreground/[0.06] text-foreground"
+                  : "border-border/70 bg-background/60 text-muted-foreground hover:border-foreground/30 hover:text-foreground")
+              }
+            >
+              <span aria-hidden className={"h-1.5 w-1.5 rounded-full " + it.dot} />
+              {it.label}
+              {active ? (
+                <Check className="h-3 w-3 text-foreground" />
+              ) : (
+                <Plus className="h-3 w-3 text-foreground/50 transition-colors group-hover:text-foreground" />
+              )}
+            </button>
+          )
+        })}
+      </div>
+    </form>
+  )
+
+  // ============================================================
+  // Render — canvas único
+  // ============================================================
+
+  return (
+    <section className="flex min-h-[calc(100svh-9rem)] flex-col">
+      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-10 sm:py-12">
+        {hasMessages ? (
+          // ── Estado ativo: thread acima, prompt embaixo ─────────
+          <>
+            <ActiveHeader
+              isStreaming={isStreaming}
+              count={messages.length}
+              activeCase={activeCase}
+              onNewChat={startNewChat}
+            />
+
+            <div
+              ref={scrollRef}
+              className="mb-5 flex-1 overflow-y-auto pr-1"
+              aria-live="polite"
+            >
+              <ul className="flex flex-col gap-5">
+                {messages.map((message) => (
+                  <MessageBubble key={message.id} message={message} />
+                ))}
+                {status === "submitted" ? <ThinkingBubble /> : null}
+              </ul>
+            </div>
+
+            {error ? (
+              <div
+                role="alert"
+                className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-foreground/15 bg-foreground/[0.04] px-4 py-3 text-xs text-foreground"
+              >
+                <span className="text-pretty">
+                  Estamos com sobrecarga momentânea. Aguarde alguns segundos e
+                  tente novamente.
+                </span>
                 <button
                   type="button"
-                  onClick={() => submit(item.title)}
-                  className="flex w-full items-center justify-between gap-4 bg-background/40 px-4 py-3 text-left transition-colors hover:bg-foreground/[0.03]"
+                  onClick={() => regenerate()}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-foreground/25 bg-foreground/[0.04] px-3 py-1 text-[11px] uppercase tracking-[0.18em] text-foreground transition-colors hover:bg-foreground/[0.08]"
                 >
-                  <span className="flex min-w-0 items-center gap-3">
-                    <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                    <span className="truncate text-[13.5px] text-foreground">
-                      {item.title}
-                    </span>
-                  </span>
-                  <span className="shrink-0 text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
-                    {item.when}
-                  </span>
+                  Tentar novamente
                 </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        {/* Pipeline */}
-        <div className="mx-auto w-full max-w-3xl px-4 pb-12">
-          <ol className="flex flex-wrap items-center justify-center gap-x-8 gap-y-3 sm:gap-x-12">
-            {PIPELINE.map(({ n, label }) => (
-              <li key={n} className="flex items-baseline gap-2">
-                <span className="font-mono text-[12px] tabular-nums text-muted-foreground/80">
-                  {n}
-                </span>
-                <span className="text-[13px] font-medium text-foreground">
-                  {label}
-                </span>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </section>
-    )
-  }
-
-  // ============================================================
-  // Active state — chat tradicional
-  // ============================================================
-  return (
-    <div className="glass-card mx-auto flex h-[calc(100svh-12rem)] min-h-[560px] w-full max-w-4xl flex-col overflow-hidden rounded-2xl">
-      <div className="flex items-center justify-between border-b border-border/60 px-5 py-3">
-        <div className="flex items-center gap-2">
-          <span
-            aria-hidden
-            className={
-              "h-1.5 w-1.5 rounded-full " +
-              (isStreaming ? "animate-pulse bg-foreground" : "bg-foreground/70")
-            }
-          />
-          <span className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-            {isStreaming
-              ? "Conselho IA pensando…"
-              : `Sessão ativa · ${messages.length} mensagens`}
-          </span>
-          {activeCase ? (
-            <span className="ml-2 hidden truncate rounded-full border border-border/70 bg-background/60 px-2 py-0.5 text-[10px] uppercase tracking-[0.16em] text-muted-foreground sm:inline-block">
-              {activeCase.title}
-            </span>
-          ) : null}
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            setMessages([])
-            setInput("")
-            toast.success("Nova conversa iniciada.")
-          }}
-          disabled={isStreaming}
-          className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-secondary/40 px-3 py-1.5 text-[10px] uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground disabled:opacity-40"
-        >
-          <Plus className="h-3 w-3" /> Nova conversa
-        </button>
-      </div>
-
-      <div ref={scrollRef} className="flex-1 overflow-y-auto p-5">
-        <ul className="flex flex-col gap-5">
-          {messages.map((message) => {
-            const text = getMessageText(message)
-            const isUser = message.role === "user"
-            return (
-              <li
-                key={message.id}
-                className={
-                  "flex gap-3 " + (isUser ? "flex-row-reverse" : "flex-row")
-                }
-              >
-                <span
-                  aria-hidden
-                  className={
-                    "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border " +
-                    (isUser
-                      ? "border-border/80 bg-secondary/60 text-foreground"
-                      : "border-foreground/25 bg-foreground/[0.06] text-foreground")
-                  }
-                >
-                  {isUser ? (
-                    <User className="h-3.5 w-3.5" />
-                  ) : (
-                    <Sparkles className="h-3.5 w-3.5" />
-                  )}
-                </span>
-                <div
-                  className={
-                    "max-w-[80%] rounded-2xl border px-4 py-3 text-sm leading-relaxed " +
-                    (isUser
-                      ? "border-border/80 bg-secondary/40 text-foreground"
-                      : "border-border/60 bg-background/60 text-foreground")
-                  }
-                >
-                  <p className="whitespace-pre-wrap">{text}</p>
-                </div>
-              </li>
-            )
-          })}
-          {status === "submitted" ? (
-            <li className="flex gap-3">
-              <span
-                aria-hidden
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-foreground/25 bg-foreground/[0.06] text-foreground"
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-              </span>
-              <div className="rounded-2xl border border-border/60 bg-background/60 px-4 py-3 text-sm text-muted-foreground">
-                <span className="inline-flex items-center gap-2">
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                  Articulando resposta…
-                </span>
               </div>
-            </li>
-          ) : null}
-        </ul>
-      </div>
+            ) : null}
 
-      {error ? (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 border-t border-foreground/15 bg-foreground/[0.04] px-5 py-3 text-xs text-foreground"
-        >
-          <span className="text-pretty">
-            Estamos com sobrecarga momentânea. Aguarde alguns segundos e tente
-            novamente.
-          </span>
-          <button
-            type="button"
-            onClick={() => regenerate()}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-foreground/25 bg-foreground/[0.04] px-3 py-1 text-[11px] uppercase tracking-[0.18em] text-foreground transition-colors hover:bg-foreground/[0.08]"
-          >
-            Tentar novamente
-          </button>
-        </div>
-      ) : null}
-
-      <form
-        onSubmit={handleSubmit}
-        className="flex items-end gap-2 border-t border-border/60 bg-background/40 px-4 py-3"
-      >
-        <textarea
-          ref={textareaRef}
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={handleKeyDown}
-          rows={1}
-          placeholder="Pergunte ao Conselho — tese, prazo, súmula, estratégia…"
-          className="max-h-32 min-h-[40px] flex-1 resize-none rounded-md border border-border/80 bg-card/60 px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-foreground/40"
-        />
-        {isStreaming ? (
-          <button
-            type="button"
-            onClick={() => stop()}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-destructive/40 bg-destructive/10 text-destructive-foreground transition-colors hover:border-destructive/60"
-            aria-label="Parar geração"
-          >
-            <Square className="h-3.5 w-3.5" />
-          </button>
+            {promptCard}
+          </>
         ) : (
-          <button
-            type="submit"
-            disabled={!input.trim()}
-            aria-label="Enviar"
-            className="dark-button inline-flex h-10 w-10 items-center justify-center rounded-md disabled:opacity-50"
-          >
-            <ArrowUp className="h-4 w-4" />
-          </button>
+          // ── Estado vazio: hero centralizado ────────────────────
+          <div className="flex flex-1 flex-col items-center justify-center gap-10 sm:gap-12">
+            <div className="flex flex-col items-center gap-4 text-center">
+              <h1 className="font-serif text-[40px] leading-none tracking-[-0.02em] text-foreground sm:text-[52px]">
+                Conselho
+              </h1>
+              <p className="max-w-md text-pretty text-sm leading-relaxed text-muted-foreground">
+                Olá, Dr(a).{" "}
+                <span className="font-serif italic text-foreground">
+                  {userName}
+                </span>
+                . Pergunte qualquer coisa — o Conselho{" "}
+                <span className="text-foreground/70">
+                  planeja, pesquisa, executa, entrega e revisa.
+                </span>
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              {QUICK_ACTIONS.map(({ label, icon: Icon, prompt }) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => submit(prompt)}
+                  className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-background/70 px-4 py-2 text-[13px] text-foreground transition-colors hover:border-foreground/35 hover:bg-foreground/[0.04]"
+                >
+                  <Icon className="h-3.5 w-3.5 text-foreground/70" />
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {promptCard}
+          </div>
         )}
-      </form>
-    </div>
+
+        {/* Recentes — somente no estado vazio E quando há histórico real */}
+        {!hasMessages && hydrated && recents.length > 0 ? (
+          <div className="mt-12">
+            <div className="mb-3 flex items-center justify-between">
+              <p className="text-[10px] uppercase tracking-[0.28em] text-muted-foreground">
+                Recentes
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  if (recents.length === 0) return
+                  if (
+                    typeof window !== "undefined" &&
+                    !window.confirm(
+                      "Limpar todo o histórico de conversas? Esta ação não pode ser desfeita.",
+                    )
+                  ) {
+                    return
+                  }
+                  clear()
+                  toast.success("Histórico limpo.")
+                }}
+                className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <Trash2 className="h-3 w-3" />
+                Limpar
+              </button>
+            </div>
+            <ul className="overflow-hidden rounded-xl border border-border/70 divide-y divide-border/60">
+              {recents.map((item) => (
+                <li key={item.id} className="group/recent relative">
+                  <button
+                    type="button"
+                    onClick={() => loadRecent(item)}
+                    className="flex w-full items-center justify-between gap-4 bg-background/40 px-4 py-3 text-left transition-colors hover:bg-foreground/[0.03]"
+                  >
+                    <span className="flex min-w-0 items-center gap-3">
+                      <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                      <span className="truncate text-[13.5px] text-foreground">
+                        {item.title}
+                      </span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-2">
+                      <span className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+                        {formatRecentWhen(item.when)}
+                      </span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Remover conversa"
+                    onClick={() => {
+                      remove(item.id)
+                      toast.success("Conversa removida.")
+                    }}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-foreground/[0.06] hover:text-foreground focus-visible:opacity-100 group-hover/recent:opacity-100"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        {/* Pipeline — somente no estado vazio */}
+        {!hasMessages ? (
+          <div className="mt-12">
+            <ol className="flex flex-wrap items-center justify-center gap-x-8 gap-y-3 sm:gap-x-12">
+              {PIPELINE.map(({ n, label }) => (
+                <li key={n} className="flex items-baseline gap-2">
+                  <span className="font-mono text-[12px] tabular-nums text-muted-foreground/80">
+                    {n}
+                  </span>
+                  <span className="text-[13px] font-medium text-foreground">
+                    {label}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        ) : null}
+      </div>
+    </section>
   )
 }
 
 // ============================================================
 // Sub-componentes
 // ============================================================
+
+function ActiveHeader({
+  isStreaming,
+  count,
+  activeCase,
+  onNewChat,
+}: {
+  isStreaming: boolean
+  count: number
+  activeCase: CaseEntry | null
+  onNewChat: () => void
+}) {
+  return (
+    <div className="mb-6 flex items-center justify-between gap-3">
+      <div className="flex min-w-0 items-center gap-2">
+        <span
+          aria-hidden
+          className={
+            "h-1.5 w-1.5 rounded-full " +
+            (isStreaming ? "animate-pulse bg-foreground" : "bg-foreground/70")
+          }
+        />
+        <span className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+          {isStreaming ? "Conselho pensando…" : `Sessão ativa · ${count} mensagens`}
+        </span>
+        {activeCase ? (
+          <span className="ml-2 hidden max-w-[260px] truncate rounded-full border border-border/70 bg-background/60 px-2 py-0.5 text-[10px] uppercase tracking-[0.16em] text-muted-foreground sm:inline-block">
+            {activeCase.title}
+          </span>
+        ) : null}
+      </div>
+      <button
+        type="button"
+        onClick={onNewChat}
+        disabled={isStreaming}
+        className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-background/60 px-3 py-1.5 text-[10px] uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground disabled:opacity-40"
+      >
+        <Plus className="h-3 w-3" /> Nova conversa
+      </button>
+    </div>
+  )
+}
+
+function MessageBubble({ message }: { message: UIMessage }) {
+  const text = getMessageText(message)
+  const isUser = message.role === "user"
+  return (
+    <li
+      className={"flex gap-3 " + (isUser ? "flex-row-reverse" : "flex-row")}
+    >
+      <span
+        aria-hidden
+        className={
+          "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border " +
+          (isUser
+            ? "border-border/80 bg-secondary/60 text-foreground"
+            : "border-foreground/25 bg-foreground/[0.06] text-foreground")
+        }
+      >
+        {isUser ? (
+          <User className="h-3.5 w-3.5" />
+        ) : (
+          <Sparkles className="h-3.5 w-3.5" />
+        )}
+      </span>
+      <div
+        className={
+          "max-w-[80%] rounded-2xl border px-4 py-3 text-sm leading-relaxed " +
+          (isUser
+            ? "border-border/80 bg-secondary/40 text-foreground"
+            : "border-border/60 bg-background/70 text-foreground")
+        }
+      >
+        <p className="whitespace-pre-wrap">{text}</p>
+      </div>
+    </li>
+  )
+}
+
+function ThinkingBubble() {
+  return (
+    <li className="flex gap-3">
+      <span
+        aria-hidden
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-foreground/25 bg-foreground/[0.06] text-foreground"
+      >
+        <Sparkles className="h-3.5 w-3.5" />
+      </span>
+      <div className="rounded-2xl border border-border/60 bg-background/70 px-4 py-3 text-sm text-muted-foreground">
+        <span className="inline-flex items-center gap-2">
+          <Loader2 className="h-3 w-3 animate-spin" />
+          Articulando resposta…
+        </span>
+      </div>
+    </li>
+  )
+}
 
 function FooterTool({
   icon: Icon,
@@ -917,7 +1117,6 @@ function FooterTool({
   )
 }
 
-/** Pop genérico — botão que abre um painel ancorado abaixo. */
 function Pop({
   trigger,
   children,
@@ -1139,7 +1338,22 @@ function SourcesTool({
               : "text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground")
           }
         >
-          <Library className="h-3.5 w-3.5" />
+          <span aria-hidden className="inline-flex h-3.5 w-3.5 items-center justify-center">
+            {/* ícone "biblioteca" minimalista */}
+            <svg
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+              className="h-3.5 w-3.5"
+              aria-hidden
+            >
+              <rect x="2.5" y="2.5" width="2.4" height="11" rx="0.6" />
+              <rect x="6.4" y="2.5" width="2.4" height="11" rx="0.6" />
+              <path d="M10.6 3.2l2.7 0.7-2.6 9.7-2.7-0.7z" />
+            </svg>
+          </span>
           <span>Fontes{count > 0 ? ` (${count})` : ""}</span>
         </span>
       )}
@@ -1147,11 +1361,11 @@ function SourcesTool({
       {() => (
         <div className="p-1.5">
           <p className="px-3 py-2 text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-            Habilitar fontes
+            Fontes habilitadas
           </p>
           <ul className="flex flex-col">
             {INTEGRATIONS.map((it) => {
-              const active = activeIds.has(it.id)
+              const on = activeIds.has(it.id)
               return (
                 <li key={it.id}>
                   <button
@@ -1159,14 +1373,19 @@ function SourcesTool({
                     onClick={() => onToggle(it.id)}
                     className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-foreground/[0.04]"
                   >
-                    <span className="flex items-center gap-2">
-                      <span aria-hidden className={"h-1.5 w-1.5 rounded-full " + it.dot} />
-                      <span className="text-[13px] text-foreground">{it.label}</span>
+                    <span className="inline-flex items-center gap-2">
+                      <span
+                        aria-hidden
+                        className={"h-1.5 w-1.5 rounded-full " + it.dot}
+                      />
+                      <span className="text-[13px] text-foreground">
+                        {it.label}
+                      </span>
                     </span>
-                    {active ? (
+                    {on ? (
                       <Check className="h-3.5 w-3.5 text-foreground" />
                     ) : (
-                      <Plus className="h-3.5 w-3.5 text-foreground/45" />
+                      <Plus className="h-3.5 w-3.5 text-foreground/40" />
                     )}
                   </button>
                 </li>
