@@ -291,6 +291,7 @@ export default function ArchitectPage() {
         <div className="lg:col-span-7 xl:col-span-8">
           <SitePreview
             html={html}
+            onHtmlChange={setHtml}
             loading={loading}
             error={error}
             firmName={firmName}
