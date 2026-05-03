@@ -705,13 +705,27 @@ export default function ArchitectPage() {
             </div>
           ) : null}
 
-          {/* Edição via IA — só aparece quando há um site para editar */}
+          {/* Edição via IA — só aparece quando há um site para editar.
+              siteId+ownerToken habilitam persistência SÍNCRONA no endpoint:
+              o HTML editado é salvo no banco ANTES da response chegar. */}
           {mode === "edit" ? (
             <AiEditPanel
               html={html}
               firmName={firmName}
               onApply={handleAiEdit}
               disabled={loading}
+              siteId={siteId}
+              ownerToken={ownerToken}
+              onPersisted={(savedHtml) => {
+                // O endpoint já salvou no banco — marca como salvo no
+                // ref para o useEffect de auto-save NÃO disparar PATCH
+                // duplicado pelo mesmo conteúdo. Usamos `savedHtml`
+                // (vindo do response) e não o `html` do closure, porque
+                // setHtml é assíncrono e ainda contém o valor antigo.
+                lastSavedRef.current = { html: savedHtml, firmName }
+                setSaveStatus("saved")
+                setSitesReloadKey((k) => k + 1)
+              }}
             />
           ) : null}
 
