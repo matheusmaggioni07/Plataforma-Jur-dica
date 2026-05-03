@@ -553,15 +553,6 @@ export function SitePreview({
         />
       ) : null}
 
-      {/* ============================ Lista persistida ============================ */}
-      {hydrated && published.length > 0 ? (
-        <PublishedList
-          records={published}
-          activeSlug={activeSlug}
-          onSetActive={(slug) => setActiveSlug(slug)}
-          onDelete={handleDeletePublished}
-        />
-      ) : null}
     </div>
   )
 }
