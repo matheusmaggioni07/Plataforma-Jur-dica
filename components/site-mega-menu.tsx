@@ -72,14 +72,20 @@ export const PLATAFORMA_ITEMS: MenuItem[] = [
       "Sites institucionais para bancas, com SEO jurídico — em horas.",
     href: "#plataforma",
   },
+  {
+    title: "Conselho",
+    description:
+      "Orquestra os seis agentes em um único pedido. Pesquisa, executa e revisa.",
+    href: "#conselho",
+  },
 ]
 
 export const PLATAFORMA_FEATURE: MenuFeature = {
-  eyebrow: "Specter Conselho",
+  eyebrow: "Specter Agents",
   title: "Sete agentes. Uma única banca.",
   description:
     "Os agentes da Specter operam de forma independente e se conectam quando o caso exige — para que você concentre o seu tempo no que apenas o advogado faz.",
-  href: "#plataforma",
+  href: "#conselho",
 }
 
 export const SOLUCOES_ITEMS: MenuItem[] = [
@@ -165,15 +171,17 @@ export function SiteMegaMenu({
       )}
     >
       <div className="mx-auto grid w-full max-w-[1480px] gap-x-12 gap-y-12 px-6 py-14 sm:px-10 lg:grid-cols-[1fr_1fr_minmax(300px,420px)] lg:gap-x-16 lg:px-14 lg:py-16 xl:px-20">
-        {/* Coluna 1: 3 primeiros itens, empilhados */}
+        {/* Coluna 1: 4 primeiros itens (ou 3 em Soluções), empilhados.
+             Em Plataforma temos 7 itens → split 4 + 3. Em Soluções
+             continuam 6 itens → split 3 + 3. */}
         <ul className="flex flex-col gap-10">
-          {items.slice(0, 3).map((item) => (
+          {items.slice(0, items.length > 6 ? 4 : 3).map((item) => (
             <MenuItemRow key={item.title} item={item} onClose={onClose} />
           ))}
         </ul>
-        {/* Coluna 2: 3 últimos itens, empilhados */}
+        {/* Coluna 2: itens restantes */}
         <ul className="flex flex-col gap-10">
-          {items.slice(3, 6).map((item) => (
+          {items.slice(items.length > 6 ? 4 : 3).map((item) => (
             <MenuItemRow key={item.title} item={item} onClose={onClose} />
           ))}
         </ul>
@@ -234,7 +242,7 @@ function FeatureCard({
       <div className="relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-md border border-white/8 bg-gradient-to-b from-white/[0.03] to-transparent">
         {kind === "plataforma" ? (
           <span className="font-serif text-[26px] tracking-[-0.012em] text-ink-foreground/90">
-            Specter <span className="font-medium">Conselho</span>
+            Specter <span className="font-medium">Agents</span>
           </span>
         ) : (
           <ul className="flex flex-col items-center gap-2">

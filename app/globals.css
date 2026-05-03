@@ -684,6 +684,22 @@
 }
 
 /* ============================================================
+   Specter Agents — cursor piscante no mockup do prompt.
+   Usado via animation arbitrária do Tailwind no specter-agents.
+   ============================================================ */
+
+@keyframes specterCaret {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ============================================================
    Specter splash — transição entre rotas (estilo harvey.ai).
    Card branco e monograma "S" sobem juntos com easing premium.
    ============================================================ */
