@@ -55,16 +55,37 @@ export async function POST(req: Request) {
     const system = buildSystemPrompt(template)
     const prompt = buildUserPrompt(input)
 
-    const { data, usedModel } = await generateLegalJson<SiteContent>({
-      system,
-      prompt,
-      temperature: 0.65,
-      maxOutputTokens: 3800,
-      chain: "html",
-    })
+    // Tenta gerar via IA. Se falhar (cota, timeout, slug inválido, etc.),
+    // ENTREGAMOS MESMO ASSIM um site com a copy padrão derivada dos campos
+    // do form — `sanitizeContent({}, input)` produz uma cópia decente que
+    // o usuário pode editar no painel. Nenhuma falha de IA bloqueia o
+    // produto: o Architect SEMPRE devolve um site renderizável.
+    let aiData: Partial<SiteContent> = {}
+    let usedModel = "fallback:static-template"
+    let usedFallback = true
+    try {
+      const result = await generateLegalJson<SiteContent>({
+        system,
+        prompt,
+        temperature: 0.65,
+        // 2800 tokens é o sweet-spot: cabe o JSON completo do site nos
+        // modelos free menores sem truncar (motivo principal de falhas
+        // antes — modelos com output cap ~3K cortavam o JSON antes de
+        // fechar e o parser retornava null em sequência).
+        maxOutputTokens: 2800,
+        chain: "html",
+      })
+      aiData = result.data
+      usedModel = result.usedModel
+      usedFallback = false
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      console.log("[v0] architect IA falhou, usando fallback estático:", msg)
+      // Mantém aiData vazio → sanitizeContent preenche tudo com defaults.
+    }
 
     // Aplica fallbacks defensivos para o caso do modelo omitir campos.
-    const safeContent = sanitizeContent(data, input)
+    const safeContent = sanitizeContent(aiData, input)
     const html = renderSite(input.templateId, safeContent)
 
     // Registra atividade e arquiva o HTML gerado APÓS a Response — `after()`
@@ -103,7 +124,7 @@ export async function POST(req: Request) {
     })
 
     return Response.json(
-      { html, usedModel, content: safeContent },
+      { html, usedModel, content: safeContent, usedFallback },
       { status: 200, headers: { "Cache-Control": "no-store" } },
     )
   } catch (err) {

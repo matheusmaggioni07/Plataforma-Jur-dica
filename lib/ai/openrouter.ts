@@ -593,7 +593,21 @@ export async function generateLegalText(
 
   const temperature = opts.temperature ?? 0.55
   const maxTokens = opts.maxOutputTokens ?? 2200
-  const chain = liveCandidates(STREAM_CHAINS[opts.chain ?? "default"])
+  const chainId = opts.chain ?? "default"
+  let chain = liveCandidates(STREAM_CHAINS[chainId])
+
+  // Auto-recovery (igual generateLegalJson): se a chain inteira estiver em
+  // cooldown, reseta para forçar retry — evita que falhas transientes
+  // antigas bloqueiem todas as gerações por 1h.
+  if (chain.length === 0) {
+    console.log(
+      `[v0] ai chain '${chainId}' inteira em cooldown — resetando cooldowns para forçar retry`,
+    )
+    for (const c of STREAM_CHAINS[chainId]) {
+      cooldownRegistry.delete(labelOf(c))
+    }
+    chain = liveCandidates(STREAM_CHAINS[chainId])
+  }
 
   for (const candidate of chain) {
     const lm = resolveModel(candidate)
@@ -647,7 +661,21 @@ export async function generateLegalJson<T = unknown>(
 
   const temperature = opts.temperature ?? 0.6
   const maxTokens = opts.maxOutputTokens ?? 3500
-  const chain = liveCandidates(STREAM_CHAINS[opts.chain ?? "default"])
+  const chainId = opts.chain ?? "default"
+  let chain = liveCandidates(STREAM_CHAINS[chainId])
+
+  // Auto-recovery: se TODOS os modelos da chain estão em cooldown, reseta os
+  // cooldowns desses modelos e tenta novamente. Isso evita o cenário em que
+  // alguns 400/timeouts acumulam cooldowns de 1h e bloqueiam toda a chain.
+  if (chain.length === 0) {
+    console.log(
+      `[v0] ai chain '${chainId}' inteira em cooldown — resetando cooldowns para forçar retry`,
+    )
+    for (const c of STREAM_CHAINS[chainId]) {
+      cooldownRegistry.delete(labelOf(c))
+    }
+    chain = liveCandidates(STREAM_CHAINS[chainId])
+  }
 
   for (const candidate of chain) {
     const lm = resolveModel(candidate)
