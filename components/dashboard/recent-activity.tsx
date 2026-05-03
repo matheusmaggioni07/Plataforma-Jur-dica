@@ -21,6 +21,31 @@ const MODULE_LABEL: Record<string, string> = {
 }
 
 /**
+ * Resolve o destino do clique no card de atividade, com base no módulo
+ * que produziu o evento. Cada módulo tem seu próprio editor:
+ *
+ *   - architect → /dashboard/architect?siteId=<id>  (editor de site)
+ *   - demais    → /dashboard/peca/<event_id>        (editor de peças)
+ *
+ * Se a atividade do Architect ainda não tiver `siteId` no meta (eventos
+ * legados pré-backfill), caímos no Architect "raiz" sem siteId — o
+ * usuário pode escolher na lista "Meus sites".
+ */
+function hrefForActivity(a: ActivityEvent): string {
+  if (a.module === "architect") {
+    const meta = a.meta ?? {}
+    const siteId =
+      typeof (meta as Record<string, unknown>).siteId === "string"
+        ? ((meta as Record<string, unknown>).siteId as string)
+        : null
+    return siteId
+      ? `/dashboard/architect?siteId=${encodeURIComponent(siteId)}`
+      : "/dashboard/architect"
+  }
+  return `/dashboard/peca/${a.id}`
+}
+
+/**
  * Feed "Atividade recente" em tempo real.
  * - Tick interno a cada 30 s para atualizar o "há X min" sem refetch
  * - Subscribe a INSERTs em activity_events (via useActivityFeed)
@@ -61,7 +86,7 @@ export function RecentActivity({ initial }: Props) {
             return (
               <li key={a.id} className="flex min-w-0">
                 <Link
-                  href={`/dashboard/peca/${a.id}`}
+                  href={hrefForActivity(a)}
                   className="group flex min-w-0 flex-1 flex-col gap-2 p-4 transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none"
                   aria-label={`Abrir ${a.title}`}
                 >
