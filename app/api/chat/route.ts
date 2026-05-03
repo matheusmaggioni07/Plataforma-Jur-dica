@@ -50,6 +50,13 @@ Regras absolutas:
       messages,
       temperature: 0.5,
       chain: "chat",
+      // 8000 tokens = ~6000 palavras de saída.
+      // O default da chain "chat" é 1500, que estava cortando
+      // respostas longas (recomendações estratégicas, peças,
+      // listas com 5+ itens) no meio da palavra. 8000 cobre
+      // confortavelmente qualquer resposta jurídica detalhada
+      // sem custo adicional (modelos free do OpenRouter).
+      maxOutputTokens: 8000,
     })
     return response
   } catch (err) {
