@@ -4,6 +4,7 @@ import { IntroStatement } from "@/components/intro-statement"
 import { Solutions } from "@/components/solutions"
 import { Stats } from "@/components/stats"
 import { Features } from "@/components/features"
+import { SpecterAgents } from "@/components/specter-agents"
 import { Testimonial } from "@/components/testimonial"
 import { Security } from "@/components/security"
 import { Manifesto } from "@/components/manifesto"
@@ -19,10 +20,11 @@ import { SiteFooter } from "@/components/site-footer"
  *    3. Solutions (cream)     — palavras gigantes rotativas
  *    4. Stats (ink)           — métricas em números enormes
  *    5. Features (cream)      — 6 produtos em grid editorial
- *    6. Testimonial (cream)   — citação grande + foto retrato
- *    7. Security (ink)        — selos de conformidade
- *    8. Manifesto (cream)     — manifesto institucional
- *    9. CTA + Footer (ink)    — banda escura final
+ *    6. Specter Agents (cream)— Conselho que orquestra os agentes
+ *    7. Testimonial (cream)   — citação grande + foto retrato
+ *    8. Security (ink)        — selos de conformidade
+ *    9. Manifesto (cream)     — manifesto institucional
+ *   10. CTA + Footer (ink)    — banda escura final
  */
 export default function Page() {
   return (
@@ -34,6 +36,7 @@ export default function Page() {
         <Solutions />
         <Stats />
         <Features />
+        <SpecterAgents />
         <Testimonial />
         <Security />
         <Manifesto />
