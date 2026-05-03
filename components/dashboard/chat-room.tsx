@@ -72,30 +72,46 @@ interface CaseEntry {
   id: string
   title: string
   meta: string
+  /** ISO timestamp da criação — usado para ordenar (mais recentes no topo). */
+  createdAt: number
 }
 
-const CASES: CaseEntry[] = [
-  {
-    id: "resp-1987654",
-    title: "REsp 1.987.654/SP — Revisão de juros",
-    meta: "Cível · STJ · Pessoa física",
-  },
-  {
-    id: "trab-0034521",
-    title: "RTOrd 0034521-22 — Vínculo empregatício",
-    meta: "Trabalhista · 4ª VT Curitiba",
-  },
-  {
-    id: "tut-0098712",
-    title: "Tutela 0098712-09 — Possessória",
-    meta: "Cível · Comarca de Niterói",
-  },
-  {
-    id: "exec-0123456",
-    title: "Execução 0123456-78 — Fraude",
-    meta: "Cível · TJSP · Em fase de bens",
-  },
-]
+/**
+ * Persistência local dos casos cadastrados pelo advogado.
+ * Não há mocks — o usuário só vê o que ele mesmo cadastrou.
+ * Limite generoso de 50 casos para não estourar o quota do localStorage.
+ */
+const CASES_STORAGE_KEY = "specter:conselho:cases"
+const CASES_MAX = 50
+
+function loadCases(): CaseEntry[] {
+  if (typeof window === "undefined") return []
+  try {
+    const raw = window.localStorage.getItem(CASES_STORAGE_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter(
+      (c): c is CaseEntry =>
+        c &&
+        typeof c.id === "string" &&
+        typeof c.title === "string" &&
+        typeof c.meta === "string" &&
+        typeof c.createdAt === "number",
+    )
+  } catch {
+    return []
+  }
+}
+
+function saveCases(cases: CaseEntry[]) {
+  if (typeof window === "undefined") return
+  try {
+    window.localStorage.setItem(CASES_STORAGE_KEY, JSON.stringify(cases))
+  } catch {
+    /* quota — silencioso */
+  }
+}
 
 interface PromptTemplate {
   label: string
@@ -401,13 +417,54 @@ function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
 
 export function ChatRoom({ userName }: { userName: string }) {
   const [input, setInput] = useState("")
-  const [activeCase, setActiveCase] = useState<CaseEntry | null>(null)
+  // Casos cadastrados pelo advogado — começa vazio, persiste no localStorage.
+  // Hidrata do storage no mount para evitar mismatch SSR.
+  const [cases, setCases] = useState<CaseEntry[]>([])
+  const [casesHydrated, setCasesHydrated] = useState(false)
+  // ID do caso ativo (não o objeto) — sobrevive a recarregamento e
+  // automaticamente "desselect" quando o caso é deletado.
+  const [activeCaseId, setActiveCaseId] = useState<string | null>(null)
+
   const [activeIntegrations, setActiveIntegrations] = useState<Set<string>>(
     () => new Set(),
   )
   const [refining, setRefining] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [dictating, setDictating] = useState(false)
+
+  // Hidrata casos do localStorage uma vez.
+  useEffect(() => {
+    setCases(loadCases())
+    setCasesHydrated(true)
+  }, [])
+
+  // Persiste sempre que a lista muda (após hidratação).
+  useEffect(() => {
+    if (casesHydrated) saveCases(cases)
+  }, [cases, casesHydrated])
+
+  const activeCase = useMemo<CaseEntry | null>(
+    () => cases.find((c) => c.id === activeCaseId) ?? null,
+    [cases, activeCaseId],
+  )
+
+  const addCase = (title: string, meta: string): CaseEntry => {
+    const trimmedTitle = title.trim()
+    const trimmedMeta = meta.trim()
+    const newCase: CaseEntry = {
+      id: `case-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      title: trimmedTitle,
+      meta: trimmedMeta,
+      createdAt: Date.now(),
+    }
+    setCases((prev) => [newCase, ...prev].slice(0, CASES_MAX))
+    return newCase
+  }
+
+  const removeCase = (id: string) => {
+    setCases((prev) => prev.filter((c) => c.id !== id))
+    if (activeCaseId === id) setActiveCaseId(null)
+  }
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
@@ -660,7 +717,23 @@ export function ChatRoom({ userName }: { userName: string }) {
       <div className="rounded-2xl border border-border/80 bg-card/80 shadow-[0_1px_0_rgba(0,0,0,0.02),0_8px_28px_-12px_rgba(0,0,0,0.08)] backdrop-blur-sm">
         {/* Header: cliente + prompts */}
         <div className="flex items-center justify-between border-b border-border/50 px-4 py-2.5">
-          <CasePicker value={activeCase} onChange={setActiveCase} />
+              <CasePicker
+                cases={cases}
+                value={activeCase}
+                onChange={(c) => setActiveCaseId(c?.id ?? null)}
+                onCreate={(title, meta) => {
+                  const created = addCase(title, meta)
+                  setActiveCaseId(created.id)
+                  toast.success(`Caso ativo: ${created.title}`)
+                }}
+                onDelete={(id) => {
+                  const removed = cases.find((c) => c.id === id)
+                  removeCase(id)
+                  if (removed) {
+                    toast.success(`Caso "${removed.title}" excluído.`)
+                  }
+                }}
+              />
           <PromptPicker
             onPick={(t) => {
               setInput(t)
@@ -1144,16 +1217,22 @@ function Pop({
 }
 
 function CasePicker({
+  cases,
   value,
   onChange,
+  onCreate,
+  onDelete,
 }: {
+  cases: CaseEntry[]
   value: CaseEntry | null
   onChange: (v: CaseEntry | null) => void
+  onCreate: (title: string, meta: string) => void
+  onDelete: (id: string) => void
 }) {
   return (
     <Pop
       align="left"
-      panelClassName="w-[320px]"
+      panelClassName="w-[340px]"
       trigger={(open) => (
         <button
           type="button"
@@ -1176,72 +1255,217 @@ function CasePicker({
       )}
     >
       {(close) => (
-        <div className="p-1.5">
-          <p className="px-3 py-2 text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-            Selecionar caso
+        <CasePickerContent
+          cases={cases}
+          value={value}
+          onChange={onChange}
+          onCreate={onCreate}
+          onDelete={onDelete}
+          close={close}
+        />
+      )}
+    </Pop>
+  )
+}
+
+function CasePickerContent({
+  cases,
+  value,
+  onChange,
+  onCreate,
+  onDelete,
+  close,
+}: {
+  cases: CaseEntry[]
+  value: CaseEntry | null
+  onChange: (v: CaseEntry | null) => void
+  onCreate: (title: string, meta: string) => void
+  onDelete: (id: string) => void
+  close: () => void
+}) {
+  // Modo "criar caso novo" aberto inline dentro do popover.
+  const [creating, setCreating] = useState(false)
+  const [titleInput, setTitleInput] = useState("")
+  const [metaInput, setMetaInput] = useState("")
+  const titleRef = useRef<HTMLInputElement | null>(null)
+
+  useEffect(() => {
+    if (creating) {
+      // dá tempo do input montar
+      requestAnimationFrame(() => titleRef.current?.focus())
+    }
+  }, [creating])
+
+  const handleSubmit = () => {
+    const trimmed = titleInput.trim()
+    if (trimmed.length < 3) {
+      toast.error("Informe um identificador para o caso (ex.: 0012345-67/SP).")
+      return
+    }
+    onCreate(trimmed, metaInput.trim())
+    setTitleInput("")
+    setMetaInput("")
+    setCreating(false)
+    close()
+  }
+
+  if (creating) {
+    return (
+      <div className="p-3">
+        <div className="flex items-center justify-between px-1 pb-2.5">
+          <p className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+            Novo caso
           </p>
-          <ul className="flex flex-col">
-            {CASES.map((c) => {
-              const selected = value?.id === c.id
-              return (
-                <li key={c.id}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onChange(c)
-                      close()
-                      toast.success(`Caso ativo: ${c.title}`)
-                    }}
-                    className="flex w-full items-start justify-between gap-3 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-foreground/[0.04]"
-                  >
-                    <span className="min-w-0">
-                      <span className="block truncate text-[13px] text-foreground">
-                        {c.title}
-                      </span>
-                      <span className="block truncate text-[11px] text-muted-foreground">
-                        {c.meta}
-                      </span>
-                    </span>
-                    {selected ? (
-                      <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-foreground" />
-                    ) : null}
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
-          <div className="mt-1 flex items-center justify-between border-t border-border/60 px-1 pt-2">
-            {value ? (
-              <button
-                type="button"
-                onClick={() => {
-                  onChange(null)
-                  close()
-                }}
-                className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[11.5px] text-muted-foreground transition-colors hover:bg-foreground/[0.04] hover:text-foreground"
-              >
-                <X className="h-3 w-3" /> Remover seleção
-              </button>
-            ) : (
-              <span />
-            )}
+          <button
+            type="button"
+            onClick={() => setCreating(false)}
+            className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-foreground/[0.04] hover:text-foreground"
+            aria-label="Voltar"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+        <div className="flex flex-col gap-2.5">
+          <label className="flex flex-col gap-1">
+            <span className="text-[10.5px] uppercase tracking-[0.18em] text-muted-foreground">
+              Identificação <span className="text-foreground">*</span>
+            </span>
+            <input
+              ref={titleRef}
+              type="text"
+              value={titleInput}
+              onChange={(e) => setTitleInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault()
+                  handleSubmit()
+                }
+              }}
+              placeholder="ex.: 0012345-67.2024.8.26.0100 — Cliente XYZ"
+              className="w-full rounded-md border border-border/70 bg-background px-2.5 py-1.5 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-foreground/50"
+              maxLength={120}
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-[10.5px] uppercase tracking-[0.18em] text-muted-foreground">
+              Observação
+            </span>
+            <input
+              type="text"
+              value={metaInput}
+              onChange={(e) => setMetaInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault()
+                  handleSubmit()
+                }
+              }}
+              placeholder="ex.: Cível · TJSP · Pessoa física"
+              className="w-full rounded-md border border-border/70 bg-background px-2.5 py-1.5 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-foreground/50"
+              maxLength={120}
+            />
+          </label>
+          <div className="flex items-center justify-end gap-2 pt-1">
             <button
               type="button"
-              onClick={() => {
-                close()
-                toast.info("Novo caso em breve.", {
-                  description:
-                    "Cadastro de casos novos chega na próxima sprint.",
-                })
-              }}
-              className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[11.5px] text-foreground transition-colors hover:bg-foreground/[0.04]"
+              onClick={() => setCreating(false)}
+              className="rounded-md px-2.5 py-1.5 text-[12px] text-muted-foreground transition-colors hover:bg-foreground/[0.04] hover:text-foreground"
             >
-              <Plus className="h-3 w-3" /> Novo caso
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={handleSubmit}
+              className="inline-flex items-center gap-1 rounded-md bg-foreground px-3 py-1.5 text-[12px] font-medium text-background transition-opacity hover:opacity-90"
+            >
+              Criar caso
             </button>
           </div>
         </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="p-1.5">
+      <p className="px-3 py-2 text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+        Selecionar caso
+      </p>
+      {cases.length === 0 ? (
+        <div className="px-3 pb-1 pt-1">
+          <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+            Você ainda não cadastrou nenhum caso. Crie o primeiro abaixo.
+          </p>
+        </div>
+      ) : (
+        <ul className="flex flex-col">
+          {cases.map((c) => {
+            const selected = value?.id === c.id
+            return (
+              <li key={c.id} className="group/case relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChange(c)
+                    close()
+                    toast.success(`Caso ativo: ${c.title}`)
+                  }}
+                  className="flex w-full items-start justify-between gap-3 rounded-lg px-3 py-2.5 pr-9 text-left transition-colors hover:bg-foreground/[0.04]"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-[13px] text-foreground">
+                      {c.title}
+                    </span>
+                    {c.meta ? (
+                      <span className="block truncate text-[11px] text-muted-foreground">
+                        {c.meta}
+                      </span>
+                    ) : null}
+                  </span>
+                  {selected ? (
+                    <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-foreground" />
+                  ) : null}
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onDelete(c.id)
+                  }}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground/0 transition-colors hover:bg-foreground/[0.06] hover:text-foreground group-hover/case:text-muted-foreground/70 focus-visible:text-muted-foreground/70"
+                  aria-label={`Excluir caso ${c.title}`}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </li>
+            )
+          })}
+        </ul>
       )}
-    </Pop>
+      <div className="mt-1 flex items-center justify-between border-t border-border/60 px-1 pt-2">
+        {value ? (
+          <button
+            type="button"
+            onClick={() => {
+              onChange(null)
+              close()
+            }}
+            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[11.5px] text-muted-foreground transition-colors hover:bg-foreground/[0.04] hover:text-foreground"
+          >
+            <X className="h-3 w-3" /> Remover seleção
+          </button>
+        ) : (
+          <span />
+        )}
+        <button
+          type="button"
+          onClick={() => setCreating(true)}
+          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[11.5px] text-foreground transition-colors hover:bg-foreground/[0.04]"
+        >
+          <Plus className="h-3 w-3" /> Novo caso
+        </button>
+      </div>
+    </div>
   )
 }
 
