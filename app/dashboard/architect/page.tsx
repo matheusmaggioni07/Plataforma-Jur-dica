@@ -281,6 +281,14 @@ export default function ArchitectPage() {
 
       const data = await res.json().catch(() => null)
 
+      // Cada nova geração é um SITE NOVO — limpamos o vínculo com o draft
+      // anterior antes de salvar, senão o auto-save sobrescreveria o site
+      // antigo.
+      setSiteId(null)
+      setOwnerToken(null)
+      lastSavedRef.current = null
+      setSaveStatus("idle")
+
       // Caminho feliz: server entregou HTML válido (com IA ou fallback do server).
       if (res.ok && data?.html) {
         setHtml(data.html)
@@ -290,6 +298,9 @@ export default function ArchitectPage() {
               "A IA está indisponível no momento — entregamos o site com a copy padrão. Edite à vontade no painel Código.",
           })
         }
+        // Persiste o draft inicial em background para que apareça em
+        // "Meus sites" e os auto-saves subsequentes possam atualizar.
+        void persistDraft(data.html, firmName)
         return
       }
 
@@ -306,6 +317,7 @@ export default function ArchitectPage() {
         description:
           "Geramos o site localmente com a copy padrão. Edite no painel Código e publique normalmente.",
       })
+      void persistDraft(localHtml, firmName)
     } catch (err) {
       // Exceção de rede / parse — ainda assim entregamos o site local.
       console.log(
@@ -319,6 +331,7 @@ export default function ArchitectPage() {
           description:
             "Site montado localmente com a copy padrão. Edite no painel Código e publique normalmente.",
         })
+        void persistDraft(localHtml, firmName)
       } catch (innerErr) {
         // Se ATÉ o render local falhar, aí sim mostramos erro real.
         const msg =
@@ -340,6 +353,11 @@ export default function ArchitectPage() {
     setContactEmail("")
     setContactPhone("")
     setContactCity("")
+    // Desfaz vínculo com o site persistido — próximo "Construir" cria draft novo.
+    setSiteId(null)
+    setOwnerToken(null)
+    setSaveStatus("idle")
+    lastSavedRef.current = null
   }
 
   return (
@@ -356,6 +374,15 @@ export default function ArchitectPage() {
         }
         description="Escolha um template profissional, descreva a banca e o Architect compila um site institucional completo, autocontido e pronto para deploy. Layouts esculpidos por designers — copy editorial gerada pela IA."
       />
+
+      {/* ===================== Meus sites — picker ===================== */}
+      <div className="px-4 sm:px-6 lg:px-8">
+        <MySitesPanel
+          reloadKey={sitesReloadKey}
+          activeSiteId={siteId}
+          onLoadSite={handleLoadSite}
+        />
+      </div>
 
       <div className="grid gap-5 px-4 py-6 sm:px-6 sm:py-8 lg:grid-cols-12 lg:px-8">
         {/* ===================== Coluna esquerda — Form ===================== */}
@@ -540,8 +567,26 @@ export default function ArchitectPage() {
           </div>
         </form>
 
-        {/* ===================== Coluna direita — Preview ===================== */}
-        <div className="lg:col-span-7 xl:col-span-8">
+        {/* ===================== Coluna direita — Preview + IA ===================== */}
+        <div className="flex min-w-0 flex-col gap-4 lg:col-span-7 xl:col-span-8">
+          {/* Indicador discreto de auto-save — só aparece quando há draft */}
+          {siteId ? (
+            <div className="flex flex-wrap items-center gap-3 rounded-md border border-border/60 bg-background/40 px-3 py-2 text-[11px] text-muted-foreground">
+              <SaveBadge status={saveStatus} />
+              <span className="text-muted-foreground/70">
+                Rascunho salvo automaticamente — vinculado a este site.
+              </span>
+            </div>
+          ) : null}
+
+          {/* Edição via IA por linguagem natural */}
+          <AiEditPanel
+            html={html}
+            firmName={firmName}
+            onApply={handleAiEdit}
+            disabled={loading}
+          />
+
           <SitePreview
             html={html}
             onHtmlChange={setHtml}
@@ -552,6 +597,45 @@ export default function ArchitectPage() {
         </div>
       </div>
     </>
+  )
+}
+
+/* ============================== Save badge ============================== */
+
+function SaveBadge({
+  status,
+}: {
+  status: "idle" | "pending" | "saving" | "saved" | "error"
+}) {
+  if (status === "saving" || status === "pending") {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-foreground">
+        <Loader2 className="h-3 w-3 animate-spin" />
+        Salvando…
+      </span>
+    )
+  }
+  if (status === "error") {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-destructive">
+        <CloudOff className="h-3 w-3" />
+        Erro ao salvar
+      </span>
+    )
+  }
+  if (status === "saved") {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-foreground">
+        <Cloud className="h-3 w-3" />
+        Salvo
+      </span>
+    )
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 text-muted-foreground/70">
+      <Cloud className="h-3 w-3" />
+      Aguardando
+    </span>
   )
 }
 
