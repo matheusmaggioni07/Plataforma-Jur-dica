@@ -13,7 +13,6 @@ import { DefaultChatTransport, type UIMessage } from "ai"
 import { toast } from "sonner"
 import {
   ArrowUp,
-  AtSign,
   Check,
   ChevronDown,
   FileText,
@@ -521,23 +520,6 @@ export function ChatRoom({ userName }: { userName: string }) {
     })
   }
 
-  const insertAtCursor = (snippet: string) => {
-    const ta = textareaRef.current
-    if (!ta) {
-      setInput((v) => v + snippet)
-      return
-    }
-    const start = ta.selectionStart ?? input.length
-    const end = ta.selectionEnd ?? input.length
-    const next = input.slice(0, start) + snippet + input.slice(end)
-    setInput(next)
-    requestAnimationFrame(() => {
-      ta.focus()
-      const pos = start + snippet.length
-      ta.setSelectionRange(pos, pos)
-    })
-  }
-
   // ── Aprimorar ──────────────────────────────────────────────
   const handleRefine = async () => {
     const value = input.trim()
@@ -718,15 +700,9 @@ export function ChatRoom({ userName }: { userName: string }) {
               activeIds={activeIntegrations}
               onToggle={toggleIntegration}
             />
-            <span className="mx-1 hidden h-4 w-px bg-border/80 sm:inline-block" />
-            <FooterTool
-              icon={AtSign}
-              label="Mencionar"
-              onClick={() => insertAtCursor("@")}
-              hideOnMobile
-            />
-            <FooterTool
-              icon={refining ? Loader2 : Wand2}
+              <span className="mx-1 hidden h-4 w-px bg-border/80 sm:inline-block" />
+              <FooterTool
+                icon={refining ? Loader2 : Wand2}
               label="Aprimorar"
               onClick={handleRefine}
               disabled={refining}
