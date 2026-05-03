@@ -1,12 +1,15 @@
 "use client"
 
 import { useState } from "react"
+import { toast } from "sonner"
 import { Loader2, Play, RotateCcw, Sparkles } from "lucide-react"
 import { DashboardTopbar } from "@/components/dashboard/topbar"
 import { PageHeader } from "@/components/dashboard/page-header"
-import { TEMPLATES, type TemplateId } from "@/lib/architect/templates"
+import { TEMPLATES, type TemplateId, type ArchitectInput } from "@/lib/architect/templates"
 import { TemplateCard } from "@/components/architect/template-card"
 import { SitePreview } from "@/components/architect/site-preview"
+import { sanitizeContent } from "@/lib/architect/sanitize"
+import { renderSite } from "@/lib/architect/skeletons"
 
 const TONES = [
   "Sóbrio e premium",
@@ -31,6 +34,31 @@ export default function ArchitectPage() {
   const [html, setHtml] = useState("")
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  /**
+   * Fallback client-side: monta o site direto no browser usando os mesmos
+   * helpers puros do server (`sanitizeContent` + `renderSite`). Garante que
+   * o usuário SEMPRE receba um site renderizável, mesmo que a IA esteja fora,
+   * o backend caia, ou a network quebre. A copy é extraída dos campos do
+   * próprio form — depois ele edita à vontade no painel "Código".
+   */
+  function buildLocallyFromForm(): string {
+    const input: ArchitectInput = {
+      firmName,
+      areas,
+      tone,
+      audience,
+      edge,
+      templateId,
+      includeTeam,
+      includeTestimonials,
+      contactEmail,
+      contactPhone,
+      contactCity,
+    }
+    const safe = sanitizeContent({}, input)
+    return renderSite(templateId, safe)
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -61,17 +89,50 @@ export default function ArchitectPage() {
 
       const data = await res.json().catch(() => null)
 
-      if (!res.ok || !data?.html) {
-        throw new Error(
-          data?.error ||
-            "Não foi possível compilar o site. Tente novamente em alguns segundos.",
-        )
+      // Caminho feliz: server entregou HTML válido (com IA ou fallback do server).
+      if (res.ok && data?.html) {
+        setHtml(data.html)
+        if (data.usedFallback) {
+          toast.info("Site gerado em modo local.", {
+            description:
+              "A IA está indisponível no momento — entregamos o site com a copy padrão. Edite à vontade no painel Código.",
+          })
+        }
+        return
       }
 
-      setHtml(data.html)
+      // Caminho de degradação: server falhou (rede, 503, payload inválido).
+      // Tentamos montar o site localmente no navegador para que o usuário
+      // NUNCA fique travado com "ERRO AO CONSTRUIR".
+      console.log("[v0] architect server falhou, fallback client-side", {
+        status: res.status,
+        body: data,
+      })
+      const localHtml = buildLocallyFromForm()
+      setHtml(localHtml)
+      toast.warning("IA temporariamente indisponível.", {
+        description:
+          "Geramos o site localmente com a copy padrão. Edite no painel Código e publique normalmente.",
+      })
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      setError(msg)
+      // Exceção de rede / parse — ainda assim entregamos o site local.
+      console.log(
+        "[v0] architect fetch fatal, fallback client-side:",
+        err instanceof Error ? err.message : String(err),
+      )
+      try {
+        const localHtml = buildLocallyFromForm()
+        setHtml(localHtml)
+        toast.warning("Sem conexão com a IA.", {
+          description:
+            "Site montado localmente com a copy padrão. Edite no painel Código e publique normalmente.",
+        })
+      } catch (innerErr) {
+        // Se ATÉ o render local falhar, aí sim mostramos erro real.
+        const msg =
+          innerErr instanceof Error ? innerErr.message : String(innerErr)
+        setError(msg)
+      }
     } finally {
       setLoading(false)
     }
