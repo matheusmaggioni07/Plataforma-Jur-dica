@@ -46,14 +46,18 @@ export function Security() {
               Segurança e conformidade
             </p>
             <h2 className="mt-5 font-serif text-[40px] leading-[1.05] tracking-[-0.02em] text-background sm:text-[56px] md:text-[60px]">
-              Padrão de banca,
+              Segurança e controles
               <br />
-              <span className="text-background/55">por padrão.</span>
+              <span className="text-background/55">
+                de nível empresarial.
+              </span>
             </h2>
           </div>
           <p className="self-end text-pretty text-[15px] leading-[1.6] text-background/70 md:text-[16px]">
-            Auditoria contínua, criptografia ponta a ponta, isolamento por
-            banca, SSO e logs de acesso — incluídos por padrão.
+            Specter atende aos mais altos padrões da indústria de segurança e
+            conformidade. Incluímos todos os controles padrão que as equipes
+            corporativas esperam: conformidade com a LGPD, criptografia de
+            ponta a ponta, registros de auditoria e controle de acesso via OAB.
           </p>
         </div>
 
