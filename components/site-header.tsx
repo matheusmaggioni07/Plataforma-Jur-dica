@@ -39,8 +39,14 @@ const MENU_TRIGGERS: { label: string; kind: MenuKind }[] = [
   { label: "Soluções", kind: "solucoes" },
 ]
 
-export function SiteHeader() {
-  const [scrolled, setScrolled] = useState(false)
+/**
+ * @param forceSolid quando true, o header inicia já no estado "scrolled"
+ *  (fundo sólido, texto ink). Necessário para subpáginas (ex.: /plataforma/ross,
+ *  /legal/privacidade) que não têm o vídeo escuro do Hero por trás. Sem isso,
+ *  o header carrega com texto branco sobre cream e fica invisível.
+ */
+export function SiteHeader({ forceSolid = false }: { forceSolid?: boolean } = {}) {
+  const [scrolled, setScrolled] = useState(forceSolid)
   const [openMenu, setOpenMenu] = useState<MenuKind | null>(null)
   // Drawer mobile fullscreen — controlado independentemente do mega-menu
   // desktop. Os dois nunca aparecem juntos porque o trigger hamburguer
@@ -53,6 +59,12 @@ export function SiteHeader() {
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
+    // Em subpáginas (forceSolid) o header já entra sólido e não
+    // depende do scroll — não há hero transparente para revelar.
+    if (forceSolid) {
+      setScrolled(true)
+      return
+    }
     const compute = () => {
       // Threshold ~ 70% da viewport: enquanto a cena do Hero ainda
       // ocupar a maior parte da tela, mantemos o header transparente.
@@ -66,7 +78,7 @@ export function SiteHeader() {
       window.removeEventListener("scroll", compute)
       window.removeEventListener("resize", compute)
     }
-  }, [])
+  }, [forceSolid])
 
   // ESC fecha qualquer menu aberto.
   useEffect(() => {
