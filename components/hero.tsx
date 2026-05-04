@@ -122,16 +122,17 @@ export function Hero() {
           <p className="text-[10.5px] uppercase tracking-[0.24em] text-ink-foreground/55">
             Adotada em
           </p>
-          {["São Paulo", "Brasília", "Rio de Janeiro", "Lisboa", "Miami"].map(
-            (city) => (
-              <span
-                key={city}
-                className="font-serif text-[18px] tracking-[-0.01em] text-ink-foreground/85 sm:text-[20px]"
-              >
-                {city}
-              </span>
-            ),
-          )}
+          {/* Lista enxuta de cidades onde o Specter está em uso real.
+              Mantida em duas praças: Porto Alegre (origem operacional)
+              e São Paulo (mercado-alvo prioritário). */}
+          {["Porto Alegre", "São Paulo"].map((city) => (
+            <span
+              key={city}
+              className="font-serif text-[18px] tracking-[-0.01em] text-ink-foreground/85 sm:text-[20px]"
+            >
+              {city}
+            </span>
+          ))}
         </div>
       </div>
     </section>
