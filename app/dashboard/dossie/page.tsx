@@ -149,7 +149,7 @@ export default function SherlockPage() {
             <span className="font-serif italic text-foreground">Desnuda o devedor.</span>
           </>
         }
-        description="Unidade de inteligência investigativa e busca patrimonial avançada. Para CNPJ: BrasilAPI + ReceitaWS (espelho da Receita Federal) com QSA completo e detecção de laranja. Para CPF: validação oficial pelo algoritmo módulo 11, inferência de região fiscal e cruzamento OSINT em fontes abertas — dados pessoais cadastrais exigem convênio SERPRO ou ofício judicial e NUNCA são inventados. Toda coleta é pública, gratuita e auditável."
+        description="Inteligência investigativa e busca patrimonial. Cruzamento de fontes públicas e auditáveis para CNPJ, CPF e razão social."
       />
 
       <div className="px-6 py-8 lg:px-8">
@@ -158,20 +158,17 @@ export default function SherlockPage() {
           className="sherlock-terminal sherlock-grid relative overflow-hidden rounded-3xl"
           aria-label="Sherlock Intelligence Terminal"
         >
-          {/* Header bar do terminal */}
+          {/* Header bar do terminal — institucional, sem expor stack/APIs.
+              Mantemos apenas o status operacional (LIVE/SECURE) e o pulso de
+              atividade. Nada de listar provedores ou serviços técnicos. */}
           <header className="flex items-center justify-between border-b border-ink-border px-6 py-3 font-mono text-[10px] uppercase tracking-[0.28em] text-ink-muted">
             <div className="flex items-center gap-3">
               <span className="flex h-1.5 w-1.5 rounded-full bg-asset-green animate-sherlock-pulse" />
-              <span>SHERLOCK · OSINT GRID v1.0</span>
+              <span>Sherlock · Intelligence grid</span>
             </div>
             <div className="hidden items-center gap-4 md:flex">
-              <span>BRASILAPI</span>
-              <span>RECEITAWS</span>
-              <span>MINHARECEITA</span>
-              <span>CNPJ.WS</span>
-              <span>OPENCNPJ</span>
-              <span>GOOGLE_CSE</span>
-              <span className="text-asset-green">SECURE · LGPD</span>
+              <span>Live</span>
+              <span className="text-asset-green">Secure · LGPD</span>
             </div>
           </header>
 
@@ -237,15 +234,15 @@ export default function SherlockPage() {
                 />
                 {target && onlyDigits(target).length === 14 ? (
                   <p className="text-[10px] text-asset-green">
-                    {">"} CNPJ detectado · varredura BrasilAPI ativa
+                    {">"} CNPJ detectado · varredura ativa
                   </p>
                 ) : target && onlyDigits(target).length === 11 ? (
                   <p className="text-[10px] text-asset-green">
-                    {">"} CPF detectado · OSINT em modo PF
+                    {">"} CPF detectado · modo pessoa física
                   </p>
                 ) : target ? (
                   <p className="text-[10px] text-ink-muted">
-                    {">"} Modo nome · cruzamento OSINT por razão social
+                    {">"} Modo nome · cruzamento por razão social
                   </p>
                 ) : null}
               </div>
@@ -421,7 +418,7 @@ function EmptyTerminal() {
         </p>
       </div>
       <p className="text-[10px] uppercase tracking-[0.22em] text-ink-muted">
-        {">"} OSINT_GRID:READY{" "}
+        {">"} Pronto{" "}
         <span className="animate-sherlock-blink">_</span>
       </p>
     </div>

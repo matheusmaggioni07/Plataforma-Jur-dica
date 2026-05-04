@@ -40,9 +40,7 @@ export default function SignupPage() {
               Reivindicar acesso.
             </h1>
             <p className="mt-4 max-w-[44ch] text-pretty text-[15px] leading-[1.6] text-muted-foreground">
-              Apresentamos a Specter exclusivamente a escritórios e
-              departamentos jurídicos qualificados. Preencha os dados
-              abaixo e nossa equipe entrará em contato.
+              Acesso reservado a escritórios qualificados.
             </p>
 
             <div className="mt-10">
@@ -94,9 +92,6 @@ export default function SignupPage() {
             <p className="font-serif text-[40px] italic leading-[1.06] tracking-[-0.02em] text-background xl:text-[52px]">
               Bancas que não toleram aproximação.
             </p>
-            <footer className="mt-8 text-[12.5px] tracking-[0.005em] text-background/65">
-              Six módulos. Uma plataforma. Auditável em cada decisão.
-            </footer>
           </blockquote>
 
           <div className="grid grid-cols-2 gap-y-3 text-[10.5px] uppercase tracking-[0.28em] text-background/45">
