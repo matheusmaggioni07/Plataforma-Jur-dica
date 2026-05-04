@@ -2,10 +2,11 @@
 
 import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
-import { ChevronDown } from "lucide-react"
+import { ChevronDown, Menu } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { SpecterLink } from "./specter-link"
 import { SiteMegaMenu, type MenuKind } from "./site-mega-menu"
+import { SiteMobileMenu } from "./site-mobile-menu"
 
 /**
  * Header editorial estilo harvey.ai homepage 2026.
@@ -41,6 +42,10 @@ const MENU_TRIGGERS: { label: string; kind: MenuKind }[] = [
 export function SiteHeader() {
   const [scrolled, setScrolled] = useState(false)
   const [openMenu, setOpenMenu] = useState<MenuKind | null>(null)
+  // Drawer mobile fullscreen — controlado independentemente do mega-menu
+  // desktop. Os dois nunca aparecem juntos porque o trigger hamburguer
+  // só é visível em <md.
+  const [mobileOpen, setMobileOpen] = useState(false)
 
   // Timer compartilhado para forgiving close no hover bridge entre o
   // trigger e o painel. Sem ele, mover o mouse uma fração diagonal
@@ -212,9 +217,10 @@ export function SiteHeader() {
             ))}
           </nav>
 
-          {/* Actions */}
+          {/* Actions desktop — escondidas em <md, onde o hamburguer
+              assume o controle. */}
           <div
-            className="z-10 ml-auto flex shrink-0 items-center gap-5"
+            className="z-10 ml-auto hidden shrink-0 items-center gap-5 md:flex"
             onMouseEnter={scheduleClose}
           >
             <SpecterLink
@@ -244,6 +250,25 @@ export function SiteHeader() {
               Solicitar demonstração
             </SpecterLink>
           </div>
+
+          {/* Hamburguer mobile — visível apenas em <md, alinhado ao
+              canto direito (mirror do harvey.ai). Os dois traços do
+              ícone ficam brancos sobre o vídeo do hero (over-hero) e
+              ink quando a página rola para o cream. */}
+          <button
+            type="button"
+            onClick={() => setMobileOpen(true)}
+            aria-label="Abrir menu"
+            aria-expanded={mobileOpen}
+            className={cn(
+              "z-10 ml-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors md:hidden",
+              scrolled
+                ? "text-foreground hover:bg-foreground/5"
+                : "text-white hover:bg-white/10",
+            )}
+          >
+            <Menu className="h-6 w-6" strokeWidth={1.75} />
+          </button>
         </div>
 
         {/* Mega-menu panel */}
@@ -266,6 +291,13 @@ export function SiteHeader() {
           className="fixed inset-0 z-40 cursor-default bg-ink/50 backdrop-blur-[1px] sm:top-9"
         />
       ) : null}
+
+      {/* Drawer mobile — montado fora do <header> para garantir que
+          cubra inclusive a topbar utility (z-[80] vs. topbar z-[60]). */}
+      <SiteMobileMenu
+        open={mobileOpen}
+        onClose={() => setMobileOpen(false)}
+      />
     </>
   )
 }

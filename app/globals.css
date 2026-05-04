@@ -658,6 +658,34 @@
 }
 
 /* ============================================================
+   Specter mobile drawer — slide-in cinematográfico vindo da direita.
+   Espelha o comportamento do harvey.ai mobile menu.
+   ============================================================ */
+
+@keyframes specterMobileDrawerEnter {
+  0% {
+    opacity: 0;
+    transform: translateX(8%);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.specter-mobile-drawer-enter {
+  animation: specterMobileDrawerEnter 240ms cubic-bezier(0.22, 0.61, 0.36, 1)
+    both;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .specter-mobile-drawer-enter {
+    animation: none !important;
+  }
+}
+
+/* ============================================================
    Specter cookie consent — slide-up suave a partir do bottom.
    ============================================================ */
 
