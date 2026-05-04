@@ -293,7 +293,7 @@ export default function HarveyPage() {
             <span className="font-serif italic text-foreground">vestida para quem vai julgar</span>.
           </>
         }
-        description="Harvey faz pesquisa profunda no rastro documental do magistrado — Lattes, ConJur, Migalhas, JOTA, JusBrasil, Escavador, sites oficiais de tribunais e DataJud do CNJ — e refina a peça à luz dos achados. Você acompanha cada uma das cinco dimensões investigadas em tempo real e recebe Dashboard de Combate, peça refinada e veredito tático."
+        description="Pesquisa profunda do magistrado e refino tático da peça à luz dos achados — em cinco dimensões investigadas em tempo real."
       />
 
       <div className="flex flex-col gap-5 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">

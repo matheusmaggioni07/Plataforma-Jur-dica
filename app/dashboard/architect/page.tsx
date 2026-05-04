@@ -453,7 +453,7 @@ export default function ArchitectPage() {
             <span className="font-serif italic text-foreground">elite jurídica</span>.
           </>
         }
-        description="Escolha um template profissional, descreva a banca e o Architect compila um site institucional completo, autocontido e pronto para deploy. Layouts esculpidos por designers — copy editorial gerada pela IA."
+        description="Sites institucionais autocontidos e prontos para deploy. Layouts esculpidos por designers."
       />
 
       {/* ===================== Meus sites — picker ===================== */}
@@ -490,7 +490,7 @@ export default function ArchitectPage() {
                 Geração de site
               </p>
               <p className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-                Skeleton premium · Copy editorial IA
+                Site institucional · pronto para deploy
               </p>
             </div>
           </div>

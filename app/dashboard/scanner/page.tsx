@@ -476,7 +476,7 @@ export default function SaulPage() {
             <span className="font-serif italic text-foreground">acareação</span>.
           </>
         }
-        description="Saul transcreve audiências e depoimentos com Whisper-large-v3, identifica oradores, cruza o que foi dito com os documentos do processo e devolve mapa de contradições, hesitações, alertas de risco de mentira e perguntas de acareação prontas para a audiência."
+        description="Transcrição precisa de audiências e depoimentos cruzada com os documentos do processo. Mapa de contradições, hesitações, alertas de risco e perguntas de acareação."
       />
 
       <div className="grid gap-5 px-6 py-8 lg:grid-cols-5 lg:px-8">
@@ -500,7 +500,7 @@ export default function SaulPage() {
                 onClick={() => setMode("upload")}
                 icon={<Upload className="h-3.5 w-3.5" />}
                 label="Áudio gravado"
-                hint="Whisper na Groq"
+                hint="Arquivo de áudio"
               />
             </div>
           </div>
@@ -976,11 +976,11 @@ export default function SaulPage() {
                     : "Transcrição Whisper"}
                 </span>
               </div>
-              <span className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
-                {mode === "live"
-                  ? "pt-BR · 16 kHz"
-                  : `pt-BR · ${uploadResult ? formatHMS(Math.round(uploadResult.duration)) : "—"}`}
-              </span>
+                <span className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+                  {mode === "live"
+                    ? "pt-BR"
+                    : `pt-BR · ${uploadResult ? formatHMS(Math.round(uploadResult.duration)) : "—"}`}
+                </span>
             </div>
 
             <div className="flex-1 overflow-y-auto p-5">

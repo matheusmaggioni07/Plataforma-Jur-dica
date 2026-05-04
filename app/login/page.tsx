@@ -52,9 +52,7 @@ export default async function LoginPage({
               Entrar.
             </h1>
             <p className="mt-4 max-w-[44ch] text-pretty text-[15px] leading-[1.6] text-muted-foreground">
-              Use seu e-mail profissional para acessar a plataforma de
-              inteligência jurídica reservada às bancas mais exigentes
-              do Brasil.
+              Acesse com seu e-mail profissional.
             </p>
 
             <div className="mt-10">
@@ -109,9 +107,6 @@ export default async function LoginPage({
             <p className="font-serif text-[40px] italic leading-[1.06] tracking-[-0.02em] text-background xl:text-[52px]">
               A prática leva à perfeição.
             </p>
-            <footer className="mt-8 text-[12.5px] tracking-[0.005em] text-background/65">
-              Specter · IA reservada às bancas de elite.
-            </footer>
           </blockquote>
 
           <div className="flex items-baseline gap-8 text-[10.5px] uppercase tracking-[0.28em] text-background/45">

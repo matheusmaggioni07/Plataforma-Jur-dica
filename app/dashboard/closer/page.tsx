@@ -664,7 +664,7 @@ export default function CloserPage() {
             .
           </>
         }
-        description="Cinco etapas até a peça pronta: escolha a peça, traga os fatos, defina os tribunais alvo, responda às perguntas que a IA faz para entender o caso e revise a estrutura proposta — com jurisprudência real e clicável de fontes oficiais."
+        description="Cinco etapas até a peça pronta — com jurisprudência real e clicável de fontes oficiais."
       />
 
       <div className="px-6 py-8 lg:px-8">

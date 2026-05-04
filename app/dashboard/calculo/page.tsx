@@ -194,7 +194,7 @@ export default function LouisPage() {
             <span className="font-serif italic text-foreground">precisão de centavos</span>.
           </>
         }
-        description="Louis é o calculista forense definitivo. 13 módulos especializados que executam cálculos jurídicos complexos com fundamentação legal e memória analítica pronta para protocolar — sem planilha, sem retrabalho, sem incidente de liquidação."
+        description="Cálculos jurídicos com fundamentação legal e memória analítica pronta para protocolar."
       />
 
       <div className="px-6 py-8 lg:px-8">
