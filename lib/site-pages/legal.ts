@@ -314,7 +314,23 @@ export const legalDocs: Record<string, LegalDoc> = {
   },
 }
 
-export const legalDocList = Object.values(legalDocs)
+/**
+ * Lista ordenada dos documentos jurídicos. Usada por
+ * `app/legal/[doc]/page.tsx` em `generateStaticParams` para pré-renderizar
+ * cada slug em build time. Mantemos a ordem fixa (mesma do footer) para
+ * que o sumário lateral siga a hierarquia natural: Termos -> Privacidade
+ * -> LGPD -> OAB.
+ *
+ * Importante: declarado como literal explícito (não derivado de
+ * Object.values) para que o Turbopack consiga fazer tree-shake correto e
+ * resolver o export estaticamente em build time.
+ */
+export const legalDocList: LegalDoc[] = [
+  legalDocs["termos-de-uso"],
+  legalDocs["privacidade"],
+  legalDocs["lgpd"],
+  legalDocs["conformidade-oab"],
+]
 
 export function getLegalDoc(slug: string): LegalDoc | undefined {
   return legalDocs[slug]
