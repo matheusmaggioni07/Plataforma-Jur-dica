@@ -26,32 +26,102 @@ const geistMono = Geist_Mono({
   display: "swap",
 })
 
+/**
+ * SEO global da Specter.
+ *
+ * O `title` e `description` abaixo são exatamente o copy aprovado para
+ * aparecer nos resultados do Google (modelo Harvey). Mantemos a
+ * descrição idêntica em `description`, `openGraph.description` e
+ * `twitter.description` para que apareça igual no Google, no
+ * WhatsApp/LinkedIn (OG) e no Twitter/X.
+ *
+ * `metadataBase` é obrigatório para o Next.js resolver as URLs
+ * absolutas das imagens OG; aponta para o domínio canônico de produção.
+ */
+const SITE_TITLE =
+  "Specter | Plataforma de IA para serviços jurídicos e profissionais"
+const SITE_DESCRIPTION =
+  "Inteligência artificial jurídica personalizada para escritórios de advocacia e equipes jurídicas corporativas líderes em todo o mundo. Specter cria qualquer peça jurídica e refina com base no perfil do julgador."
+
 export const metadata: Metadata = {
-  title: "Specter — IA projetada para o Direito e os serviços jurídicos.",
-  description:
-    "Specter é a inteligência artificial das bancas de elite. Pesquisa jurídica profunda, geração de peças, análise preditiva de magistrados, cálculos periciais, investigação patrimonial e dossiês completos — em uma plataforma única, segura e auditável.",
+  metadataBase: new URL("https://specter.ia.br"),
+  title: {
+    default: SITE_TITLE,
+    template: "%s | Specter",
+  },
+  description: SITE_DESCRIPTION,
+  applicationName: "Specter",
   generator: "v0.app",
   keywords: [
     "Specter",
+    "Specter IA",
     "Specter AI",
-    "IA jurídica",
-    "inteligência artificial para advogados",
-    "advocacia",
-    "jurisprudência",
-    "análise preditiva",
-    "peças processuais",
-    "direito",
+    "plataforma de IA jurídica",
+    "IA para advogados",
+    "inteligência artificial jurídica",
+    "advocacia com IA",
+    "geração de peças jurídicas",
+    "análise preditiva de julgadores",
+    "pesquisa jurídica com IA",
+    "departamento jurídico",
+    "escritório de advocacia",
   ],
-  openGraph: {
-    title: "Specter — IA para o Direito",
-    description:
-      "A plataforma de IA construída para os escritórios mais exigentes do Brasil.",
-    type: "website",
+  authors: [{ name: "Specter", url: "https://specter.ia.br" }],
+  creator: "Specter",
+  publisher: "Specter",
+  alternates: {
+    canonical: "/",
   },
+  icons: {
+    icon: [
+      { url: "/icon.png", type: "image/png" },
+      { url: "/specter-icon.png", sizes: "512x512", type: "image/png" },
+    ],
+    shortcut: "/icon.png",
+    apple: "/apple-icon.png",
+  },
+  manifest: "/manifest.webmanifest",
+  openGraph: {
+    type: "website",
+    locale: "pt_BR",
+    url: "https://specter.ia.br",
+    siteName: "Specter",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    images: [
+      {
+        url: "/specter-og.jpg",
+        width: 1200,
+        height: 630,
+        alt: "Specter — Plataforma de IA para serviços jurídicos",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    images: ["/specter-og.jpg"],
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
+  },
+  category: "Legal Technology",
 }
 
 export const viewport: Viewport = {
-  themeColor: "#F7F2EA",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#F7F2EA" },
+    { media: "(prefers-color-scheme: dark)", color: "#0A0A0A" },
+  ],
   colorScheme: "light",
 }
 
