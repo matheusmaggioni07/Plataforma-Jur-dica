@@ -8,52 +8,62 @@ import Link from "next/link"
  *  - Filete final com copyright + nota de conformidade
  */
 
+// Cada coluna aponta para uma página real do site Specter (não mais
+// para âncoras da home). As rotas /plataforma/[modulo], /solucoes/[slug]
+// e /legal/[doc] são geradas estaticamente a partir dos dados em
+// lib/site-pages/. Manter labels alinhados a esses slugs.
 const COLUMNS: { title: string; links: { label: string; href: string }[] }[] = [
   {
     title: "Plataforma",
     links: [
-      { label: "Ross", href: "#plataforma" },
-      { label: "Harvey", href: "#plataforma" },
-      { label: "Louis", href: "#plataforma" },
-      { label: "Saul", href: "#plataforma" },
-      { label: "Sherlock", href: "#plataforma" },
-      { label: "Architect", href: "#plataforma" },
+      { label: "Ross", href: "/plataforma/ross" },
+      { label: "Harvey", href: "/plataforma/harvey" },
+      { label: "Louis", href: "/plataforma/louis" },
+      { label: "Saul", href: "/plataforma/saul" },
+      { label: "Sherlock", href: "/plataforma/sherlock" },
+      { label: "Architect", href: "/plataforma/architect" },
     ],
   },
   {
     title: "Soluções",
     links: [
-      { label: "Bancas full-service", href: "#solucoes" },
-      { label: "Boutiques de litígio", href: "#solucoes" },
-      { label: "Departamentos jurídicos", href: "#solucoes" },
-      { label: "Tributário e empresarial", href: "#solucoes" },
+      { label: "Bancas full-service", href: "/solucoes/bancas-full-service" },
+      { label: "Boutiques de litígio", href: "/solucoes/boutiques-de-litigio" },
+      {
+        label: "Departamentos jurídicos",
+        href: "/solucoes/departamentos-juridicos",
+      },
+      {
+        label: "Tributário e empresarial",
+        href: "/solucoes/tributario-e-empresarial",
+      },
     ],
   },
   {
     title: "Empresa",
     links: [
-      { label: "Manifesto", href: "#manifesto" },
-      { label: "Clientes", href: "#clientes" },
-      { label: "Carreiras", href: "#" },
-      { label: "Imprensa", href: "#" },
+      { label: "Manifesto", href: "/manifesto" },
+      { label: "Clientes", href: "/clientes" },
+      { label: "Carreiras", href: "/carreiras" },
+      { label: "Imprensa", href: "/imprensa" },
     ],
   },
   {
     title: "Recursos",
     links: [
-      { label: "Central de ajuda", href: "#" },
-      { label: "Documentação", href: "#" },
-      { label: "Status", href: "#" },
-      { label: "Segurança", href: "#seguranca" },
+      { label: "Central de ajuda", href: "/central-de-ajuda" },
+      { label: "Documentação", href: "/documentacao" },
+      { label: "Status", href: "/status" },
+      { label: "Segurança", href: "/seguranca" },
     ],
   },
   {
     title: "Jurídico",
     links: [
-      { label: "Termos de uso", href: "#" },
-      { label: "Privacidade", href: "#" },
-      { label: "LGPD", href: "#" },
-      { label: "Conformidade OAB", href: "#" },
+      { label: "Termos de uso", href: "/legal/termos-de-uso" },
+      { label: "Privacidade", href: "/legal/privacidade" },
+      { label: "LGPD", href: "/legal/lgpd" },
+      { label: "Conformidade OAB", href: "/legal/conformidade-oab" },
     ],
   },
 ]
@@ -81,12 +91,15 @@ export function SiteFooter() {
                 <ul className="mt-5 flex flex-col gap-3">
                   {col.links.map((l) => (
                     <li key={l.label}>
-                      <a
+                      {/* Usamos next/link para preservar SPA-nav e prefetch
+                          das rotas estáticas geradas em /plataforma, /solucoes
+                          e /legal — todas internas. */}
+                      <Link
                         href={l.href}
                         className="text-[13.5px] text-background/85 transition-colors hover:text-background"
                       >
                         {l.label}
-                      </a>
+                      </Link>
                     </li>
                   ))}
                 </ul>
