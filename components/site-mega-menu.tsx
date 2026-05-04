@@ -35,104 +35,93 @@ export type MenuFeature = {
   href: string
 }
 
+// Cada item agora aponta para a página estática gerada em
+// `app/plataforma/[modulo]/page.tsx`. Os slugs vêm de
+// `lib/site-pages/platform.ts` e batem com os links do footer.
 export const PLATAFORMA_ITEMS: MenuItem[] = [
   {
     title: "Ross",
     description:
       "Da inicial ao recurso especial — em padrão pericial, em segundos.",
-    href: "#plataforma",
+    href: "/plataforma/ross",
   },
   {
     title: "Harvey",
     description:
       "Análise preditiva do magistrado. Calibra a peça ao DNA do julgador.",
-    href: "#plataforma",
+    href: "/plataforma/harvey",
   },
   {
     title: "Louis",
     description:
       "Treze módulos de cálculo pericial. Memória auditável, ano a ano.",
-    href: "#plataforma",
+    href: "/plataforma/louis",
   },
   {
     title: "Saul",
     description:
       "Transcrição forense com diarização. Mapa de contradições pronto.",
-    href: "#plataforma",
+    href: "/plataforma/saul",
   },
   {
     title: "Sherlock",
     description:
       "Investigação patrimonial em rede. Radar de fraude à execução.",
-    href: "#plataforma",
+    href: "/plataforma/sherlock",
   },
   {
     title: "Architect",
     description:
       "Sites institucionais para bancas, com SEO jurídico — em horas.",
-    href: "#plataforma",
-  },
-  {
-    title: "Conselho",
-    description:
-      "Orquestra os seis agentes em um único pedido. Pesquisa, executa e revisa.",
-    href: "#conselho",
+    href: "/plataforma/architect",
   },
 ]
 
 export const PLATAFORMA_FEATURE: MenuFeature = {
   eyebrow: "Specter Agents",
-  title: "Sete agentes. Uma única banca.",
+  title: "Seis agentes. Uma única banca.",
   description:
     "Os agentes da Specter operam de forma independente e se conectam quando o caso exige — para que você concentre o seu tempo no que apenas o advogado faz.",
-  href: "#conselho",
+  href: "/manifesto",
 }
 
+// Os 4 itens batem com os slugs gerados em
+// `lib/site-pages/solutions.ts` e com os links do footer. Mantemos
+// exatamente esse conjunto para que cada clique no menu sempre leve
+// a uma página real e completa — sem surpresas para o usuário.
 export const SOLUCOES_ITEMS: MenuItem[] = [
   {
     title: "Bancas Full-Service",
     description:
       "Escale a operação sem inflar quadro. Padrão pericial em todas as peças, em todas as áreas.",
-    href: "#solucoes",
+    href: "/solucoes/bancas-full-service",
   },
   {
-    title: "Bancas Especializadas",
+    title: "Boutiques de Litígio",
     description:
       "Profundidade técnica em cada nicho. Pesquisa, cálculo e tese no nível do parecer.",
-    href: "#solucoes",
-  },
-  {
-    title: "Advocacia Solo",
-    description:
-      "Concorra com bancas grandes. Specter executa o que antes exigia equipe inteira.",
-    href: "#solucoes",
+    href: "/solucoes/boutiques-de-litigio",
   },
   {
     title: "Departamentos Jurídicos",
     description:
       "Reduza o gasto com escritórios externos. Triagem, parecer e elaboração internalizados.",
-    href: "#solucoes",
+    href: "/solucoes/departamentos-juridicos",
   },
   {
-    title: "Litígio Estratégico",
+    title: "Tributário e Empresarial",
     description:
-      "Da tese à blindagem contra reforma. Calibre a peça ao DNA do julgador.",
-    href: "#solucoes",
-  },
-  {
-    title: "Compliance & Investigação",
-    description:
-      "Investigação patrimonial e due diligence em minutos. Auditável de ponta a ponta.",
-    href: "#solucoes",
+      "Da tese à blindagem contra reforma. Operação fiscal, societária e de contencioso em rede.",
+    href: "/solucoes/tributario-e-empresarial",
   },
 ]
 
 export const SOLUCOES_FEATURE: MenuFeature = {
   eyebrow: "Adotada em",
-  title: "São Paulo · Brasília · Rio · Lisboa · Miami",
+  title: "Porto Alegre · São Paulo",
   description:
     "As bancas mais exigentes do Brasil já operam com Specter para resolver, em segundos, o que antes consumia noites.",
-  href: "#clientes",
+  href: "/clientes",
 }
 
 /**
@@ -171,21 +160,21 @@ export function SiteMegaMenu({
       )}
     >
       <div className="mx-auto grid w-full max-w-[1480px] gap-x-12 gap-y-12 px-6 py-14 sm:px-10 lg:grid-cols-[1fr_1fr_minmax(300px,420px)] lg:gap-x-16 lg:px-14 lg:py-16 xl:px-20">
-        {/* Coluna 1: 4 primeiros itens (ou 3 em Soluções), empilhados.
-             Em Plataforma temos 7 itens → split 4 + 3. Em Soluções
-             continuam 6 itens → split 3 + 3. */}
+        {/* Split 50/50 dos itens entre as duas primeiras colunas:
+             - Plataforma: 6 itens → 3 + 3
+             - Soluções:   4 itens → 2 + 2
+             Math.ceil garante que, em conjuntos ímpares, a primeira
+             coluna fica com 1 item a mais (padrão visual Harvey). */}
         <ul className="flex flex-col gap-10">
-          {items.slice(0, items.length > 6 ? 4 : 3).map((item) => (
+          {items.slice(0, Math.ceil(items.length / 2)).map((item) => (
             <MenuItemRow key={item.title} item={item} onClose={onClose} />
           ))}
         </ul>
-        {/* Coluna 2: itens restantes */}
         <ul className="flex flex-col gap-10">
-          {items.slice(items.length > 6 ? 4 : 3).map((item) => (
+          {items.slice(Math.ceil(items.length / 2)).map((item) => (
             <MenuItemRow key={item.title} item={item} onClose={onClose} />
           ))}
         </ul>
-        {/* Coluna 3: feature card */}
         <FeatureCard feature={feature} kind={kind} onClose={onClose} />
       </div>
     </div>
@@ -209,8 +198,20 @@ function MenuItemRow({
           "text-ink-foreground/90",
         )}
       >
-        <span className="font-serif text-[18px] leading-tight tracking-[-0.012em] text-ink-foreground transition-colors group-hover:text-ink-foreground">
-          {item.title}
+        {/* Título + seta inline, padrão Harvey:
+             a seta começa em opacity 0 e desliza/aparece no hover do
+             grupo, sinalizando que o item é clicável e leva a uma
+             página dedicada. Mantemos a seta na linha-de-base do título
+             usando `inline-block` + `align-baseline` e um leve
+             translate-y para alinhar visualmente com a serifa. */}
+        <span className="flex items-baseline gap-2 font-serif text-[18px] leading-tight tracking-[-0.012em] text-ink-foreground">
+          <span>{item.title}</span>
+          <span
+            aria-hidden="true"
+            className="inline-block translate-x-0 text-[15px] text-ink-foreground/0 transition-all duration-200 group-hover:translate-x-1 group-hover:text-ink-foreground/70"
+          >
+            →
+          </span>
         </span>
         <span className="mt-2 block text-[13px] leading-[1.55] text-ink-foreground/60 transition-colors group-hover:text-ink-foreground/80">
           {item.description}
@@ -246,16 +247,18 @@ function FeatureCard({
           </span>
         ) : (
           <ul className="flex flex-col items-center gap-2">
-            {["São Paulo", "Brasília", "Rio de Janeiro", "Lisboa", "Miami"].map(
-              (c) => (
-                <li
-                  key={c}
-                  className="font-serif text-[15px] tracking-[-0.005em] text-ink-foreground/80"
-                >
-                  {c}
-                </li>
-              ),
-            )}
+            {/* Cidades reais onde Specter está em uso, alinhadas com a
+                faixa "Adotada em" do hero. Mantemos somente Porto
+                Alegre e São Paulo para não inflar a lista com praças
+                inexistentes. */}
+            {["Porto Alegre", "São Paulo"].map((c) => (
+              <li
+                key={c}
+                className="font-serif text-[15px] tracking-[-0.005em] text-ink-foreground/80"
+              >
+                {c}
+              </li>
+            ))}
           </ul>
         )}
       </div>
