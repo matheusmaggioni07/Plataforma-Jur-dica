@@ -1,5 +1,6 @@
 import Link from "next/link"
 import type { Metadata } from "next"
+import { ArrowUpRight } from "lucide-react"
 import { MarketingShell } from "@/components/marketing/marketing-shell"
 import {
   MarketingHero,
@@ -9,45 +10,115 @@ import {
 export const metadata: Metadata = {
   title: "Documentação · Specter",
   description:
-    "Manual editorial e técnico da plataforma Specter para bancas e departamentos jurídicos.",
+    "Referência técnica da Specter: agentes, painel administrativo, integrações via API, automações e deployment do Architect.",
 }
+
+/**
+ * Documentação institucional no estilo harvey.ai/docs:
+ *
+ *  - Hero austero seguindo o padrão MarketingHero usado nas demais páginas
+ *  - Seções por categoria com lista de artigos (titulo + body)
+ *  - Cada artigo é um link silencioso (placeholder href="#") porque o
+ *    conteúdo final virá de um portal Mintlify/Notion no domínio
+ *    docs.specter.com.br. A estrutura aqui já antecipa o IA da doc.
+ *  - Bloco final aponta para o GitHub privado do time de engenharia
+ *    para parceiros integradores.
+ */
 
 const SECTIONS = [
   {
-    title: "Conceito",
-    items: [
-      "Os sete agentes e como o Conselho os orquestra.",
-      "Padrão editorial e tom de voz da banca dentro da plataforma.",
-      "O que é auditável (e o que nunca é gerado por IA).",
+    label: "Plataforma",
+    description:
+      "Como o ecossistema Specter funciona em produção, do login OAB ao orquestrador Conselho.",
+    articles: [
+      {
+        title: "Arquitetura do Conselho.",
+        body: "O orquestrador que coordena Ross, Harvey, Louis, Saul e Sherlock numa única tese.",
+      },
+      {
+        title: "Ciclo de vida de um pedido.",
+        body: "Da gravação ao protocolo: como cada agente herda o contexto da peça anterior.",
+      },
+      {
+        title: "Modelo de tenant por banca.",
+        body: "Isolamento de dados, padrão editorial e biblioteca de jurisprudência da casa.",
+      },
     ],
   },
   {
-    title: "Operação",
-    items: [
-      "Catálogo completo de peças e quando cada uma se aplica.",
-      "Calibração jurimétrica: como ler as cinco dimensões do magistrado.",
-      "Fluxo de audiência ao vivo com Saul.",
-      "Pesquisa patrimonial e cadeia de custódia da prova.",
+    label: "Agentes",
+    description:
+      "Manuais técnicos, parâmetros e janelas de operação de cada inteligência.",
+    articles: [
+      {
+        title: "Ross — Redator forense.",
+        body: "Catálogo de peças, prompts editoriais e fluxo de revisão pela banca.",
+      },
+      {
+        title: "Harvey — Calibrador jurimétrico.",
+        body: "Cinco dimensões investigadas, score de combate e ajuste fino da tese.",
+      },
+      {
+        title: "Louis — Perícia contábil.",
+        body: "Pipeline de leitura de extratos, conciliação e laudo auditável.",
+      },
+      {
+        title: "Saul — Inteligência sensorial.",
+        body: "Captura ao vivo, identificação de orador e mapa de contradições em audiência.",
+      },
+      {
+        title: "Sherlock — Inteligência investigativa.",
+        body: "Tipos de alvo, fontes consultadas e regras de cadeia de custódia do dossiê.",
+      },
+      {
+        title: "Architect — Sites institucionais.",
+        body: "Templates jurídicos, deploy, domínio próprio e edição editorial.",
+      },
     ],
   },
   {
-    title: "Administração",
-    items: [
-      "Configuração de banca, áreas e biblioteca da casa.",
-      "Gestão de usuários, papéis e permissões.",
-      "Auditoria de uso e relatórios de produtividade.",
-      "Exportação de dados e ciclo de vida do tenant.",
+    label: "Painel administrativo",
+    description:
+      "Configuração da banca, controle de acesso e relatórios para sócios e gestão.",
+    articles: [
+      {
+        title: "Cadastro do escritório.",
+        body: "Áreas de atuação, sócios, advogados associados e estagiários.",
+      },
+      {
+        title: "Permissões e papéis.",
+        body: "Sócio, associado, estagiário, financeiro e revisor — escopo de cada um.",
+      },
+      {
+        title: "Relatórios de produção.",
+        body: "Volume de peças, taxa de aceite, audiências assistidas e diligências.",
+      },
     ],
   },
   {
-    title: "Segurança",
-    items: [
-      "Controles de acesso, MFA e autenticação por OAB.",
-      "Política de retenção e descarte de dados.",
-      "Conformidade com LGPD, CNJ Provimento 205 e ISO 27001.",
+    label: "API e integrações",
+    description:
+      "Para escritórios com TI dedicada que queiram conectar Specter a sistemas internos.",
+    articles: [
+      {
+        title: "Autenticação OAuth 2.0.",
+        body: "Como gerar tokens por banca e por usuário, com escopos e expiração.",
+      },
+      {
+        title: "Webhooks.",
+        body: "Eventos disparados a cada peça gerada, audiência analisada e dossiê concluído.",
+      },
+      {
+        title: "Endpoints REST.",
+        body: "Catálogo completo dos recursos expostos, com exemplos em cURL e TypeScript.",
+      },
+      {
+        title: "Single Sign-On (SSO).",
+        body: "Integração com Microsoft Entra, Google Workspace e Okta.",
+      },
     ],
   },
-]
+] as const
 
 export default function DocumentacaoPage() {
   return (
@@ -57,50 +128,67 @@ export default function DocumentacaoPage() {
           { label: "Recursos", href: "/" },
           { label: "Documentação" },
         ]}
-        title="Manual editorial"
-        highlight="e técnico da plataforma."
-        description="Documentação viva, mantida pelo time da Specter, com a forma correta de operar cada agente, configurar a banca e medir o ganho de produtividade."
-        cta={{
-          label: "Acessar guias completos",
-          href: "/central-de-ajuda",
-        }}
+        title="Documentação"
+        highlight="técnica."
+        description="Referência completa da plataforma Specter: arquitetura dos agentes, painel administrativo, API e integrações. Manuais densos, escritos para advogados, sócios e times de TI."
+        cta={{ label: "Falar com engenharia", href: "mailto:eng@specter.com.br" }}
       />
 
-      <MarketingSection>
-        <div className="grid gap-10 lg:grid-cols-2 lg:gap-16">
-          {SECTIONS.map((s) => (
-            <div
-              key={s.title}
-              className="flex flex-col gap-6 border-t border-border/60 pt-6"
-            >
-              <h2 className="font-serif text-[26px] leading-[1.18] tracking-[-0.012em] text-foreground sm:text-[28px]">
-                {s.title}
-              </h2>
-              <ul className="flex flex-col gap-3">
-                {s.items.map((item) => (
-                  <li
-                    key={item}
-                    className="text-[15px] leading-[1.55] text-foreground/80"
-                  >
-                    — {item}
-                  </li>
-                ))}
-              </ul>
+      {SECTIONS.map((section, idx) => (
+        <MarketingSection
+          key={section.label}
+          className={idx > 0 ? "border-t border-border/60" : undefined}
+        >
+          <div className="grid gap-10 lg:grid-cols-[1fr_2fr] lg:gap-16">
+            <div>
+              <p className="text-[11px] uppercase tracking-[0.22em] text-muted-foreground">
+                {String(idx + 1).padStart(2, "0")} — {section.label}
+              </p>
+              <p className="mt-5 max-w-[34ch] text-[14.5px] leading-[1.6] text-muted-foreground">
+                {section.description}
+              </p>
             </div>
-          ))}
-        </div>
-      </MarketingSection>
+            <ul className="flex flex-col">
+              {section.articles.map((a) => (
+                <li
+                  key={a.title}
+                  className="flex items-start justify-between gap-6 border-t border-border/60 py-7 first:border-t-0 first:pt-0"
+                >
+                  <div className="flex max-w-[60ch] flex-col gap-2">
+                    <h3 className="font-serif text-[20px] leading-[1.18] tracking-[-0.012em] text-foreground">
+                      {a.title}
+                    </h3>
+                    <p className="text-[14.5px] leading-[1.6] text-muted-foreground">
+                      {a.body}
+                    </p>
+                  </div>
+                  <ArrowUpRight
+                    className="mt-2 h-4 w-4 shrink-0 text-muted-foreground"
+                    strokeWidth={1.5}
+                  />
+                </li>
+              ))}
+            </ul>
+          </div>
+        </MarketingSection>
+      ))}
 
       <MarketingSection tone="ink" className="border-t border-border/60">
         <div className="flex flex-col items-start gap-10 lg:flex-row lg:items-end lg:justify-between">
-          <h2 className="max-w-[26ch] font-serif text-[40px] leading-[1.04] tracking-[-0.02em] text-background sm:text-[52px]">
-            Documentação detalhada para bancas em implantação.
-          </h2>
+          <div>
+            <h2 className="max-w-[28ch] font-serif text-[40px] leading-[1.04] tracking-[-0.02em] text-background sm:text-[52px]">
+              É integrador ou parceiro de tecnologia?
+            </h2>
+            <p className="mt-5 max-w-[44ch] text-[15px] leading-[1.6] text-background/70">
+              Solicite acesso ao portal técnico da Specter. Recebem
+              documentação avançada, sandbox e SDKs em TypeScript e Python.
+            </p>
+          </div>
           <Link
-            href="mailto:doc@specter.com.br"
+            href="mailto:eng@specter.com.br"
             className="inline-flex h-12 items-center rounded-md bg-background px-6 text-[14px] font-medium text-foreground transition-colors hover:bg-background/90"
           >
-            doc@specter.com.br
+            eng@specter.com.br
           </Link>
         </div>
       </MarketingSection>
