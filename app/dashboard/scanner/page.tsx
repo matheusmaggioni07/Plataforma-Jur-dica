@@ -21,6 +21,7 @@ import {
   Brain,
   CheckCircle2,
   Download,
+  EyeOff,
   FileText,
   Flag,
   Loader2,
@@ -36,18 +37,14 @@ import {
 } from "lucide-react"
 import { DashboardTopbar } from "@/components/dashboard/topbar"
 import { PageHeader } from "@/components/dashboard/page-header"
+import { useSaulRecorder, type LiveEntry } from "@/hooks/use-saul-recorder"
 
 /* --------------------------------- types --------------------------------- */
 
 type Mode = "live" | "upload"
 
-type LiveEntry = {
-  id: string
-  ts: number
-  speaker: string
-  text: string
-  flagged?: boolean
-}
+// LiveEntry agora é importado de @/hooks/use-saul-recorder. O hook
+// também é a fonte da verdade para o status de cada chunk.
 
 type WhisperSegment = {
   id: number
@@ -121,49 +118,43 @@ type AnalysisReport = {
   }
 }
 
-/* ------------------ Web Speech API minimal types (lib-free) -------------- */
-
-type SpeechRecognitionResult = {
-  isFinal: boolean
-  0: { transcript: string }
-}
-type SpeechRecognitionEvent = {
-  resultIndex: number
-  results: ArrayLike<
-    ArrayLike<SpeechRecognitionResult> & {
-      isFinal: boolean
-      0: { transcript: string }
-    }
-  >
-}
-type SpeechRecognitionInstance = {
-  lang: string
-  interimResults: boolean
-  continuous: boolean
-  onresult: ((event: SpeechRecognitionEvent) => void) | null
-  onerror: ((event: { error: string }) => void) | null
-  onend: (() => void) | null
-  start: () => void
-  stop: () => void
-}
-type SpeechRecognitionConstructor = new () => SpeechRecognitionInstance
-
 /* ================================ component ============================== */
 
 export default function SaulPage() {
   /* --- mode state --- */
   const [mode, setMode] = useState<Mode>("live")
 
-  /* --- LIVE state --- */
-  const [supported, setSupported] = useState<boolean | null>(null)
-  const [listening, setListening] = useState(false)
-  const [interim, setInterim] = useState("")
-  const [liveEntries, setLiveEntries] = useState<LiveEntry[]>([])
+  /* --- LIVE state ---
+   *
+   * A captura ao vivo agora roda 100% sobre MediaRecorder + Whisper-large-v3
+   * via o hook useSaulRecorder. Isso resolve três problemas que existiam
+   * com Web Speech API:
+   *  - falas cortadas em silêncios curtos (Web Speech tinha VAD agressivo)
+   *  - dependência de engine proprietária do Chrome (não funcionava em
+   *    Firefox/Safari)
+   *  - parada total quando a aba ficava em segundo plano
+   * Com Whisper, capturamos TUDO o que é dito, em qualquer navegador
+   * evergreen, e a gravação continua mesmo com a aba inativa.
+   */
   const [speaker, setSpeaker] = useState("Depoente")
   const [liveError, setLiveError] = useState<string | null>(null)
-  const recognitionRef = useRef<SpeechRecognitionInstance | null>(null)
   const startedAtRef = useRef<number | null>(null)
   const [elapsed, setElapsed] = useState(0)
+
+  const {
+    entries: liveEntries,
+    recording: listening,
+    hidden: liveHidden,
+    permissionDenied,
+    supported,
+    start: startLiveRecorder,
+    stop: stopLiveRecorder,
+    clear: clearLiveRecorder,
+    flag: flagLiveEntry,
+  } = useSaulRecorder({
+    speaker,
+    onError: (msg) => setLiveError(msg),
+  })
 
   /* --- UPLOAD state --- */
   const [uploadFile, setUploadFile] = useState<File | null>(null)
@@ -186,24 +177,7 @@ export default function SaulPage() {
   const [analysisError, setAnalysisError] = useState<string | null>(null)
   const [report, setReport] = useState<AnalysisReport | null>(null)
 
-  /* ----------------------- effects: SR detect & timer ---------------------- */
-
-  useEffect(() => {
-    const SR =
-      (typeof window !== "undefined" &&
-        ((
-          window as unknown as {
-            SpeechRecognition?: SpeechRecognitionConstructor
-          }
-        ).SpeechRecognition ||
-          (
-            window as unknown as {
-              webkitSpeechRecognition?: SpeechRecognitionConstructor
-            }
-          ).webkitSpeechRecognition)) ||
-      null
-    setSupported(Boolean(SR))
-  }, [])
+  /* ----------------------------- effect: timer ---------------------------- */
 
   useEffect(() => {
     if (!listening) return
@@ -217,86 +191,26 @@ export default function SaulPage() {
 
   /* --------------------------- LIVE: start/stop --------------------------- */
 
-  function startLive() {
+  async function startLive() {
     setLiveError(null)
-    const SR =
-      (
-        window as unknown as {
-          SpeechRecognition?: SpeechRecognitionConstructor
-        }
-      ).SpeechRecognition ||
-      (
-        window as unknown as {
-          webkitSpeechRecognition?: SpeechRecognitionConstructor
-        }
-      ).webkitSpeechRecognition
-    if (!SR) {
-      setLiveError("Seu navegador não suporta reconhecimento de fala ao vivo. Use Chrome/Edge ou envie um áudio gravado.")
-      return
-    }
-    const rec = new SR()
-    rec.lang = "pt-BR"
-    rec.interimResults = true
-    rec.continuous = true
-
-    rec.onresult = (event) => {
-      let interimText = ""
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        const result = event.results[i] as unknown as {
-          isFinal: boolean
-          0: { transcript: string }
-        }
-        const text = result[0].transcript
-        if (result.isFinal) {
-          setLiveEntries((prev) => [
-            ...prev,
-            {
-              id: crypto.randomUUID(),
-              ts: Date.now(),
-              speaker,
-              text: text.trim(),
-            },
-          ])
-          interimText = ""
-        } else {
-          interimText += text
-        }
-      }
-      setInterim(interimText)
-    }
-    rec.onerror = (event) => {
-      setLiveError(`Erro no reconhecimento: ${event.error}`)
-    }
-    rec.onend = () => {
-      setListening(false)
-      setInterim("")
-    }
-
-    recognitionRef.current = rec
     startedAtRef.current = Date.now()
     setElapsed(0)
-    rec.start()
-    setListening(true)
+    try {
+      await startLiveRecorder()
+    } catch {
+      // erro já capturado pelo onError → setLiveError
+    }
   }
 
   function stopLive() {
-    recognitionRef.current?.stop()
-    recognitionRef.current = null
-    setListening(false)
+    void stopLiveRecorder()
   }
 
   function clearLive() {
-    stopLive()
-    setLiveEntries([])
-    setInterim("")
+    void stopLiveRecorder()
+    clearLiveRecorder()
     setElapsed(0)
     startedAtRef.current = null
-  }
-
-  function flagLiveEntry(id: string) {
-    setLiveEntries((prev) =>
-      prev.map((e) => (e.id === id ? { ...e, flagged: !e.flagged } : e)),
-    )
   }
 
   /* --------------------------- UPLOAD: transcribe ------------------------- */
@@ -424,10 +338,16 @@ export default function SaulPage() {
 
   /* ------------------------- ANALYSIS: run + parse ------------------------ */
 
-  /** Constrói a transcrição final independentemente do modo. */
+  /** Constrói a transcrição final independentemente do modo.
+   *
+   * No modo "live", incluímos APENAS entries com status="done" e texto
+   * não-vazio. Entries em "transcribing" ainda não voltaram do Whisper
+   * e entries em "error" foram falhas que não devem entrar no laudo.
+   */
   const consolidatedTranscript = useMemo(() => {
     if (mode === "live") {
       return liveEntries
+        .filter((e) => e.status === "done" && e.text.trim().length > 0)
         .map((e) => {
           const t = new Date(e.ts).toLocaleTimeString("pt-BR")
           return `[${t}] ${e.speaker}: ${e.text}${e.flagged ? "  [⚑ contradição]" : ""}`
@@ -510,16 +430,24 @@ export default function SaulPage() {
    * Stats nunca são inventados — refletem 1:1 o que o usuário forneceu.
    */
   const stats = useMemo(() => {
+    // Em LIVE só contamos entries efetivamente transcritas — os
+    // placeholders ("transcribing") e falhas ("error") não inflam o
+    // contador para o usuário não pensar que tem mais material do que
+    // o Saul de fato consegue analisar.
+    const liveDoneEntries = liveEntries.filter(
+      (e) => e.status === "done" && e.text.trim().length > 0,
+    )
+
     const transcriptSegs =
       mode === "live"
-        ? liveEntries.length
+        ? liveDoneEntries.length
         : (uploadResult?.segments.length ?? 0)
 
     // Palavras da TRANSCRIÇÃO somente. A textarea exibe "Palavras" para
     // medir a audiência, não o tamanho dos documentos anexados.
     const transcriptWords =
       mode === "live"
-        ? liveEntries.reduce(
+        ? liveDoneEntries.reduce(
             (acc, e) => acc + e.text.split(/\s+/).filter(Boolean).length,
             0,
           )
@@ -676,8 +604,40 @@ export default function SaulPage() {
                   role="status"
                   className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
                 >
-                  Web Speech API indisponível neste navegador. Use o modo
-                  &quot;Áudio gravado&quot; (Whisper).
+                  Captura de áudio indisponível neste navegador. Use Chrome,
+                  Edge, Firefox ou Safari recente — ou envie um áudio gravado
+                  no modo &quot;Áudio gravado&quot;.
+                </div>
+              ) : null}
+              {permissionDenied ? (
+                <div
+                  role="status"
+                  className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
+                >
+                  Permissão de microfone negada. Habilite o microfone para o
+                  Specter nas configurações do navegador e clique em Iniciar
+                  novamente.
+                </div>
+              ) : null}
+              {/* Banner explicativo: captura continua quando a aba some.
+                  Aparece apenas durante uma sessão ativa, em qualquer
+                  visibilidade — para reforçar a expectativa do usuário. */}
+              {listening ? (
+                <div
+                  role="status"
+                  className={
+                    "flex items-start gap-2 rounded-md border px-3 py-2 text-xs " +
+                    (liveHidden
+                      ? "border-gold/40 bg-gold/10 text-gold"
+                      : "border-border/60 bg-background/40 text-muted-foreground")
+                  }
+                >
+                  <EyeOff className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {liveHidden
+                      ? "Capturando em segundo plano. Pode trocar de aba ou bloquear a tela — o microfone continua transcrevendo."
+                      : "Captura contínua. Mesmo trocando de aba ou bloqueando a tela, o Saul transcreve a audiência."}
+                  </span>
                 </div>
               ) : null}
             </div>
@@ -1026,60 +986,21 @@ export default function SaulPage() {
             <div className="flex-1 overflow-y-auto p-5">
               {/* LIVE transcript */}
               {mode === "live" ? (
-                liveEntries.length === 0 && !interim ? (
+                liveEntries.length === 0 ? (
                   <EmptyState
                     icon={<Mic className="h-8 w-8 text-gold/70" />}
                     title="O microfone aguarda."
-                    description="Inicie a captura para que o Saul transcreva e indexe cada fala da audiência em tempo real."
+                    description="Inicie a captura para que o Saul transcreva e indexe cada fala da audiência em tempo real, com Whisper-large-v3."
                   />
                 ) : (
                   <ul className="flex flex-col gap-3">
                     {liveEntries.map((e) => (
-                      <li
+                      <LiveEntryCard
                         key={e.id}
-                        className={
-                          "rounded-lg border bg-background/40 p-3 transition-colors " +
-                          (e.flagged
-                            ? "border-gold/50 bg-gold/5"
-                            : "border-border/60 hover:border-border")
-                        }
-                      >
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <span className="text-[10px] uppercase tracking-[0.22em] text-gold">
-                              {e.speaker}
-                            </span>
-                            <span className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
-                              {new Date(e.ts).toLocaleTimeString("pt-BR")}
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => flagLiveEntry(e.id)}
-                            className={
-                              "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] uppercase tracking-[0.18em] transition-colors " +
-                              (e.flagged
-                                ? "border-gold/60 bg-gold/10 text-gold"
-                                : "border-border/80 text-muted-foreground hover:border-foreground/30 hover:text-foreground")
-                            }
-                          >
-                            <Flag className="h-3 w-3" />
-                            {e.flagged ? "Sinalizado" : "Sinalizar"}
-                          </button>
-                        </div>
-                        <p className="mt-2 text-sm leading-relaxed text-foreground">
-                          {e.text}
-                        </p>
-                      </li>
+                        entry={e}
+                        onFlag={() => flagLiveEntry(e.id)}
+                      />
                     ))}
-                    {interim ? (
-                      <li className="rounded-lg border border-dashed border-border/60 bg-background/30 p-3 text-sm leading-relaxed text-muted-foreground">
-                        <span className="text-[10px] uppercase tracking-[0.22em] text-gold">
-                          {speaker} · ao vivo
-                        </span>
-                        <p className="mt-2">{interim}…</p>
-                      </li>
-                    ) : null}
                   </ul>
                 )
               ) : null}
@@ -1170,6 +1091,94 @@ function ModeButton({
         {hint}
       </span>
     </button>
+  )
+}
+
+/**
+ * Card de UMA fala capturada ao vivo.
+ *
+ * Renderiza três estados:
+ *  - status="transcribing": placeholder com spinner enquanto o Whisper
+ *    devolve o texto. O usuário vê IMEDIATAMENTE que sua fala foi captada
+ *    e está sendo processada (~1-2s).
+ *  - status="done": card normal com o texto literal.
+ *  - status="error": borda vermelha + mensagem do erro + botão re-tentar
+ *    (na prática só "Sinalizar" funciona; o re-upload exigiria guardar o
+ *    blob, o que pesa demais — preferimos transparência sobre a falha).
+ */
+function LiveEntryCard({
+  entry: e,
+  onFlag,
+}: {
+  entry: LiveEntry
+  onFlag: () => void
+}) {
+  const isTranscribing = e.status === "transcribing"
+  const isError = e.status === "error"
+
+  return (
+    <li
+      className={
+        "rounded-lg border bg-background/40 p-3 transition-colors " +
+        (isError
+          ? "border-destructive/40 bg-destructive/5"
+          : e.flagged
+            ? "border-gold/50 bg-gold/5"
+            : isTranscribing
+              ? "border-border/40"
+              : "border-border/60 hover:border-border")
+      }
+    >
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <span className="text-[10px] uppercase tracking-[0.22em] text-gold">
+            {e.speaker}
+          </span>
+          <span className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+            {new Date(e.ts).toLocaleTimeString("pt-BR")}
+          </span>
+          {isTranscribing ? (
+            <span className="inline-flex items-center gap-1 rounded border border-border/60 bg-background/60 px-1.5 py-0.5 text-[9px] uppercase tracking-[0.18em] text-muted-foreground">
+              <Loader2 className="h-2.5 w-2.5 animate-spin" /> Transcrevendo
+            </span>
+          ) : null}
+          {isError ? (
+            <span className="rounded border border-destructive/40 bg-destructive/15 px-1.5 py-0.5 text-[9px] uppercase tracking-[0.18em] text-destructive-foreground">
+              Falha
+            </span>
+          ) : null}
+        </div>
+        {!isTranscribing ? (
+          <button
+            type="button"
+            onClick={onFlag}
+            className={
+              "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] uppercase tracking-[0.18em] transition-colors " +
+              (e.flagged
+                ? "border-gold/60 bg-gold/10 text-gold"
+                : "border-border/80 text-muted-foreground hover:border-foreground/30 hover:text-foreground")
+            }
+          >
+            <Flag className="h-3 w-3" />
+            {e.flagged ? "Sinalizado" : "Sinalizar"}
+          </button>
+        ) : null}
+      </div>
+      {isTranscribing ? (
+        <p className="mt-2 text-sm italic leading-relaxed text-muted-foreground">
+          Transcrevendo trecho de áudio com Whisper…
+        </p>
+      ) : isError ? (
+        <p className="mt-2 text-xs leading-relaxed text-destructive-foreground">
+          Não foi possível transcrever este trecho.
+          {e.errorMsg ? <span className="opacity-70"> · {e.errorMsg}</span> : null}
+        </p>
+      ) : (
+        <p className="mt-2 text-sm leading-relaxed text-foreground">
+          {e.text}
+        </p>
+      )}
+    </li>
   )
 }
 
