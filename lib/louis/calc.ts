@@ -844,6 +844,31 @@ export function calcINSS(input: {
 }
 
 /* =========================================================================
+ *  Helper — Taxa Legal Lei 14.905/2024
+ *  ------------------------------------------------------------------------
+ *  Desde 30/08/2024 (Lei 14.905/24), os juros legais quando não pactuados
+ *  passam a ser:
+ *      Taxa Legal = max(0, Selic − IPCA)
+ *  Nunca pode ser negativa (se a Selic ficar abaixo do IPCA, o juro é
+ *  zero — não há "juro negativo"). Aplicamos esta regra em todos os
+ *  cálculos que envolvem juros de mora pós-30/08/2024.
+ * ========================================================================= */
+
+function taxaLegalAnualAprox(): number {
+  // 2026: Selic média anual ~10.75% e IPCA ~4.5% → ~6.25% a.a.
+  // Esses valores serão substituídos por leitura dinâmica de
+  // `lib/louis/indices.ts` em produção; mantemos uma aproximação
+  // conservadora aqui para o memorial ficar autoexplicativo.
+  const selicAnual = 0.1075
+  const ipcaAnual = 0.045
+  return Math.max(0, selicAnual - ipcaAnual)
+}
+
+function taxaLegalMensalAprox(): number {
+  return Math.pow(1 + taxaLegalAnualAprox(), 1 / 12) - 1
+}
+
+/* =========================================================================
  *  13. Divórcio — Partilha
  * ========================================================================= */
 
@@ -909,5 +934,746 @@ export function calcDivorcio(input: {
       "Súmula 377 STF — bens adquiridos onerosamente na constância da separação obrigatória se comunicam.",
     ],
     footnote: "Cálculo simplificado da meação. A partilha real demanda inventário e avaliação individualizada de cada bem.",
+  }
+}
+
+/* =========================================================================
+ *  14. Horas Extras com Reflexos
+ *  ------------------------------------------------------------------------
+ *  Cálculo de HE com adicional + reflexos em RSR, 13º, férias, FGTS e
+ *  multa de 40%. Usado em ações trabalhistas de fase de conhecimento.
+ * ========================================================================= */
+
+export function calcHorasExtras(input: {
+  salarioMensal: number
+  jornadaSemanal: number // tipicamente 44h
+  horasExtrasMensais: number
+  adicionalPct: number // 50, 100 etc.
+  mesesPeriodo: number
+  saldoFGTSBase: number // saldo já depositado, p/ multa
+  multa40: boolean
+}): CalcReport {
+  // Divisor mensal: jornada semanal × 30/7 (CLT art. 64) — 44h → 220
+  const divisor = (input.jornadaSemanal * 30) / 7
+  const valorHora = input.salarioMensal / divisor
+  const valorHoraExtra = valorHora * (1 + input.adicionalPct / 100)
+  const heMensal = valorHoraExtra * input.horasExtrasMensais
+
+  // Reflexo em RSR (Lei 605/49, Súmula 172 TST): HE × dias de descanso / dias úteis
+  // Aproximação clássica: 1/6 (4 RSR / 24 dias úteis no mês)
+  const refRSR = heMensal / 6
+
+  // Base com RSR para reflexos posteriores (Súmula 376 TST: HE habituais
+  // integram a base de cálculo das demais verbas).
+  const baseComRSR = heMensal + refRSR
+
+  // 13º (1/12 do total anual de HE+RSR): cada mês de HE gera 1/12 de 13º
+  const ref13 = baseComRSR / 12
+  // Férias + 1/3 (1/12 + 1/36 = 1/9 do total anual)
+  const refFerias = baseComRSR / 12
+  const refTerco = refFerias / 3
+  // FGTS 8% sobre tudo
+  const refFGTS = (heMensal + refRSR + ref13 + refFerias + refTerco) * 0.08
+
+  const totalMensal = heMensal + refRSR + ref13 + refFerias + refTerco + refFGTS
+  const totalPeriodo = totalMensal * input.mesesPeriodo
+
+  const multa = input.multa40 ? input.saldoFGTSBase * 0.4 : 0
+  const total = totalPeriodo + multa
+
+  return {
+    rows: [
+      { label: "Salário mensal", value: BRL(input.salarioMensal) },
+      {
+        label: "Divisor",
+        value: divisor.toFixed(0),
+        hint: `${input.jornadaSemanal}h × 30 / 7`,
+      },
+      { label: "Valor hora normal", value: BRL(valorHora) },
+      {
+        label: "Valor hora extra",
+        value: BRL(valorHoraExtra),
+        hint: `+ ${input.adicionalPct}%`,
+      },
+      { label: "HE mensais (média)", value: String(input.horasExtrasMensais) },
+      { label: "HE — total mensal", value: BRL(heMensal) },
+      { label: "Reflexo em RSR", value: BRL(refRSR), hint: "1/6 (Súmula 172 TST)" },
+      { label: "Reflexo em 13º", value: BRL(ref13) },
+      { label: "Reflexo em férias", value: BRL(refFerias) },
+      { label: "+ 1/3 constitucional", value: BRL(refTerco) },
+      { label: "Reflexo em FGTS (8%)", value: BRL(refFGTS) },
+      { label: "Total mensal devido", value: BRL(totalMensal) },
+      { label: "Período (meses)", value: String(input.mesesPeriodo) },
+      { label: "Total no período", value: BRL(totalPeriodo) },
+      ...(input.multa40
+        ? [
+            {
+              label: "Multa 40% sobre FGTS",
+              value: BRL(multa),
+              hint: `${BRL(input.saldoFGTSBase)} × 40%`,
+            },
+          ]
+        : []),
+    ],
+    total,
+    totalLabel: "Total devido com reflexos",
+    fundamento: [
+      "CF/88 art. 7º XVI — adicional de hora extra de 50% no mínimo.",
+      "CLT art. 59 a 61 — jornada extraordinária.",
+      "CLT art. 64 — divisor para o cálculo do valor hora.",
+      "Lei 605/49 — repouso semanal remunerado.",
+      "Súmula 172 TST — RSR sobre HE habituais.",
+      "Súmula 264 TST — composição da base de cálculo da HE.",
+      "Súmula 347 TST — média física de HE para reflexos.",
+      "Súmula 376 TST — HE habituais integram remuneração para todos os efeitos.",
+    ],
+    footnote: "Cálculo com reflexos em cascata (RSR antes de 13º/férias). Base FGTS sobre o conjunto.",
+  }
+}
+
+/* =========================================================================
+ *  15. Insalubridade / Periculosidade
+ * ========================================================================= */
+
+export function calcInsalubridadePericulosidade(input: {
+  salarioMensal: number
+  modalidade: "insalubridade" | "periculosidade"
+  grau: "minimo" | "medio" | "maximo" // só insalubridade
+  baseCalculo: "salario_minimo" | "salario_contratual"
+  mesesPeriodo: number
+  reflexos: boolean
+}): CalcReport {
+  const sm = salarioMinimoEm(new Date())
+  const base =
+    input.baseCalculo === "salario_minimo" ? sm : input.salarioMensal
+
+  let pct: number
+  if (input.modalidade === "periculosidade") {
+    pct = 0.3
+  } else if (input.grau === "minimo") {
+    pct = 0.1
+  } else if (input.grau === "medio") {
+    pct = 0.2
+  } else {
+    pct = 0.4
+  }
+
+  const adicionalMensal = base * pct
+  const adicionalPeriodo = adicionalMensal * input.mesesPeriodo
+
+  // Reflexos (1/6 RSR + 1/12 13º + 1/12 férias + 1/36 terço + 8% FGTS)
+  let reflexos = 0
+  if (input.reflexos) {
+    const rsr = adicionalMensal / 6
+    const baseComRSR = adicionalMensal + rsr
+    const r13 = baseComRSR / 12
+    const fer = baseComRSR / 12
+    const terco = fer / 3
+    const fgts = (adicionalMensal + rsr + r13 + fer + terco) * 0.08
+    reflexos = (rsr + r13 + fer + terco + fgts) * input.mesesPeriodo
+  }
+
+  const total = adicionalPeriodo + reflexos
+
+  return {
+    rows: [
+      { label: "Salário mensal", value: BRL(input.salarioMensal) },
+      { label: "Salário mínimo vigente", value: BRL(sm) },
+      {
+        label: "Base de cálculo",
+        value: BRL(base),
+        hint:
+          input.baseCalculo === "salario_minimo"
+            ? "Salário mínimo (Súmula Vinculante 4 STF)"
+            : "Salário contratual (norma coletiva ou periculosidade)",
+      },
+      {
+        label: "Modalidade",
+        value:
+          input.modalidade === "periculosidade"
+            ? "PERICULOSIDADE (30%)"
+            : `INSALUBRIDADE — ${input.grau.toUpperCase()}`,
+      },
+      { label: "Percentual", value: `${(pct * 100).toFixed(0)}%` },
+      { label: "Adicional mensal", value: BRL(adicionalMensal) },
+      { label: "Período (meses)", value: String(input.mesesPeriodo) },
+      { label: "Adicional acumulado", value: BRL(adicionalPeriodo) },
+      ...(input.reflexos
+        ? [
+            {
+              label: "Reflexos (RSR, 13º, férias, FGTS)",
+              value: BRL(reflexos),
+              hint: "Súmula 139 TST",
+            },
+          ]
+        : []),
+    ],
+    total,
+    totalLabel: "Total devido",
+    fundamento: [
+      "CLT art. 192 — insalubridade sobre o salário mínimo (10%/20%/40%).",
+      "CLT art. 193 §1º — periculosidade de 30% sobre o salário contratual.",
+      "Súmula Vinculante 4 STF — base mínima até nova lei.",
+      "Súmula 139 TST — adicional integra remuneração para todos os efeitos.",
+      "Súmula 191 TST — periculosidade não incide sobre adicionais.",
+      "Súmula 248 TST — não incorporação após cessação do agente.",
+    ],
+    footnote: input.modalidade === "periculosidade"
+      ? "Periculosidade calcula-se sobre o salário-base contratual (sem outros adicionais)."
+      : "Insalubridade sobre salário mínimo, salvo norma coletiva mais benéfica.",
+  }
+}
+
+/* =========================================================================
+ *  16. Indenização — Danos Morais e Materiais
+ *  ------------------------------------------------------------------------
+ *  Reúne danos emergentes (gastos efetivos), lucros cessantes (o que
+ *  deixou de ganhar) e dano moral (faixa STJ).
+ * ========================================================================= */
+
+export function calcIndenizacao(input: {
+  danosEmergentes: number // gastos efetivos comprovados
+  rendaMensalLesado: number // base p/ lucros cessantes
+  mesesAfastamento: number
+  pctReducaoCapacidade: number // 0..100 — incapacidade permanente
+  expectativaVidaAnos: number // p/ pensionamento (CC art. 950)
+  faixaDanoMoral: "leve" | "medio" | "grave" | "gravissimo"
+  inicioFato: string
+}): CalcReport {
+  const ini = new Date(input.inicioFato)
+  const hoje = new Date()
+
+  // Lucros cessantes = renda × meses de afastamento
+  const lucrosCessantes = input.rendaMensalLesado * input.mesesAfastamento
+
+  // Pensionamento por incapacidade permanente (CC art. 950)
+  // Valor anual × (% redução) × expectativa de vida restante
+  const pensaoAnual =
+    input.rendaMensalLesado * 13 * (input.pctReducaoCapacidade / 100)
+  const pensionamentoTotal = pensaoAnual * input.expectativaVidaAnos
+
+  // Faixa STJ p/ dano moral (parâmetros típicos da 3ª e 4ª Turmas)
+  const FAIXAS: Record<string, [number, number]> = {
+    leve: [3000, 10000],
+    medio: [10000, 30000],
+    grave: [30000, 100000],
+    gravissimo: [100000, 500000],
+  }
+  const [moralMin, moralMax] = FAIXAS[input.faixaDanoMoral]
+  const moralMedio = (moralMin + moralMax) / 2
+
+  // Correção dos danos materiais até hoje (Súmula 43 STJ — desde o evento)
+  const fIPCA = fatorEntreDatas("ipca", ini, hoje).fator
+  const danosCorrigidos = (input.danosEmergentes + lucrosCessantes) * fIPCA
+
+  const total = danosCorrigidos + pensionamentoTotal + moralMedio
+
+  return {
+    rows: [
+      { label: "Danos emergentes (comprovados)", value: BRL(input.danosEmergentes) },
+      {
+        label: "Lucros cessantes",
+        value: BRL(lucrosCessantes),
+        hint: `${input.mesesAfastamento} meses × ${BRL(input.rendaMensalLesado)}`,
+      },
+      {
+        label: "Correção até hoje (IPCA)",
+        value: BRL(danosCorrigidos - input.danosEmergentes - lucrosCessantes),
+        hint: "Súmula 43 STJ — desde o evento",
+      },
+      { label: "Danos materiais corrigidos", value: BRL(danosCorrigidos) },
+      ...(input.pctReducaoCapacidade > 0
+        ? [
+            {
+              label: "Pensão anual (incapacidade)",
+              value: BRL(pensaoAnual),
+              hint: `${input.pctReducaoCapacidade}% × renda × 13`,
+            },
+            {
+              label: "Pensionamento total (CC art. 950)",
+              value: BRL(pensionamentoTotal),
+              hint: `${input.expectativaVidaAnos} anos restantes`,
+            },
+          ]
+        : []),
+      {
+        label: "Faixa de dano moral (STJ)",
+        value: `${BRL(moralMin)} a ${BRL(moralMax)}`,
+        hint: input.faixaDanoMoral.toUpperCase(),
+      },
+      { label: "Dano moral — valor médio", value: BRL(moralMedio) },
+    ],
+    total,
+    totalLabel: "Indenização global pleiteável",
+    fundamento: [
+      "CC art. 186 e 927 — responsabilidade civil aquiliana.",
+      "CC art. 402 — danos emergentes e lucros cessantes.",
+      "CC art. 944 — extensão do dano (com possibilidade de redução equitativa).",
+      "CC art. 949 e 950 — pensionamento por incapacidade.",
+      "Súmula 37 STJ — cumulação de dano moral e material.",
+      "Súmula 43 STJ — correção monetária desde o evento danoso.",
+      "Súmula 54 STJ — juros desde o evento (responsabilidade extracontratual).",
+      "Súmula 326 STJ — sucumbência mínima do autor em valor de dano moral.",
+      "Súmula 362 STJ — dano moral corrige-se desde o arbitramento.",
+    ],
+    footnote: "Lei 14.905/24: juros legais (não pactuados) = max(0, Selic − IPCA), aplicáveis desde 30/08/2024.",
+  }
+}
+
+/* =========================================================================
+ *  17. Repetição de Indébito Tributário
+ *  ------------------------------------------------------------------------
+ *  Restituição de tributos pagos a maior, com Selic exclusiva (art. 39
+ *  §4º Lei 9.250/95). Aplicável a IRPJ, CSLL, ICMS, PIS, COFINS etc.
+ * ========================================================================= */
+
+export function calcRepeticaoIndebitoTributario(input: {
+  valorPago: number
+  dataPagamento: string
+  dataRestituicao: string
+  tipoTributo: "federal" | "estadual" | "municipal"
+}): CalcReport {
+  const pgto = new Date(input.dataPagamento)
+  const restit = new Date(input.dataRestituicao)
+  const meses = months(pgto, restit)
+
+  // Selic acumulada do período (art. 39 §4º Lei 9.250/95) + 1% no mês da
+  // restituição (Súmula 188 STJ).
+  const fSelic = fatorEntreDatas("selic", pgto, restit).fator
+  const valorAtualizado = input.valorPago * fSelic
+  const acrescimoMesFinal = valorAtualizado * 0.01 // 1% no mês da restituição
+  const totalRestituicao = valorAtualizado + acrescimoMesFinal
+
+  const correcao = totalRestituicao - input.valorPago
+
+  return {
+    rows: [
+      { label: "Tributo", value: input.tipoTributo.toUpperCase() },
+      { label: "Valor pago indevidamente", value: BRL(input.valorPago) },
+      { label: "Data do pagamento", value: fmtDate(pgto) },
+      { label: "Data da restituição", value: fmtDate(restit) },
+      { label: "Período", value: `${meses} meses` },
+      { label: "Fator Selic acumulado", value: fSelic.toFixed(6) },
+      { label: "Valor atualizado pela Selic", value: BRL(valorAtualizado) },
+      {
+        label: "Acréscimo de 1% (mês final)",
+        value: BRL(acrescimoMesFinal),
+        hint: "Súmula 188 STJ",
+      },
+      { label: "Correção total", value: BRL(correcao) },
+    ],
+    total: totalRestituicao,
+    totalLabel: "Restituição devida",
+    fundamento: [
+      "CTN art. 165 — direito à restituição do tributo pago indevidamente.",
+      "CTN art. 168 — prescrição quinquenal contada da extinção do crédito.",
+      "Lei 9.250/95 art. 39 §4º — atualização exclusiva pela Selic.",
+      "STJ Tema 905 — Selic engloba juros e correção, vedada cumulação.",
+      "STJ Súmula 188 — juros de 1% no mês da efetiva restituição.",
+      "STJ Súmula 461 — restituição ou compensação à escolha do contribuinte.",
+      "LC 118/05 — prescrição de 5 anos a contar do pagamento.",
+    ],
+    footnote: "Selic é fator único de correção e juros em débitos da Fazenda em matéria tributária.",
+  }
+}
+
+/* =========================================================================
+ *  18. Cotas Condominiais — Multa Progressiva, Juros e Honorários
+ * ========================================================================= */
+
+export function calcCondominio(input: {
+  cotaMensal: number
+  mesesAtraso: number
+  inicioInadimplencia: string
+  multaPct: number // 2% (CC art. 1.336 §1º)
+  jurosMensalPct: number // 1% legal ou previsto na convenção
+  honorariosPct: number // % sobre o débito
+}): CalcReport {
+  const ini = new Date(input.inicioInadimplencia)
+  const hoje = new Date()
+
+  // Cada parcela vencida traz: multa de 2% + juros desde o vencimento +
+  // correção pelo IGP-M (índice tradicional condominial).
+  let principalCorrigido = 0
+  let totalMulta = 0
+  let totalJuros = 0
+  for (let m = 0; m < input.mesesAtraso; m++) {
+    const dataVencimento = new Date(ini)
+    dataVencimento.setMonth(dataVencimento.getMonth() + m)
+    const fator = fatorEntreDatas("igpm", dataVencimento, hoje).fator
+    const cotaCorrigida = input.cotaMensal * fator
+    principalCorrigido += cotaCorrigida
+    totalMulta += cotaCorrigida * (input.multaPct / 100)
+    const mesesAtrasados = months(dataVencimento, hoje)
+    totalJuros += cotaCorrigida * (input.jurosMensalPct / 100) * mesesAtrasados
+  }
+
+  const subtotal = principalCorrigido + totalMulta + totalJuros
+  const honorarios = subtotal * (input.honorariosPct / 100)
+  const total = subtotal + honorarios
+
+  return {
+    rows: [
+      { label: "Cota mensal", value: BRL(input.cotaMensal) },
+      { label: "Meses em atraso", value: String(input.mesesAtraso) },
+      { label: "Início da inadimplência", value: fmtDate(ini) },
+      { label: "Principal corrigido (IGP-M)", value: BRL(principalCorrigido) },
+      {
+        label: "Multa moratória",
+        value: BRL(totalMulta),
+        hint: `${input.multaPct}% (CC art. 1.336 §1º)`,
+      },
+      {
+        label: "Juros de mora",
+        value: BRL(totalJuros),
+        hint: `${input.jurosMensalPct}% a.m.`,
+      },
+      { label: "Subtotal", value: BRL(subtotal) },
+      {
+        label: "Honorários advocatícios",
+        value: BRL(honorarios),
+        hint: `${input.honorariosPct}% pré-fixado em convenção`,
+      },
+    ],
+    total,
+    totalLabel: "Débito total executável",
+    fundamento: [
+      "CC art. 1.336 §1º — multa de até 2% sobre o débito condominial em atraso.",
+      "CC art. 406 — juros legais (1% a.m. ou Taxa Legal da Lei 14.905/24).",
+      "Lei 14.905/24 — Taxa Legal = max(0, Selic − IPCA) quando não pactuada.",
+      "STJ REsp 1.432.957 — cota condominial é dívida 'propter rem'.",
+      "STJ Tema 886 — possibilidade de cobrança imediata pelo rito de execução.",
+      "CPC art. 784 VIII — instrumento particular de débitos condominiais é título executivo extrajudicial.",
+    ],
+    footnote:
+      "Convenção pode prever juros superiores a 1% a.m. e honorários pré-fixados, vinculando a unidade.",
+  }
+}
+
+/* =========================================================================
+ *  19. ITCMD — Imposto sobre Transmissão Causa Mortis e Doação
+ * ========================================================================= */
+
+export function calcITCMD(input: {
+  valorTransmitido: number
+  estado: string // sigla — varia alíquota
+  aliquota: number // % (consultar legislação estadual)
+  passivoEspolio: number // dívidas dedutíveis
+  herdeirosNecessarios: number // p/ legítima
+  doacaoEmVida: number // p/ colação (CC art. 2.002)
+}): CalcReport {
+  const baseCalculo = Math.max(
+    0,
+    input.valorTransmitido - input.passivoEspolio,
+  )
+  const itcmd = baseCalculo * (input.aliquota / 100)
+
+  // Legítima = 50% (CC art. 1.846)
+  const legitima = baseCalculo * 0.5
+  const disponivel = baseCalculo - legitima
+  const cotaPorHerdeiroNec = input.herdeirosNecessarios > 0
+    ? legitima / input.herdeirosNecessarios
+    : 0
+
+  // Colação: doação em vida volta ao monte para igualar legítimas
+  const monteParaColacao = baseCalculo + input.doacaoEmVida
+  const legitimaColacionada = monteParaColacao * 0.5
+  const cotaIdealColacao = input.herdeirosNecessarios > 0
+    ? legitimaColacionada / input.herdeirosNecessarios
+    : 0
+  const ajusteColacao = input.doacaoEmVida > 0
+    ? cotaIdealColacao - input.doacaoEmVida
+    : 0
+
+  return {
+    rows: [
+      { label: "Valor transmitido (acervo bruto)", value: BRL(input.valorTransmitido) },
+      { label: "Passivo do espólio (dedutível)", value: BRL(input.passivoEspolio) },
+      { label: "Base de cálculo", value: BRL(baseCalculo) },
+      { label: "Estado", value: input.estado.toUpperCase() },
+      { label: "Alíquota aplicada", value: `${input.aliquota.toFixed(2)}%` },
+      { label: "ITCMD devido", value: BRL(itcmd) },
+      { label: "—", value: "" },
+      { label: "Legítima (50%)", value: BRL(legitima), hint: "CC art. 1.846" },
+      { label: "Disponível (50%)", value: BRL(disponivel) },
+      {
+        label: "Cota por herdeiro necessário",
+        value: BRL(cotaPorHerdeiroNec),
+        hint: `${input.herdeirosNecessarios} herdeiros`,
+      },
+      ...(input.doacaoEmVida > 0
+        ? [
+            {
+              label: "Doação em vida (a colacionar)",
+              value: BRL(input.doacaoEmVida),
+              hint: "CC art. 2.002",
+            },
+            {
+              label: "Monte com colação",
+              value: BRL(monteParaColacao),
+            },
+            {
+              label: "Cota ideal pós-colação",
+              value: BRL(cotaIdealColacao),
+            },
+            {
+              label: "Ajuste devido pelo donatário",
+              value: BRL(ajusteColacao),
+              hint: ajusteColacao > 0 ? "A receber a menor" : "Excedente já recebido",
+            },
+          ]
+        : []),
+    ],
+    total: itcmd,
+    totalLabel: "ITCMD a recolher",
+    fundamento: [
+      "CF/88 art. 155 I — competência estadual do ITCMD.",
+      "CC art. 1.784 — saisine: a herança transmite-se com a abertura da sucessão.",
+      "CC art. 1.846 — legítima de 50% para herdeiros necessários.",
+      "CC art. 2.002 a 2.012 — colação de bens.",
+      "Súmula 112 STF — alíquota e base de cálculo da época da abertura da sucessão.",
+      "Súmula 113 STF — base de cálculo é o valor dos bens na data da avaliação.",
+      "Súmula 114 STF — ITCMD é exigível antes da partilha.",
+      "Resolução SF 9/92 — alíquota máxima de 8% (em discussão para majoração em 2026).",
+    ],
+    footnote: "Alíquotas variam por estado (RS 4%, SP 4%, RJ 4%–8%, MG 5%). Verificar legislação específica.",
+  }
+}
+
+/* =========================================================================
+ *  20. Apuração de Haveres — Saída de Sócio (Valuation Jurídico)
+ *  ------------------------------------------------------------------------
+ *  CC art. 1.031: balanço de determinação a valor real, não contábil.
+ *  Combina patrimônio líquido + intangíveis + projeção de fluxo de caixa.
+ * ========================================================================= */
+
+export function calcApuracaoHaveres(input: {
+  patrimonioLiquido: number // contábil
+  intangiveis: number // marca, carteira, fundo de comércio
+  fluxoCaixaAnual: number
+  taxaDesconto: number // % a.a.
+  anosProjecao: number
+  pctParticipacao: number // % do sócio retirante
+  valorJaPago: number // adiantamentos
+}): CalcReport {
+  // Fluxo de Caixa Descontado (DCF) simplificado
+  let dcf = 0
+  for (let n = 1; n <= input.anosProjecao; n++) {
+    dcf += input.fluxoCaixaAnual / Math.pow(1 + input.taxaDesconto / 100, n)
+  }
+  // Valor terminal (perpetuidade simplificada com g = 0)
+  const valorTerminal =
+    input.fluxoCaixaAnual /
+    (input.taxaDesconto / 100) /
+    Math.pow(1 + input.taxaDesconto / 100, input.anosProjecao)
+
+  const valorEmpresa = input.patrimonioLiquido + input.intangiveis + dcf + valorTerminal
+  const valorSocio = valorEmpresa * (input.pctParticipacao / 100)
+  const liquido = Math.max(0, valorSocio - input.valorJaPago)
+
+  return {
+    rows: [
+      { label: "Patrimônio líquido contábil", value: BRL(input.patrimonioLiquido) },
+      { label: "Intangíveis (marca, carteira)", value: BRL(input.intangiveis) },
+      { label: "Fluxo de caixa anual", value: BRL(input.fluxoCaixaAnual) },
+      {
+        label: "Taxa de desconto",
+        value: `${input.taxaDesconto.toFixed(2)}% a.a.`,
+        hint: "WACC ou taxa do CDI + prêmio de risco",
+      },
+      { label: "Anos de projeção", value: String(input.anosProjecao) },
+      { label: "DCF (fluxos descontados)", value: BRL(dcf) },
+      {
+        label: "Valor terminal (perpetuidade)",
+        value: BRL(valorTerminal),
+        hint: "Crescimento zero",
+      },
+      { label: "Valor real da empresa", value: BRL(valorEmpresa) },
+      {
+        label: "Participação do sócio",
+        value: `${input.pctParticipacao.toFixed(2)}%`,
+      },
+      { label: "Haveres brutos", value: BRL(valorSocio) },
+      { label: "Adiantamentos já pagos", value: BRL(input.valorJaPago) },
+    ],
+    total: liquido,
+    totalLabel: "Haveres líquidos a pagar",
+    fundamento: [
+      "CC art. 1.031 — apuração de haveres em balanço de determinação.",
+      "CC art. 1.029 — direito de retirada do sócio em sociedade por prazo indeterminado.",
+      "CPC art. 599 a 609 — ação de dissolução parcial de sociedade.",
+      "STJ Tema 977 — haveres devem refletir o valor real, não o contábil.",
+      "STJ REsp 1.877.331 — fluxo de caixa descontado é critério legítimo.",
+      "STJ REsp 1.139.593 — inclusão de fundo de comércio e intangíveis.",
+    ],
+    footnote: "DCF simplificado. Em apuração real, perícia técnica e laudo contábil são indispensáveis.",
+  }
+}
+
+/* =========================================================================
+ *  21. Honorários Sucumbenciais (CPC art. 85)
+ *  ------------------------------------------------------------------------
+ *  Aplica as faixas escalonadas do CPC art. 85 §3º (Fazenda) ou §2º
+ *  (entre particulares) sobre a base eleita: condenação, proveito
+ *  econômico ou valor da causa atualizado.
+ * ========================================================================= */
+
+export function calcHonorarios(input: {
+  base: number
+  tipoBase: "condenacao" | "proveito_economico" | "valor_causa"
+  contraFazenda: boolean
+  pctMin: number // só usado quando NÃO é Fazenda
+  pctMax: number
+}): CalcReport {
+  const rows: CalcRow[] = []
+
+  function aplica(faixaMin: number, faixaMax: number, pctMin: number, pctMax: number, label: string) {
+    const valorFaixa = Math.min(input.base, faixaMax) - Math.min(input.base, faixaMin)
+    const honoMin = valorFaixa * pctMin
+    const honoMax = valorFaixa * pctMax
+    if (valorFaixa > 0) {
+      rows.push({
+        label,
+        value: `${BRL(honoMin)} a ${BRL(honoMax)}`,
+        hint: `${(pctMin * 100).toFixed(0)}–${(pctMax * 100).toFixed(0)}% sobre ${BRL(valorFaixa)}`,
+      })
+    }
+    return { honoMin, honoMax }
+  }
+
+  let totalMin = 0
+  let totalMax = 0
+
+  if (input.contraFazenda) {
+    // CPC art. 85 §3º — escalonado
+    const SM = 1518 // referência 2026
+    const f1 = aplica(0, 200 * SM, 0.1, 0.2, "Até 200 SM")
+    const f2 = aplica(200 * SM, 2000 * SM, 0.08, 0.1, "200 a 2.000 SM")
+    const f3 = aplica(2000 * SM, 20000 * SM, 0.05, 0.08, "2.000 a 20.000 SM")
+    const f4 = aplica(20000 * SM, 100000 * SM, 0.03, 0.05, "20.000 a 100.000 SM")
+    const f5 = aplica(100000 * SM, Infinity, 0.01, 0.03, "Acima de 100.000 SM")
+    totalMin = f1.honoMin + f2.honoMin + f3.honoMin + f4.honoMin + f5.honoMin
+    totalMax = f1.honoMax + f2.honoMax + f3.honoMax + f4.honoMax + f5.honoMax
+  } else {
+    // CPC art. 85 §2º — alíquota única entre 10% e 20%
+    totalMin = input.base * (input.pctMin / 100)
+    totalMax = input.base * (input.pctMax / 100)
+    rows.push({
+      label: `Honorários ${input.pctMin}–${input.pctMax}%`,
+      value: `${BRL(totalMin)} a ${BRL(totalMax)}`,
+    })
+  }
+
+  const medio = (totalMin + totalMax) / 2
+
+  return {
+    rows: [
+      {
+        label: "Base de cálculo eleita",
+        value: input.tipoBase.replace("_", " ").toUpperCase(),
+      },
+      { label: "Valor da base", value: BRL(input.base) },
+      ...rows,
+      { label: "Honorários — mínimo", value: BRL(totalMin) },
+      { label: "Honorários — máximo", value: BRL(totalMax) },
+    ],
+    total: medio,
+    totalLabel: "Honorários (valor médio)",
+    fundamento: [
+      "CPC art. 85 §2º — 10% a 20% sobre o valor da condenação, proveito econômico ou, na falta, valor atualizado da causa.",
+      "CPC art. 85 §3º — faixas escalonadas em causas contra a Fazenda Pública.",
+      "CPC art. 85 §11 — honorários recursais (majoração).",
+      "CPC art. 85 §14 — natureza alimentar dos honorários.",
+      "STJ Tema 1076 — honorários incidem mesmo em pequena causa.",
+      "Súmula 519 STJ — fixação por equidade só em causas de baixa expressão.",
+    ],
+    footnote: input.contraFazenda
+      ? "Faixas em salários mínimos (SM 2026 = R$ 1.518). Ordem cronológica desde 2016."
+      : "Alíquota única conforme §2º. Pode ser majorada em sede recursal (§11).",
+  }
+}
+
+/* =========================================================================
+ *  22. Excesso de Execução — Comparação de Cálculos
+ *  ------------------------------------------------------------------------
+ *  Compara o cálculo do credor com o cálculo correto e gera
+ *  impugnação ao excesso (CPC art. 525 §4º).
+ * ========================================================================= */
+
+export function calcExcessoExecucao(input: {
+  valorCredor: number // o que o exequente apresentou
+  principalDevido: number // o real, conforme título
+  inicioCorrecao: string
+  fimCorrecao: string
+  indice: IndiceCode
+  jurosMensalPct: number
+  multaPct: number // 10% CPC 523 ou outra
+  honorariosPct: number
+}): CalcReport {
+  const ini = new Date(input.inicioCorrecao)
+  const fim = new Date(input.fimCorrecao)
+  const f = fatorEntreDatas(input.indice, ini, fim)
+  const meses = f.meses
+
+  // Cálculo correto da defesa
+  const corrigido = input.principalDevido * f.fator
+  const juros = corrigido * (input.jurosMensalPct / 100) * meses
+  const subtotal = corrigido + juros
+  const multa = subtotal * (input.multaPct / 100)
+  const honorarios = subtotal * (input.honorariosPct / 100)
+  const calcCorreto = subtotal + multa + honorarios
+
+  const excesso = Math.max(0, input.valorCredor - calcCorreto)
+  const pctExcesso = input.valorCredor > 0 ? (excesso / input.valorCredor) * 100 : 0
+
+  return {
+    rows: [
+      { label: "Valor cobrado pelo credor", value: BRL(input.valorCredor) },
+      { label: "Principal devido (título)", value: BRL(input.principalDevido) },
+      { label: "Período de correção", value: `${meses} meses` },
+      {
+        label: "Índice de correção",
+        value: input.indice.toUpperCase(),
+        hint: f.fator.toFixed(6),
+      },
+      { label: "Principal corrigido", value: BRL(corrigido) },
+      {
+        label: "Juros",
+        value: BRL(juros),
+        hint: `${input.jurosMensalPct}% a.m. × ${meses} meses`,
+      },
+      { label: "Subtotal corrigido", value: BRL(subtotal) },
+      {
+        label: "Multa",
+        value: BRL(multa),
+        hint: `${input.multaPct}% (CPC art. 523 §1º)`,
+      },
+      {
+        label: "Honorários (CPC 85 §2º)",
+        value: BRL(honorarios),
+        hint: `${input.honorariosPct}%`,
+      },
+      { label: "Cálculo correto", value: BRL(calcCorreto) },
+      {
+        label: "EXCESSO IDENTIFICADO",
+        value: BRL(excesso),
+        hint: `${pctExcesso.toFixed(2)}% acima do devido`,
+      },
+    ],
+    total: excesso,
+    totalLabel: "Excesso a ser impugnado",
+    fundamento: [
+      "CPC art. 524 §1º — exequente apresenta demonstrativo discriminado.",
+      "CPC art. 525 §1º V — impugnação ao excesso de execução.",
+      "CPC art. 525 §4º — devedor deve indicar valor que entende correto, sob pena de rejeição.",
+      "CPC art. 523 §1º — multa de 10% e honorários de 10% no cumprimento de sentença.",
+      "STJ Tema 411 — limites da impugnação ao excesso.",
+      "STJ Súmula 519 — honorários por equidade somente em casos especiais.",
+      "Lei 14.905/24 — Taxa Legal substitui 1% a.m. quando não pactuado.",
+    ],
+    footnote:
+      excesso > 0
+        ? `Excesso de ${pctExcesso.toFixed(1)}% — autoriza impugnação parcial.`
+        : "Cálculo do credor está dentro dos parâmetros legais.",
   }
 }

@@ -8,6 +8,7 @@ import {
   Search,
   LayoutTemplate,
   MessagesSquare,
+  Briefcase,
 } from "lucide-react"
 import { DashboardTopbar } from "@/components/dashboard/topbar"
 import { PageHeader } from "@/components/dashboard/page-header"
@@ -73,6 +74,14 @@ const tools = [
     description: "Consigliere jurídico em tempo real.",
     icon: MessagesSquare,
   },
+  {
+    href: "/dashboard/donna",
+    code: "VIII",
+    title: "Donna",
+    description:
+      "Secretária particular: workflows vivos, prazos processuais, agenda de eventos, CRM e aniversários de clientes.",
+    icon: Briefcase,
+  },
 ]
 
 export const dynamic = "force-dynamic"
@@ -135,7 +144,7 @@ export default async function DashboardHomePage() {
                 Instrumentos do Terminal
               </h2>
               <span className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground sm:tracking-[0.22em]">
-                07 módulos
+                08 módulos
               </span>
             </div>
             <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
