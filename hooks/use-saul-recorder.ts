@@ -476,6 +476,17 @@ export function useSaulRecorder({ speaker, onError }: Options) {
     }
   }, [])
 
+  /**
+   * Substitui todas as entries — usado quando hidratamos a página a
+   * partir de uma sessão salva no Supabase. Persiste imediatamente no
+   * localStorage para manter as duas fontes (banco + cache local) em
+   * sincronia, sem race condition com o useEffect de auto-save abaixo.
+   */
+  const replaceEntries = useCallback((next: LiveEntry[]) => {
+    setEntries(next)
+    saveToStorage(next)
+  }, [])
+
   return {
     /* state */
     entries,
@@ -489,5 +500,6 @@ export function useSaulRecorder({ speaker, onError }: Options) {
     stop,
     clear,
     flag,
+    replaceEntries,
   }
 }

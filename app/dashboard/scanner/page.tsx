@@ -15,15 +15,19 @@
  * O resultado da análise vem de /api/saul/analyze como JSON estruturado.
  */
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { Suspense, useEffect, useMemo, useRef, useState } from "react"
+import Link from "next/link"
 import {
   AlertTriangle,
   Brain,
   CheckCircle2,
+  Cloud,
+  CloudOff,
   Download,
   EyeOff,
   FileText,
   Flag,
+  History,
   Loader2,
   Mic,
   MicOff,
@@ -38,6 +42,7 @@ import {
 import { DashboardTopbar } from "@/components/dashboard/topbar"
 import { PageHeader } from "@/components/dashboard/page-header"
 import { useSaulRecorder, type LiveEntry } from "@/hooks/use-saul-recorder"
+import { useSaulSession, type SaulSnapshot } from "@/hooks/use-saul-session"
 
 /* --------------------------------- types --------------------------------- */
 
@@ -120,7 +125,23 @@ type AnalysisReport = {
 
 /* ================================ component ============================== */
 
+/**
+ * Wrapper exportado da página. Existe APENAS para envolver o
+ * componente real em <Suspense>, o que é exigido pelo Next.js 15+
+ * sempre que um client component usa `useSearchParams` (que aqui é
+ * consumido indiretamente pelo `useSaulSession`). Sem este boundary, a
+ * build do app falha com "useSearchParams should be wrapped in a
+ * suspense boundary".
+ */
 export default function SaulPage() {
+  return (
+    <Suspense fallback={null}>
+      <SaulPageInner />
+    </Suspense>
+  )
+}
+
+function SaulPageInner() {
   /* --- mode state --- */
   const [mode, setMode] = useState<Mode>("live")
 
@@ -151,10 +172,36 @@ export default function SaulPage() {
     stop: stopLiveRecorder,
     clear: clearLiveRecorder,
     flag: flagLiveEntry,
+    replaceEntries: replaceLiveEntries,
   } = useSaulRecorder({
     speaker,
     onError: (msg) => setLiveError(msg),
   })
+
+  /* ----------------------- persistência da sessão -----------------------
+   *
+   * `useSaulSession` cuida de:
+   *  - carregar uma sessão antiga via `?session=ID` na URL,
+   *  - criar uma sessão nova no banco quando o usuário começa a produzir
+   *    conteúdo (transcrição / upload / documento / análise),
+   *  - autosave debounçado de tudo (entries, uploadResult, docs, contexto,
+   *    relatório) a cada mudança relevante,
+   *  - flush final em `pagehide`/`beforeunload` para não perder a última
+   *    palavra transcrita se o navegador for fechado de repente.
+   */
+  const {
+    sessionId,
+    initial: initialSession,
+    loading: loadingSession,
+    status: saveStatus,
+    lastSavedAt,
+    save: saveSession,
+    startNew: startNewSession,
+  } = useSaulSession()
+  // Marca se já hidratamos o estado a partir de uma sessão carregada.
+  // Sem isso, o autosave dispararia ANTES do hydration e sobrescreveria
+  // a sessão antiga no banco com estado vazio.
+  const [hydrated, setHydrated] = useState(false)
 
   /* --- UPLOAD state --- */
   const [uploadFile, setUploadFile] = useState<File | null>(null)
@@ -189,6 +236,106 @@ export default function SaulPage() {
     return () => clearInterval(id)
   }, [listening])
 
+  /* ------------------------ effect: hidratação da sessão ------------------------
+   *
+   * Quando o usuário abre `/dashboard/scanner?session=XYZ`, o hook
+   * `useSaulSession` busca a sessão e devolve `initialSession`. Aqui
+   * espelhamos cada campo no estado local — o componente da UI continua
+   * consumindo o state local exatamente como antes.
+   *
+   * Roda EXATAMENTE UMA VEZ por sessão carregada. Marcamos `hydrated`
+   * para liberar o autosave (que abaixo respeita esse flag).
+   */
+  useEffect(() => {
+    if (loadingSession) return
+    if (hydrated) return
+    if (initialSession) {
+      const s = initialSession.snapshot
+      setMode(s.mode)
+      replaceLiveEntries((s.entries ?? []) as LiveEntry[])
+      setUploadResult((s.uploadResult ?? null) as UploadResult | null)
+      setDocs((s.documents ?? []) as Doc[])
+      setCaseContext(s.contextText ?? "")
+      setReport((s.report ?? null) as AnalysisReport | null)
+    }
+    setHydrated(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadingSession, initialSession])
+
+  /* ---------------------------- effect: autosave ----------------------------
+   *
+   * A cada mudança relevante de estado, montamos um snapshot e
+   * delegamos para `saveSession`. O hook se encarrega do debounce
+   * (1.5s), de criar a sessão na primeira gravação útil e de evitar
+   * PATCHs redundantes.
+   *
+   * Roda só DEPOIS de hidratado para não sobrescrever sessão antiga
+   * com estado em branco.
+   */
+  useEffect(() => {
+    if (!hydrated) return
+    const transcriptText =
+      mode === "live"
+        ? liveEntries
+            .filter((e) => e.status === "done" && e.text.trim().length > 0)
+            .map((e) => {
+              const t = new Date(e.ts).toLocaleTimeString("pt-BR")
+              return `[${t}] ${e.speaker}: ${e.text}`
+            })
+            .join("\n")
+        : (uploadResult?.text ?? "")
+
+    const segmentCount =
+      mode === "live"
+        ? liveEntries.filter(
+            (e) => e.status === "done" && e.text.trim().length > 0,
+          ).length
+        : (uploadResult?.segments.length ?? 0)
+
+    const wordCount = transcriptText.split(/\s+/).filter(Boolean).length
+    const durationSeconds =
+      mode === "live"
+        ? Math.max(0, Math.floor(elapsed))
+        : Math.round(uploadResult?.duration ?? 0)
+
+    // Título derivado: usa o início da transcrição (até a primeira
+    // quebra de linha ou 80 chars) — fica legível na lista de
+    // sessões. Se ainda não há transcrição, usa o nome do arquivo
+    // de upload, e por último cai em string vazia (a UI mostra
+    // "Sessão de DD/MM/YYYY" como fallback).
+    const derivedTitle =
+      transcriptText.split("\n")[0]?.replace(/^\[.*?\]\s*/, "").slice(0, 80) ||
+      uploadFile?.name ||
+      ""
+
+    const snapshot: SaulSnapshot = {
+      title: derivedTitle,
+      mode,
+      transcriptText,
+      entries: liveEntries,
+      uploadResult,
+      documents: docs,
+      contextText: caseContext,
+      report,
+      durationSeconds,
+      segmentCount,
+      wordCount,
+      documentCount: docs.length,
+    }
+    saveSession(snapshot)
+  }, [
+    hydrated,
+    mode,
+    liveEntries,
+    uploadResult,
+    docs,
+    caseContext,
+    report,
+    elapsed,
+    uploadFile,
+    saveSession,
+  ])
+
   /* --------------------------- LIVE: start/stop --------------------------- */
 
   async function startLive() {
@@ -206,11 +353,32 @@ export default function SaulPage() {
     void stopLiveRecorder()
   }
 
+  /**
+   * "Limpar" — chamado pelos botões "Limpar" da UI. Para a captura
+   * em curso, esvazia o estado local da página E cria uma nova
+   * sessão no banco (a antiga permanece intacta no histórico).
+   *
+   * Sem `startNewSession`, o autosave logo em seguida sobrescreveria
+   * a sessão antiga com estado vazio — perdendo a audiência que o
+   * advogado acabou de capturar. Esta separação é o que torna o
+   * "Limpar" seguro.
+   */
   function clearLive() {
     void stopLiveRecorder()
     clearLiveRecorder()
     setElapsed(0)
     startedAtRef.current = null
+    setUploadResult(null)
+    setUploadFile(null)
+    setDocs([])
+    setCaseContext("")
+    setReport(null)
+    setLiveError(null)
+    setUploadError(null)
+    setAnalysisError(null)
+    if (fileInputRef.current) fileInputRef.current.value = ""
+    if (docFileRef.current) docFileRef.current.value = ""
+    startNewSession()
   }
 
   /* --------------------------- UPLOAD: transcribe ------------------------- */
@@ -477,6 +645,24 @@ export default function SaulPage() {
           </>
         }
         description="Transcrição precisa de audiências e depoimentos cruzada com os documentos do processo. Mapa de contradições, hesitações, alertas de risco e perguntas de acareação."
+        actions={
+          <>
+            {/* Indicador de autosave — confirma para o usuário que
+                tudo (transcrição, documentos, análise) está sendo
+                salvo continuamente no banco. */}
+            <SaveIndicator
+              status={saveStatus}
+              lastSavedAt={lastSavedAt}
+              hasSession={!!sessionId}
+            />
+            <Link
+              href="/dashboard/scanner/sessoes"
+              className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
+            >
+              <History className="h-3.5 w-3.5" /> Histórico
+            </Link>
+          </>
+        }
       />
 
       <div className="grid gap-5 px-6 py-8 lg:grid-cols-5 lg:px-8">
@@ -1599,6 +1785,66 @@ function heatmapLabel(score?: number) {
     default:
       return "Neutro"
   }
+}
+
+/* ------------------------------ SaveIndicator -----------------------------
+ *
+ * Pequeno chip mostrado no header do Saul que confirma para o usuário
+ * que a sessão (transcrição + documentos + análise) está sendo
+ * persistida. Estados:
+ *  - "idle"   sem conteúdo ainda → mostra "Auto-save"
+ *  - "saving" PATCH em andamento → mostra "Salvando..."
+ *  - "saved"  último PATCH ok → mostra "Salvo às HH:MM"
+ *  - "error"  falhou → mostra "Falha ao salvar" em destaque
+ *
+ * Não bloqueia interação. Se algo der errado, o hook continua tentando
+ * no próximo evento (debounce de 1.5s por mudança).
+ */
+function SaveIndicator({
+  status,
+  lastSavedAt,
+  hasSession,
+}: {
+  status: "idle" | "saving" | "saved" | "error"
+  lastSavedAt: number | null
+  hasSession: boolean
+}) {
+  if (status === "saving") {
+    return (
+      <span className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-background/40 px-3 text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+        <Loader2 className="h-3 w-3 animate-spin" />
+        Salvando…
+      </span>
+    )
+  }
+  if (status === "error") {
+    return (
+      <span className="inline-flex h-10 items-center gap-2 rounded-md border border-destructive/50 bg-destructive/10 px-3 text-[11px] uppercase tracking-[0.18em] text-destructive-foreground">
+        <CloudOff className="h-3 w-3" />
+        Falha ao salvar
+      </span>
+    )
+  }
+  if (status === "saved" && lastSavedAt) {
+    const time = new Date(lastSavedAt).toLocaleTimeString("pt-BR", {
+      hour: "2-digit",
+      minute: "2-digit",
+    })
+    return (
+      <span className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-background/40 px-3 text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+        <CheckCircle2 className="h-3 w-3 text-foreground/80" />
+        Salvo às {time}
+      </span>
+    )
+  }
+  // idle — antes do primeiro save. Mostra mensagem diferente conforme
+  // já temos sessão no banco ou não.
+  return (
+    <span className="inline-flex h-10 items-center gap-2 rounded-md border border-border/60 bg-background/30 px-3 text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+      <Cloud className="h-3 w-3" />
+      {hasSession ? "Auto-save ativo" : "Auto-save"}
+    </span>
+  )
 }
 
 /* -------------------------------- helpers -------------------------------- */
