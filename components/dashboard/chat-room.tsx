@@ -24,7 +24,6 @@ import {
   Sparkles,
   Square,
   Table2,
-  Trash2,
   User,
   Wand2,
   X,
