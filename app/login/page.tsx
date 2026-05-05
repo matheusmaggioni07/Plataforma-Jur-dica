@@ -16,10 +16,11 @@ export const metadata = {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string }>
+  searchParams: Promise<{ from?: string; confirmed?: string }>
 }) {
   const params = await searchParams
   const from = params?.from ?? "/dashboard"
+  const justConfirmed = params?.confirmed === "1"
 
   return (
     <main className="relative grid min-h-svh w-full grid-cols-1 bg-background text-foreground lg:grid-cols-[minmax(0,1fr)_minmax(0,0.95fr)]">
@@ -54,6 +55,21 @@ export default async function LoginPage({
             <p className="mt-4 max-w-[44ch] text-pretty text-[15px] leading-[1.6] text-muted-foreground">
               Acesse com seu e-mail profissional.
             </p>
+
+            {justConfirmed && (
+              <div
+                role="status"
+                className="mt-8 rounded-md border border-foreground/15 bg-foreground/[0.04] px-4 py-3 text-[13px] leading-[1.55] text-foreground"
+              >
+                <span className="text-[10.5px] uppercase tracking-[0.24em] text-muted-foreground">
+                  E-mail confirmado
+                </span>
+                <p className="mt-1.5 text-[13.5px] text-foreground">
+                  Sua conta está ativa. Entre com e-mail e senha para acessar o
+                  Terminal.
+                </p>
+              </div>
+            )}
 
             <div className="mt-10">
               <LoginForm fromPath={from} />
