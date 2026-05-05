@@ -115,9 +115,37 @@ export async function signupAction(
     return { ok: false, error: friendlyError(error.message), values }
   }
 
-  if (data.session) {
-    redirect("/dashboard")
+  // ----------------------------------------------------------------
+  // Detecção de e-mail duplicado.
+  //
+  // Quando "Confirm email" está ATIVO no projeto Supabase (padrão da
+  // plataforma e do nosso projeto), `auth.signUp()` NÃO retorna erro
+  // se o e-mail já existe — é a proteção anti-enumeration documentada
+  // pelo Supabase. A pista canônica é o array `identities` do user
+  // retornado vir VAZIO.
+  //
+  // Sem essa checagem, qualquer pessoa com o e-mail de outro usuário
+  // veria a tela "confirme seu e-mail" e poderia acreditar que criou
+  // uma conta. Aqui bloqueamos: devolvemos um erro claro pedindo
+  // login (ou recuperação de senha).
+  //
+  // Referência: https://supabase.com/docs/reference/javascript/auth-signup
+  // ----------------------------------------------------------------
+  const identities = data.user?.identities
+  if (data.user && Array.isArray(identities) && identities.length === 0) {
+    return {
+      ok: false,
+      error:
+        "Este e-mail já está cadastrado. Faça login ou recupere sua senha.",
+      values,
+    }
   }
 
+  // Com "Confirm email" ativo, signUp() de e-mail novo NÃO devolve
+  // sessão — o usuário precisa clicar no link enviado por e-mail e
+  // só assim cai na rota /auth/callback que troca o code por sessão.
+  // Se por algum motivo a confirmação estiver desativada e vier
+  // sessão, ainda assim mandamos para /signup/success para reforçar
+  // o fluxo "confirme seu e-mail antes de entrar".
   redirect("/signup/success")
 }
