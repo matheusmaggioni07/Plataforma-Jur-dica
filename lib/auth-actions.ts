@@ -99,104 +99,146 @@ export async function signupAction(
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000"
   const proto = h.get("x-forwarded-proto") ?? "https"
   const origin = `${proto}://${host}`
-  const redirectTo = `${origin}/auth/callback?next=/dashboard`
 
-  // ----------------------------------------------------------------
-  // Caminho preferencial: criar usuário + gerar link via SERVICE_ROLE
-  // e enviar o e-mail pelo Resend. Mantém a Supabase como fonte da
-  // verdade (auth.users) e troca apenas o transport de e-mail —
-  // ganhamos deliverability, branding e ausência do rate-limit do
-  // SMTP gratuito do Supabase.
-  // ----------------------------------------------------------------
   const admin = createAdminClient()
-
-  if (admin) {
-    const { data, error } = await admin.auth.admin.generateLink({
-      type: "signup",
-      email,
-      password,
-      options: {
-        redirectTo,
-        data: {
-          full_name: name,
-          oab: oab || null,
-        },
-      },
-    })
-
-    // Erros explícitos da admin API (ex: "User already registered",
-    // "email_exists", domínio inválido). A admin API NÃO faz a
-    // proteção anti-enumeration que `signUp()` faz, então um erro
-    // aqui de email duplicado é confiável.
-    if (error) {
-      return { ok: false, error: friendlyError(error.message), values }
-    }
-
-    const actionLink = data?.properties?.action_link
-    if (!actionLink) {
-      return {
-        ok: false,
-        error: "Não foi possível gerar o link de confirmação. Tente novamente.",
-        values,
-      }
-    }
-
-    try {
-      await sendConfirmationEmail({
-        to: email,
-        name,
-        confirmationUrl: actionLink,
-      })
-    } catch (sendErr) {
-      // O usuário foi criado em `auth.users`, mas o e-mail falhou.
-      // Não confirmamos o cadastro: devolvemos erro pra que o usuário
-      // tente novamente (a próxima tentativa cai no caminho "email
-      // existe & não confirmado", o que apenas reenvia o link).
-      console.log(
-        "[v0] resend send failed:",
-        sendErr instanceof Error ? sendErr.message : sendErr,
-      )
-      return {
-        ok: false,
-        error:
-          "Cadastro registrado, mas falhamos ao enviar o e-mail de confirmação. Tente novamente em instantes.",
-        values,
-      }
-    }
-
-    redirect("/signup/success")
-  }
-
-  // ----------------------------------------------------------------
-  // Fallback: SUPABASE_SERVICE_ROLE_KEY indisponível.
-  // Cai no `signUp()` padrão (que envia via SMTP do Supabase) para
-  // não bloquear o cadastro em ambientes sem service role.
-  // ----------------------------------------------------------------
-  const supabase = await createClient()
-  const { data, error } = await supabase.auth.signUp({
-    email,
-    password,
-    options: {
-      emailRedirectTo: redirectTo,
-      data: {
-        full_name: name,
-        oab: oab || null,
-      },
-    },
-  })
-
-  if (error) {
-    return { ok: false, error: friendlyError(error.message), values }
-  }
-
-  // Detecção anti-enumeration do `signUp()`: identities vazio = email já existe.
-  // Ver https://supabase.com/docs/reference/javascript/auth-signup
-  const identities = data.user?.identities
-  if (data.user && Array.isArray(identities) && identities.length === 0) {
+  if (!admin) {
+    // Sem service-role não conseguimos criar usuário sem disparar SMTP.
+    // Falhar explícito é mais correto que cair em fallback que envia
+    // dois e-mails (Supabase + Resend).
     return {
       ok: false,
       error:
-        "Este e-mail já está cadastrado. Faça login ou recupere sua senha.",
+        "Configuração de servidor incompleta. Tente novamente em instantes.",
+      values,
+    }
+  }
+
+  // ----------------------------------------------------------------
+  // 1. Verifica se e-mail já existe em auth.users.
+  //    A admin API não tem getUserByEmail, então consultamos via
+  //    listUsers e filtramos. Em produção com muitos usuários,
+  //    paginamos — aqui basta a primeira página (1000 registros).
+  //    Para escalar, trocar por uma view materializada ou RPC.
+  // ----------------------------------------------------------------
+  const { data: list, error: listErr } = await admin.auth.admin.listUsers({
+    page: 1,
+    perPage: 1000,
+  })
+  if (listErr) {
+    return { ok: false, error: friendlyError(listErr.message), values }
+  }
+  const existing = list?.users.find(
+    (u) => (u.email ?? "").toLowerCase() === email,
+  )
+
+  let userId: string
+
+  if (existing) {
+    // E-mail já confirmado → cadastro de fato duplicado, bloqueamos.
+    if (existing.email_confirmed_at) {
+      return {
+        ok: false,
+        error:
+          "Este e-mail já está cadastrado. Faça login ou recupere sua senha.",
+        values,
+      }
+    }
+
+    // E-mail existe mas NÃO foi confirmado: tratamos como reenvio do
+    // link de confirmação. Atualizamos a senha (caso o usuário tenha
+    // esquecido o que digitou da primeira vez) e os metadados,
+    // invalidamos tokens antigos e geramos um novo.
+    userId = existing.id
+    const { error: updErr } = await admin.auth.admin.updateUserById(userId, {
+      password,
+      user_metadata: {
+        full_name: name,
+        oab: oab || null,
+      },
+    })
+    if (updErr) {
+      return { ok: false, error: friendlyError(updErr.message), values }
+    }
+
+    // Invalida tokens não consumidos anteriores.
+    await admin
+      .from("email_confirmations")
+      .update({ consumed_at: new Date().toISOString() })
+      .eq("user_id", userId)
+      .is("consumed_at", null)
+  } else {
+    // ----------------------------------------------------------------
+    // 2. Cria usuário com email_confirm: false.
+    //    `admin.createUser` NÃO dispara o e-mail SMTP do Supabase
+    //    (diferente de signUp() e generateLink()). Esse é o motivo
+    //    de toda esta arquitetura existir.
+    // ----------------------------------------------------------------
+    const { data: created, error: createErr } =
+      await admin.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: false,
+        user_metadata: {
+          full_name: name,
+          oab: oab || null,
+        },
+      })
+    if (createErr || !created.user) {
+      return {
+        ok: false,
+        error: friendlyError(
+          createErr?.message ?? "Não foi possível criar a conta.",
+        ),
+        values,
+      }
+    }
+    userId = created.user.id
+  }
+
+  // ----------------------------------------------------------------
+  // 3. Gera token próprio em public.email_confirmations.
+  //    A coluna `token` é uuid com default gen_random_uuid(),
+  //    então não precisamos calcular nada do lado do app — basta
+  //    inserir e ler de volta o token gerado.
+  // ----------------------------------------------------------------
+  const { data: tokenRow, error: tokenErr } = await admin
+    .from("email_confirmations")
+    .insert({
+      user_id: userId,
+      email,
+    })
+    .select("token")
+    .single()
+
+  if (tokenErr || !tokenRow?.token) {
+    return {
+      ok: false,
+      error:
+        "Não foi possível gerar o link de confirmação. Tente novamente em instantes.",
+      values,
+    }
+  }
+
+  const confirmationUrl = `${origin}/auth/confirm?token=${tokenRow.token}`
+
+  // ----------------------------------------------------------------
+  // 4. Envia o e-mail pelo Resend. Único transport de e-mail do app.
+  // ----------------------------------------------------------------
+  try {
+    await sendConfirmationEmail({
+      to: email,
+      name,
+      confirmationUrl,
+    })
+  } catch (sendErr) {
+    console.log(
+      "[v0] resend send failed:",
+      sendErr instanceof Error ? sendErr.message : sendErr,
+    )
+    return {
+      ok: false,
+      error:
+        "Falhamos ao enviar o e-mail de confirmação. Tente novamente em instantes.",
       values,
     }
   }
