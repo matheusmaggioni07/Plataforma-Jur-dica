@@ -75,11 +75,23 @@ export const PLATAFORMA_ITEMS: MenuItem[] = [
       "Sites institucionais para bancas, com SEO jurídico — em horas.",
     href: "/plataforma/architect",
   },
+  {
+    title: "Donna",
+    description:
+      "Hub do escritório. Workflows, prazos, audiências e CRM em um caderno vivo.",
+    href: "/plataforma/donna",
+  },
+  {
+    title: "Conselho",
+    description:
+      "O orquestrador. Coordena os sete agentes em um único pedido jurídico.",
+    href: "/plataforma/conselho",
+  },
 ]
 
 export const PLATAFORMA_FEATURE: MenuFeature = {
   eyebrow: "Specter Agents",
-  title: "Seis agentes. Uma única banca.",
+  title: "Oito agentes. Uma única banca.",
   description:
     "Os agentes da Specter operam de forma independente e se conectam quando o caso exige — para que você concentre o seu tempo no que apenas o advogado faz.",
   href: "/manifesto",

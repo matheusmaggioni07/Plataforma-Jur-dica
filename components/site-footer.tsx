@@ -22,6 +22,8 @@ const COLUMNS: { title: string; links: { label: string; href: string }[] }[] = [
       { label: "Saul", href: "/plataforma/saul" },
       { label: "Sherlock", href: "/plataforma/sherlock" },
       { label: "Architect", href: "/plataforma/architect" },
+      { label: "Donna", href: "/plataforma/donna" },
+      { label: "Conselho", href: "/plataforma/conselho" },
     ],
   },
   {

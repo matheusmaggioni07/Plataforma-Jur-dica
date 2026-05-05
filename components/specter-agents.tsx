@@ -59,13 +59,13 @@ export function SpecterAgents() {
             Specter Agents
           </p>
           <h2 className="mt-5 max-w-[20ch] text-balance font-serif text-[44px] leading-[1.04] tracking-[-0.02em] text-foreground sm:text-[56px] md:text-[68px]">
-            <span className="block">Sete agentes.</span>
+            <span className="block">Oito agentes.</span>
             <span className="block text-foreground/40">Uma única banca.</span>
           </h2>
           <p className="mt-8 max-w-[58ch] text-pretty text-[15px] leading-[1.6] text-foreground/70 md:text-[16px]">
             Peça ao Conselho qualquer trabalho jurídico. Ele coordena os
-            sete agentes, escolhe as fontes certas e devolve um produto em
-            padrão pericial — auditável de ponta a ponta.
+            sete agentes especialistas, escolhe as fontes certas e devolve
+            um produto em padrão pericial — auditável de ponta a ponta.
           </p>
         </div>
 

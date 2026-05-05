@@ -1,5 +1,5 @@
 /**
- * Features — A plataforma Specter, em 6 produtos.
+ * Features — A plataforma Specter, em 8 produtos.
  * Estilo: cards editorial clean, sem hype, sem bullets com bolinha dourada.
  * Inspirado no card-grid de produto do harvey.ai (Assistant, Vault, Knowledge…).
  */
@@ -11,6 +11,8 @@ import {
   Mic,
   Search,
   LayoutTemplate,
+  CalendarHeart,
+  Network,
 } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
 
@@ -71,6 +73,22 @@ const features: Feature[] = [
     description:
       "Sites premium para bancas, com SEO jurídico e implantação em horas.",
   },
+  {
+    id: "donna",
+    icon: CalendarHeart,
+    title: "Donna",
+    tagline: "Hub do escritório",
+    description:
+      "Workflows vivos, prazos críticos, audiências e CRM. A memória da banca.",
+  },
+  {
+    id: "conselho",
+    icon: Network,
+    title: "Conselho",
+    tagline: "Orquestrador",
+    description:
+      "Coordena os sete agentes em um único pedido. Pesquisa, executa, revisa.",
+  },
 ]
 
 export function Features() {
@@ -88,7 +106,7 @@ export function Features() {
               Plataforma
             </p>
             <h2 className="mt-5 font-serif text-[44px] leading-[1.04] tracking-[-0.02em] text-foreground sm:text-[56px] md:text-[68px]">
-              <span className="block">Seis produtos.</span>
+              <span className="block">Oito produtos.</span>
               <span className="block text-foreground/40">
                 Uma única plataforma.
               </span>

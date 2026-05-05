@@ -394,15 +394,73 @@ export const PLATFORM_MODULES: PlatformModule[] = [
     ],
   },
   {
-    slug: "conselho",
+    slug: "donna",
     numeral: "VII",
+    name: "Donna",
+    category: "Hub do escritório",
+    tagline: "Workflows, prazos, audiências e CRM. A memória da banca.",
+    heroTitle: "A memória do",
+    heroHighlight: "seu escritório.",
+    heroDescription:
+      "Workflows vivos, prazos processuais, agenda de audiências, aniversários de clientes e CRM — em um único caderno persistido e cruzado em tempo real.",
+    intro:
+      "Donna é a secretária inteligente da Specter. Mantém em ordem o que sua equipe esquece: workflows ativos, prazos críticos das próximas 72 horas, audiências da semana, datas-chave dos clientes e o histórico de cada caso. Tudo o que uma secretária guardaria de cabeça — agora persistido, cruzado e entregue em forma de briefing matinal.",
+    capabilities: [
+      {
+        title: "Briefing matinal",
+        description:
+          "Os prazos críticos, as audiências da semana e os aniversários dos clientes em uma única tela, ao abrir o dia.",
+      },
+      {
+        title: "Workflows vivos",
+        description:
+          "Cada caso vira um caderno com itens, datas e responsáveis. Donna acompanha o status e alerta antes do prazo virar.",
+      },
+      {
+        title: "CRM jurídico",
+        description:
+          "Clientes, contatos e histórico de relacionamento — com lembrete automático 14 dias antes de cada aniversário.",
+      },
+    ],
+    workflow: [
+      {
+        number: "01",
+        title: "Workflow",
+        description: "Crie um caderno por caso, com prazos e responsáveis.",
+      },
+      {
+        number: "02",
+        title: "Itens",
+        description: "Adicione tarefas, audiências, prazos e contatos.",
+      },
+      {
+        number: "03",
+        title: "Briefing",
+        description: "Receba o resumo do dia ao abrir o painel.",
+      },
+      {
+        number: "04",
+        title: "Alertas",
+        description: "Donna avisa antes do prazo virar, do cliente esperar.",
+      },
+    ],
+    specs: [
+      { label: "Briefing", value: "Diário" },
+      { label: "Prazos críticos", value: "Próximas 72h" },
+      { label: "Aniversários", value: "Próximos 14 dias" },
+      { label: "CRM", value: "Por cliente" },
+    ],
+  },
+  {
+    slug: "conselho",
+    numeral: "VIII",
     name: "Conselho",
     category: "Orquestrador",
     tagline: "Sete agentes. Uma única banca.",
     heroTitle: "Os sete agentes,",
     heroHighlight: "em uma só voz.",
     heroDescription:
-      "Conselho orquestra Ross, Harvey, Louis, Saul, Sherlock e Architect em um único pedido. Pesquisa, executa e revisa.",
+      "Conselho orquestra Ross, Harvey, Louis, Saul, Sherlock, Architect e Donna em um único pedido. Pesquisa, executa e revisa.",
     intro:
       "O Conselho é a inteligência de coordenação da Specter. Recebe um pedido jurídico complexo e decide quais agentes acionar, em que ordem, e como costurar os achados em um produto final coerente — uma peça, um dossiê, uma estratégia. O advogado descreve o problema; o Conselho entrega a solução.",
     capabilities: [
@@ -445,7 +503,7 @@ export const PLATFORM_MODULES: PlatformModule[] = [
       },
     ],
     specs: [
-      { label: "Agentes orquestrados", value: "Seis" },
+      { label: "Agentes orquestrados", value: "Sete" },
       { label: "Modo", value: "Conversacional" },
       { label: "Auditoria", value: "Por agente" },
       { label: "Memória", value: "Por caso" },
