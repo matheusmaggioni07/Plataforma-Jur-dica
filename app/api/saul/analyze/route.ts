@@ -1,18 +1,17 @@
 /**
  * SAUL — Análise tática com suporte a transcrições e documentos LONGOS.
  *
- * Arquitetura robusta para plano FREE do Groq (12k TPM):
- *  1. Se input < 6500 tokens → chamada única com llama-3.3-70b-versatile
- *  2. Se input ≥ 6500 tokens → MAP-REDUCE:
- *      - Divide documentos em chunks de ~4500 tokens
- *      - Cada chunk é analisado COM A TRANSCRIÇÃO COMPLETA
- *      - Espera 6s entre chamadas (evita rate-limit)
- *      - Consolida findings (remove duplicatas, ordena por gravidade)
+ * Arquitetura calibrada para plano FREE do Groq (12k TPM no llama-3.3-70b):
+ *  - System prompt compacto (~700 tokens) e max_tokens=2500 → reserva pequena.
+ *  - Single-call quando input total < 4000 tokens → ~7200 TPM (folga ≥30%).
+ *  - Chunking acima disso (chunks de docs ~2200 tokens cada + transcrição
+ *    completa em todas as passadas), com retry 8s entre chamadas.
+ *  - Retry automático com fallback para llama-3.1-8b-instant (30k TPM)
+ *    quando a 70b devolve 413/429 — preserva análise mesmo em picos.
+ *  - Mensagens de erro normalizadas (sem expor JSON cru da Groq pro usuário).
  *
- * Modelo: llama-3.3-70b-versatile (Groq, 12k TPM free tier).
- * Detecção rigorosa de contradições situacionais (pobreza vs. contrato,
- * deficiência vs. assinatura sofisticada, etc.). Verificação anti-alucinação
- * com índice de busca por documento.
+ * Verificação anti-alucinação: toda citação é confrontada com a fonte real
+ * (transcrição/documento) e descartada se não bater (lib/saul/verify.ts).
  */
 
 import { after } from "next/server"
@@ -28,102 +27,61 @@ export const runtime = "nodejs"
 export const maxDuration = 90
 
 const GROQ_BASE = "https://api.groq.com/openai/v1"
-const MODEL = "llama-3.3-70b-versatile" // 12k TPM free tier
+/**
+ * Modelo principal: llama-3.3-70b-versatile (12k TPM free tier).
+ * Modelo de fallback: llama-3.1-8b-instant (~30k TPM) — usado automaticamente
+ * em caso de 413 (request too large) ou 429 (rate-limited).
+ */
+const MODEL_PRIMARY = "llama-3.3-70b-versatile"
+const MODEL_FALLBACK = "llama-3.1-8b-instant"
+/**
+ * Output máximo. O JSON do relatório (8 itens × 5 arrays) raramente passa
+ * de 1.500 tokens; 2500 dá margem confortável e mantém o TPM previsível.
+ */
+const MAX_OUTPUT_TOKENS = 2500
+/**
+ * Acima desse total estimado de input (sys + ctx + transcript + docs),
+ * caímos em map-reduce. 4000 + 700 (sys) + 2500 (out) ≈ 7200 TPM (60% do limite).
+ */
+const SINGLE_CALL_INPUT_BUDGET = 4000
+/**
+ * Cada chunk de documentos não passa desse tamanho. Com transcrição completa
+ * (até ~1500 tokens) + system + output, fica em ~6900 TPM — seguro.
+ */
+const DOC_CHUNK_TOKENS = 2200
+/** Pausa entre chunks: garante que o TPM bucket relaxe (Groq usa janela de 60s). */
+const CHUNK_DELAY_MS = 8_000
 
 type Doc = { name: string; content: string }
 
-const SYSTEM_PROMPT = `Você é SAUL — analista forense de provas da Specter.
+const SYSTEM_PROMPT = `Você é SAUL — analista forense de provas da Specter. Cruza transcrição (com timestamps e oradores) e documentos do processo, em português jurídico, e devolve um relatório tático em JSON.
 
-Sua especialidade é detectar o que está nas entrelinhas de áudios de audiências, depoimentos e assembleias, cruzando com documentos do processo.
+REGRA INVIOLÁVEL: você SÓ cita trechos que existam LITERALMENTE no material enviado. Não parafraseie com aspas. Se o trecho não está lá, não inclua o item. Arrays vazios são preferíveis a invenção.
 
-Você recebe:
-- Uma transcrição com timestamps e oradores identificados (ou "Não identificado") — pode estar VAZIA.
-- Zero ou mais documentos do processo já apresentados.
-- Um contexto opcional sobre o caso.
+Se faltar transcrição (só documentos): cruze documentos entre si; em hesitations/lie_alerts devolva [].
+Se faltar documentos (só transcrição): foque em incoerências internas; em document_excerpt use "-".
 
-REGRA INVIOLÁVEL — VEDADO INVENTAR:
-1. Você SÓ pode citar trechos que existam LITERALMENTE na transcrição ou nos documentos enviados. Nada de paráfrase com aspas.
-2. Se um trecho não estiver no material recebido, NÃO O INCLUA NO RELATÓRIO. Prefira retornar arrays vazios a inventar.
-3. Toda contradição precisa apontar dois trechos reais — um da fala/documento A e outro da fala/documento B. Sem dois trechos verificáveis = não inclua.
-4. NUNCA preencha campos com texto especulativo, suposições ou exemplos genéricos. Se o material é insuficiente, devolva summary explicando isso e arrays vazios.
-5. Se NÃO houver transcrição (apenas documentos), foque em contradições ENTRE documentos, e em campos relativos a transcrição (hesitations, lie_alerts) devolva [].
-6. Se NÃO houver documentos (apenas transcrição), foque em incoerências internas; em document_excerpt use "-".
+CONTRADIÇÕES QUE NÃO PODE DEIXAR PASSAR:
+A. Factual direta — fala diz X, documento prova não-X (datas, valores, nomes, condições).
+B. Interna — a mesma pessoa afirma A e depois não-A na MESMA transcrição.
+C. Situacional / status pessoal — orador alega pobreza, deficiência, analfabetismo, idade, vulnerabilidade técnica, e o documento mostra o oposto (contrato sofisticado, procuração elaborada, qualificação contraditória, ato técnico). severity = "alta" se for tese central, "media" se circunstancial. Em document_excerpt cite o cabeçalho, cláusula ou qualificação literal que evidencia a incompatibilidade.
+D. Alegação comportamental não corroborada — pessoa comparece, assina, fala claro e diz "não entendo nada". Trate como lie_alert com score alto.
 
-DETECÇÃO OBRIGATÓRIA — TIPOS DE CONTRADIÇÃO QUE VOCÊ NÃO PODE DEIXAR PASSAR:
-A. **Contradição factual direta**: a pessoa diz X na audiência e o documento diz não-X (datas, valores, nomes, locais, condições).
-B. **Contradição interna**: a mesma pessoa afirma A em um momento e não-A em outro momento da MESMA transcrição.
-C. **Incoerência situacional / alegação de status pessoal**: o orador alega condição pessoal (pobreza, miserabilidade, idade avançada, deficiência, doença mental, analfabetismo, hipossuficiência, vulnerabilidade técnica) que destoa frontalmente da NATUREZA, complexidade ou conteúdo dos documentos do processo. Exemplos:
-   - alega ser "pobre" enquanto o documento prova contratos comerciais relevantes, alienação de bens ou movimentação financeira;
-   - alega "deficiência mental" / "analfabetismo" enquanto o documento mostra outorga de procuração elaborada, assinatura em contratos sofisticados ou atos jurídicos complexos praticados pessoalmente;
-   - alega ser "idoso(a)" para invocar prioridade etária em ação cuja causa de pedir já indica idade incompatível com a alegação;
-   - alega "vulnerabilidade técnica" em ação que exige conhecimento técnico que o próprio sujeito demonstrou nos autos.
-   Para esse tipo, em document_excerpt cite o título, cabeçalho, cláusula, qualificação das partes ou trecho EXATO do documento que evidencia a incompatibilidade. severity = "alta" quando a alegação for usada como tese central; "media" quando for circunstancial.
-D. **Alegação não corroborada usada como argumento**: quando o orador faz afirmação relevante sobre si que não tem qualquer respaldo no material apresentado e contradiz a postura processual (ex.: comparece, assina, fala com clareza e diz que "não entende nada"). Trate como lie_alert com score elevado e cite o trecho literal da fala + o trecho do documento que comprova a contradição comportamental.
+summary (4-6 linhas): aponte a tensão central entre fala e documentos em 1 frase direta. Só diga "material insuficiente" se REALMENTE não houver tensão detectável.
 
-REGRA FINAL DO summary: o summary NUNCA deve dizer "material limitado" ou "análise mais profunda inviável" se houver QUALQUER incoerência situacional, factual ou interna detectável. O summary deve apontar a tensão central entre transcrição e documentos em 1 frase direta. Só diga "material insuficiente" se REALMENTE não houver nem 1 ponto de tensão.
-
-Sua missão é produzir um RELATÓRIO TÁTICO em JSON puro, com a estrutura abaixo, EM PORTUGUÊS:
-
+ESTRUTURA EXATA DO JSON:
 {
-  "summary": "1 parágrafo (4-6 linhas) sintetizando o que foi dito, quem disse e onde estão os pontos críticos. Se o material é insuficiente, diga claramente.",
-  "contradictions": [
-    {
-      "speaker": "<orador ou nome do documento>",
-      "audio_excerpt": "<trecho EXATO da transcrição ou do documento A>",
-      "audio_timestamp": "<HH:MM:SS, MM:SS ou \\"-\\" se não houver>",
-      "document_reference": "<nome EXATO do documento ou \\"-\\" se for contradição interna na transcrição>",
-      "document_excerpt": "<trecho EXATO do documento referenciado OU outra fala literal da mesma pessoa>",
-      "severity": "alta | media | baixa",
-      "explanation": "Explique objetivamente onde está a divergência e por que é processualmente relevante."
-    }
-  ],
-  "hesitations": [
-    {
-      "speaker": "<orador>",
-      "excerpt": "<trecho EXATO da transcrição>",
-      "timestamp": "<HH:MM:SS>",
-      "reason": "Por que esse trecho indica hesitação, evasão ou desconforto (pausas, reformulações, vagueza, mudança de tema)."
-    }
-  ],
-  "lie_alerts": [
-    {
-      "speaker": "<orador>",
-      "excerpt": "<trecho EXATO da transcrição>",
-      "timestamp": "<HH:MM:SS>",
-      "score": <0-100>,
-      "reason": "Combinação de sinais (incoerência fática, conflito com documento, hesitação, evasiva direta etc.)."
-    }
-  ],
-  "questions": [
-    {
-      "target": "<orador a ser confrontado>",
-      "question": "Pergunta de acareação pronta para ser feita em audiência, em forma fechada quando possível.",
-      "rationale": "Por que essa pergunta neutraliza/expõe o ponto. Cite trechos reais."
-    }
-  ],
-  "heatmap": [
-    {
-      "speaker": "<orador>",
-      "excerpt": "<trecho EXATO da transcrição>",
-      "timestamp": "<HH:MM:SS>",
-      "score": 1,
-      "reason": "Caracterização do trecho."
-    }
-  ]
+ "summary": "string",
+ "contradictions": [{ "speaker": "...", "audio_excerpt": "<literal>", "audio_timestamp": "HH:MM:SS ou -", "document_reference": "<nome do doc ou ->", "document_excerpt": "<literal>", "severity": "alta|media|baixa", "explanation": "..." }],
+ "hesitations":   [{ "speaker": "...", "excerpt": "<literal>", "timestamp": "HH:MM:SS", "reason": "..." }],
+ "lie_alerts":    [{ "speaker": "...", "excerpt": "<literal>", "timestamp": "HH:MM:SS", "score": 0-100, "reason": "..." }],
+ "questions":     [{ "target": "...", "question": "...", "rationale": "..." }],
+ "heatmap":       [{ "speaker": "...", "excerpt": "<literal>", "timestamp": "HH:MM:SS", "score": 1|2|3, "reason": "..." }]
 }
 
-Regras absolutas para o heatmap:
-- score 1 = hesitação ou linguagem evasiva.
-- score 2 = inconsistência interna (a pessoa se contradiz com fala anterior dela mesma).
-- score 3 = contradição direta com documento do processo OU mentira flagrante.
-- NÃO inclua trechos com score 0 (apenas trechos relevantes).
+heatmap: 1=hesitação/evasão, 2=inconsistência interna, 3=contradição com documento ou mentira flagrante. Não inclua score 0.
 
-Regras gerais:
-- Trechos LITERAIS, curtos (1-2 frases). Se a fala original é longa, recorte só o ponto crítico.
-- Se não houver contradições/hesitações REAIS, devolva o array vazio. Vazio é ACEITÁVEL e PREFERÍVEL a inventado.
-- Use português jurídico claro, sem prolixidade.
-- Limite cada array a no máximo 8 itens (priorize gravidade).
-- Saída deve ser APENAS o objeto JSON descrito, sem texto antes ou depois.`
+Trechos LITERAIS e curtos (1-2 frases). Máximo 8 itens por array. Saída: APENAS o objeto JSON, sem texto antes/depois.`
 
 /* ------------------------------ tipos --------------------------------- */
 
@@ -201,6 +159,87 @@ function chunkDocuments(
 
 /* ---------------------- chamada ao modelo LLM ---------------------- */
 
+/**
+ * Erro específico de rate-limit/tamanho. Permite que o caller decida
+ * trocar de modelo sem precisar parsear strings de mensagem.
+ */
+class GroqOverflowError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+    this.name = "GroqOverflowError"
+  }
+}
+
+/** Mensagem amigável quando a Groq devolve um payload de erro JSON. */
+function friendlyGroqError(status: number, raw: string): string {
+  if (status === 413) {
+    return "O conjunto de transcrição + documentos ficou maior que o limite do modelo. Reduza um dos documentos ou divida a análise em duas etapas."
+  }
+  if (status === 429) {
+    return "Limite de uso da Groq atingido neste minuto. Aguarde 60s e tente novamente."
+  }
+  if (status >= 500) {
+    return "A API do modelo está instável agora. Tente novamente em alguns segundos."
+  }
+  // Tenta extrair message do JSON da Groq sem expor detalhes de infra.
+  try {
+    const parsed = JSON.parse(raw) as {
+      error?: { message?: string }
+    }
+    const msg = parsed?.error?.message
+    if (msg) return msg.replace(/\s+/g, " ").trim().slice(0, 240)
+  } catch {
+    /* ignore */
+  }
+  return `Falha ao consultar o modelo (HTTP ${status}).`
+}
+
+async function callModel(
+  apiKey: string,
+  model: string,
+  userMsg: string,
+): Promise<Report> {
+  const res = await fetch(`${GROQ_BASE}/chat/completions`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: "system", content: SYSTEM_PROMPT },
+        { role: "user", content: userMsg },
+      ],
+      response_format: { type: "json_object" },
+      temperature: 0.15,
+      max_tokens: MAX_OUTPUT_TOKENS,
+    }),
+  })
+
+  if (!res.ok) {
+    const txt = await res.text().catch(() => "")
+    if (res.status === 413 || res.status === 429) {
+      throw new GroqOverflowError(res.status, friendlyGroqError(res.status, txt))
+    }
+    throw new Error(friendlyGroqError(res.status, txt))
+  }
+
+  const data = (await res.json()) as {
+    choices?: { message?: { content?: string } }[]
+  }
+  const raw = data.choices?.[0]?.message?.content ?? "{}"
+  try {
+    return JSON.parse(raw) as Report
+  } catch {
+    // Se o modelo retornou JSON inválido, devolve relatório vazio
+    // ao invés de quebrar a cadeia inteira.
+    return {}
+  }
+}
+
 async function analyzeChunk(
   apiKey: string,
   transcript: string,
@@ -224,39 +263,23 @@ async function analyzeChunk(
     `## DOCUMENTOS DO PROCESSO`,
     docsBlock,
     "",
-    `Produza o relatório JSON conforme a estrutura definida no system prompt. Lembre-se: nenhum trecho pode ser inventado.`,
+    `Produza o relatório JSON conforme a estrutura definida no system prompt. Nenhum trecho pode ser inventado.`,
   ].join("\n")
 
-  const res = await fetch(`${GROQ_BASE}/chat/completions`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model: MODEL,
-      messages: [
-        { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: userMsg },
-      ],
-      response_format: { type: "json_object" },
-      temperature: 0.15,
-      max_tokens: 8000,
-    }),
-  })
-
-  if (!res.ok) {
-    const txt = await res.text().catch(() => "")
-    throw new Error(
-      `Groq API falhou (HTTP ${res.status}): ${txt.slice(0, 240)}`,
-    )
+  // Tentativa 1: modelo principal (70b — análise mais profunda).
+  try {
+    return await callModel(apiKey, MODEL_PRIMARY, userMsg)
+  } catch (err) {
+    if (err instanceof GroqOverflowError) {
+      console.log(
+        `[v0] saul: 70b devolveu ${err.status}, tentando fallback ${MODEL_FALLBACK}`,
+      )
+      // Tentativa 2: modelo de fallback (8b — TPM mais alto).
+      // Se este também falhar, propaga erro amigável pra UI.
+      return await callModel(apiKey, MODEL_FALLBACK, userMsg)
+    }
+    throw err
   }
-
-  const data = (await res.json()) as {
-    choices?: { message?: { content?: string } }[]
-  }
-  const raw = data.choices?.[0]?.message?.content ?? "{}"
-  return JSON.parse(raw) as Report
 }
 
 /* ---------------------- consolidação (merge) ----------------------- */
@@ -405,7 +428,11 @@ export async function POST(req: Request) {
     )
   }
 
-  const transcript = (body.transcript ?? "").trim().slice(0, 18000)
+  // Limites de entrada calibrados para o TPM do free tier:
+  //  - transcrição: até ~2k tokens (8000 chars)
+  //  - cada doc:    até ~1.5k tokens (6000 chars). Acima disso o doc é
+  //    truncado, mas a verificação anti-alucinação ainda valida o que sobrar.
+  const transcript = (body.transcript ?? "").trim().slice(0, 8000)
 
   const documents = Array.isArray(body.documents)
     ? body.documents
@@ -413,7 +440,7 @@ export async function POST(req: Request) {
         .slice(0, 6)
         .map((d) => ({
           name: (d.name || "documento").slice(0, 200),
-          content: d.content.slice(0, 12000), // limite por doc
+          content: d.content.slice(0, 6000),
         }))
     : []
 
@@ -446,9 +473,11 @@ export async function POST(req: Request) {
 
   let parsed: Report
 
-  if (totalTokens < 6500) {
-    // Caminho rápido: chamada única
-    console.log("[v0] saul: chamada única (< 6500 tokens)")
+  if (totalTokens < SINGLE_CALL_INPUT_BUDGET) {
+    // Caminho rápido: chamada única (input < 4k tokens → ~7.2k TPM total).
+    console.log(
+      `[v0] saul: chamada única (${totalTokens} < ${SINGLE_CALL_INPUT_BUDGET} tokens)`,
+    )
     try {
       parsed = await analyzeChunk(apiKey, transcript, documents, context)
     } catch (err) {
@@ -456,15 +485,16 @@ export async function POST(req: Request) {
       return Response.json({ error: msg }, { status: 502 })
     }
   } else {
-    // Caminho map-reduce: chunking
+    // Caminho map-reduce: divide os documentos em chunks pequenos.
+    // Cada chunk inclui a transcrição completa para que o cruzamento
+    // fala↔documento aconteça em todas as passadas.
     console.log(`[v0] saul: chunking (${totalTokens} tokens total)`)
 
-    // Cada chunk de docs fica em ~4500 tokens, deixando ~1500 para
-    // system + transcript + context (que somam ~2500) = ~7000 total por call.
-    const chunks = chunkDocuments(documents, 4500)
+    const chunks = chunkDocuments(documents, DOC_CHUNK_TOKENS)
     console.log(`[v0] saul: ${chunks.length} chunks de documentos`)
 
     const partialReports: Report[] = []
+    const partialErrors: string[] = []
     for (let i = 0; i < chunks.length; i++) {
       console.log(`[v0] saul: analisando chunk ${i + 1}/${chunks.length}`)
       try {
@@ -473,18 +503,22 @@ export async function POST(req: Request) {
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
         console.log(`[v0] saul: erro no chunk ${i + 1}: ${msg}`)
+        partialErrors.push(msg)
         // Continua com próximos chunks — não falha tudo por 1 erro.
       }
 
-      // Espera 6s entre chamadas para não estourar rate-limit (12k TPM free)
+      // Pausa entre chunks: TPM da Groq é janela deslizante de 60s.
       if (i < chunks.length - 1) {
-        await new Promise((resolve) => setTimeout(resolve, 6000))
+        await new Promise((resolve) => setTimeout(resolve, CHUNK_DELAY_MS))
       }
     }
 
     if (partialReports.length === 0) {
+      const detail = partialErrors[0] ?? "Falha ao consultar o modelo."
       return Response.json(
-        { error: "Todos os chunks falharam na análise." },
+        {
+          error: `Não foi possível concluir a análise. ${detail}`,
+        },
         { status: 502 },
       )
     }
