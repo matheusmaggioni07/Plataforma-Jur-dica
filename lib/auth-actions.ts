@@ -3,6 +3,8 @@
 import { headers } from "next/headers"
 import { redirect } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
+import { createAdminClient } from "@/lib/supabase/admin"
+import { sendConfirmationEmail } from "@/lib/email/resend"
 import type { AuthState } from "@/lib/auth-types"
 
 function friendlyError(message: string): string {
@@ -16,9 +18,10 @@ function friendlyError(message: string): string {
   if (
     msg.includes("already registered") ||
     msg.includes("already exists") ||
-    msg.includes("user already")
+    msg.includes("user already") ||
+    msg.includes("email_exists")
   ) {
-    return "Este e-mail já está cadastrado. Faça login."
+    return "Este e-mail já está cadastrado. Faça login ou recupere sua senha."
   }
   if (
     msg.includes("password should") ||
@@ -92,18 +95,89 @@ export async function signupAction(
     return { ok: false, error: "As senhas não coincidem.", values }
   }
 
-  const supabase = await createClient()
-
   const h = await headers()
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000"
   const proto = h.get("x-forwarded-proto") ?? "https"
   const origin = `${proto}://${host}`
+  const redirectTo = `${origin}/auth/callback?next=/dashboard`
 
+  // ----------------------------------------------------------------
+  // Caminho preferencial: criar usuário + gerar link via SERVICE_ROLE
+  // e enviar o e-mail pelo Resend. Mantém a Supabase como fonte da
+  // verdade (auth.users) e troca apenas o transport de e-mail —
+  // ganhamos deliverability, branding e ausência do rate-limit do
+  // SMTP gratuito do Supabase.
+  // ----------------------------------------------------------------
+  const admin = createAdminClient()
+
+  if (admin) {
+    const { data, error } = await admin.auth.admin.generateLink({
+      type: "signup",
+      email,
+      password,
+      options: {
+        redirectTo,
+        data: {
+          full_name: name,
+          oab: oab || null,
+        },
+      },
+    })
+
+    // Erros explícitos da admin API (ex: "User already registered",
+    // "email_exists", domínio inválido). A admin API NÃO faz a
+    // proteção anti-enumeration que `signUp()` faz, então um erro
+    // aqui de email duplicado é confiável.
+    if (error) {
+      return { ok: false, error: friendlyError(error.message), values }
+    }
+
+    const actionLink = data?.properties?.action_link
+    if (!actionLink) {
+      return {
+        ok: false,
+        error: "Não foi possível gerar o link de confirmação. Tente novamente.",
+        values,
+      }
+    }
+
+    try {
+      await sendConfirmationEmail({
+        to: email,
+        name,
+        confirmationUrl: actionLink,
+      })
+    } catch (sendErr) {
+      // O usuário foi criado em `auth.users`, mas o e-mail falhou.
+      // Não confirmamos o cadastro: devolvemos erro pra que o usuário
+      // tente novamente (a próxima tentativa cai no caminho "email
+      // existe & não confirmado", o que apenas reenvia o link).
+      console.log(
+        "[v0] resend send failed:",
+        sendErr instanceof Error ? sendErr.message : sendErr,
+      )
+      return {
+        ok: false,
+        error:
+          "Cadastro registrado, mas falhamos ao enviar o e-mail de confirmação. Tente novamente em instantes.",
+        values,
+      }
+    }
+
+    redirect("/signup/success")
+  }
+
+  // ----------------------------------------------------------------
+  // Fallback: SUPABASE_SERVICE_ROLE_KEY indisponível.
+  // Cai no `signUp()` padrão (que envia via SMTP do Supabase) para
+  // não bloquear o cadastro em ambientes sem service role.
+  // ----------------------------------------------------------------
+  const supabase = await createClient()
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
     options: {
-      emailRedirectTo: `${origin}/auth/callback?next=/dashboard`,
+      emailRedirectTo: redirectTo,
       data: {
         full_name: name,
         oab: oab || null,
@@ -115,22 +189,8 @@ export async function signupAction(
     return { ok: false, error: friendlyError(error.message), values }
   }
 
-  // ----------------------------------------------------------------
-  // Detecção de e-mail duplicado.
-  //
-  // Quando "Confirm email" está ATIVO no projeto Supabase (padrão da
-  // plataforma e do nosso projeto), `auth.signUp()` NÃO retorna erro
-  // se o e-mail já existe — é a proteção anti-enumeration documentada
-  // pelo Supabase. A pista canônica é o array `identities` do user
-  // retornado vir VAZIO.
-  //
-  // Sem essa checagem, qualquer pessoa com o e-mail de outro usuário
-  // veria a tela "confirme seu e-mail" e poderia acreditar que criou
-  // uma conta. Aqui bloqueamos: devolvemos um erro claro pedindo
-  // login (ou recuperação de senha).
-  //
-  // Referência: https://supabase.com/docs/reference/javascript/auth-signup
-  // ----------------------------------------------------------------
+  // Detecção anti-enumeration do `signUp()`: identities vazio = email já existe.
+  // Ver https://supabase.com/docs/reference/javascript/auth-signup
   const identities = data.user?.identities
   if (data.user && Array.isArray(identities) && identities.length === 0) {
     return {
@@ -141,11 +201,5 @@ export async function signupAction(
     }
   }
 
-  // Com "Confirm email" ativo, signUp() de e-mail novo NÃO devolve
-  // sessão — o usuário precisa clicar no link enviado por e-mail e
-  // só assim cai na rota /auth/callback que troca o code por sessão.
-  // Se por algum motivo a confirmação estiver desativada e vier
-  // sessão, ainda assim mandamos para /signup/success para reforçar
-  // o fluxo "confirme seu e-mail antes de entrar".
   redirect("/signup/success")
 }
