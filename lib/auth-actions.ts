@@ -1,10 +1,10 @@
 "use server"
 
-import { headers } from "next/headers"
 import { redirect } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { sendConfirmationEmail } from "@/lib/email/resend"
+import { getPublicSiteUrl } from "@/lib/site-url"
 import type { AuthState } from "@/lib/auth-types"
 
 function friendlyError(message: string): string {
@@ -95,10 +95,10 @@ export async function signupAction(
     return { ok: false, error: "As senhas não coincidem.", values }
   }
 
-  const h = await headers()
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000"
-  const proto = h.get("x-forwarded-proto") ?? "https"
-  const origin = `${proto}://${host}`
+  // URL pública estável (NEXT_PUBLIC_SITE_URL em produção). Nunca
+  // usa o host da preview deployment, que está atrás de SSO da Vercel
+  // e quebraria o link de confirmação enviado por e-mail.
+  const siteUrl = await getPublicSiteUrl()
 
   const admin = createAdminClient()
   if (!admin) {
@@ -219,7 +219,7 @@ export async function signupAction(
     }
   }
 
-  const confirmationUrl = `${origin}/auth/confirm?token=${tokenRow.token}`
+  const confirmationUrl = `${siteUrl}/auth/confirm?token=${tokenRow.token}`
 
   // ----------------------------------------------------------------
   // 4. Envia o e-mail pelo Resend. Único transport de e-mail do app.
