@@ -22,9 +22,9 @@ const FACTS = [
 
 const TOPICS = [
   {
-    title: "Sete agentes para a banca.",
+    title: "Oito agentes para a banca.",
     description:
-      "Como a Specter divide o trabalho jurídico entre sete agentes especializados — Ross, Harvey, Louis, Saul, Sherlock, Architect e Conselho — sem perder a unidade editorial da casa.",
+      "Como a Specter divide o trabalho jurídico entre oito agentes especializados — Ross, Harvey, Louis, Saul, Sherlock, Architect, Donna e Conselho — sem perder a unidade editorial da casa.",
   },
   {
     title: "Calibração jurimétrica.",

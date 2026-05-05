@@ -19,7 +19,7 @@ import { SiteFooter } from "@/components/site-footer"
  *    2. IntroStatement (cream)— frase serifada two-tone proposta editorial
  *    3. Solutions (cream)     — palavras gigantes rotativas
  *    4. Stats (ink)           — métricas em números enormes
- *    5. Features (cream)      — 6 produtos em grid editorial
+ *    5. Features (cream)      — 8 produtos em grid editorial
  *    6. Specter Agents (cream)— Conselho que orquestra os agentes
  *    7. Testimonial (cream)   — citação grande + foto retrato
  *    8. Security (ink)        — selos de conformidade
