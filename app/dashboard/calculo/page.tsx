@@ -5,17 +5,26 @@ import {
   ArrowLeft,
   Banknote,
   Briefcase,
+  Building2,
   Calculator,
   Coins,
   FileText,
+  Flame,
   Gavel,
   HandCoins,
+  Hammer,
   Heart,
   Home,
   Landmark,
+  LineChart,
   Percent,
+  Receipt,
   Scale,
+  Scroll,
+  ShieldAlert,
   Sparkles,
+  Stamp,
+  Timer,
   Users,
   Wallet,
 } from "lucide-react"
@@ -35,6 +44,15 @@ import {
   calcPensao,
   calcINSS,
   calcDivorcio,
+  calcHorasExtras,
+  calcInsalubridadePericulosidade,
+  calcIndenizacao,
+  calcRepeticaoIndebitoTributario,
+  calcCondominio,
+  calcITCMD,
+  calcApuracaoHaveres,
+  calcHonorarios,
+  calcExcessoExecucao,
   type CalcReport,
 } from "@/lib/louis/calc"
 import { INDICES_META, type IndiceCode } from "@/lib/louis/indices"
@@ -55,13 +73,27 @@ type ModuloId =
   | "pensao"
   | "inss"
   | "divorcio"
+  | "horasExtras"
+  | "insalubridade"
+  | "indenizacao"
+  | "tributario"
+  | "condominio"
+  | "itcmd"
+  | "haveres"
+  | "honorarios"
+  | "excesso"
 
 interface ModuloMeta {
   id: ModuloId
   label: string
   descricao: string
   icon: typeof Calculator
-  area: "Civil & Contratos" | "Bancário & Financeiro" | "Trabalhista & Previdenciário" | "Criminal & Execução"
+  area:
+    | "Civil & Contratos"
+    | "Bancário & Financeiro"
+    | "Trabalhista & Previdenciário"
+    | "Criminal & Execução"
+    | "Tributário & Empresarial"
   accent: string // cor de destaque do ícone
 }
 
@@ -169,6 +201,79 @@ const MODULOS: ModuloMeta[] = [
     icon: Heart,
     area: "Civil & Contratos",
     accent: "text-red-400",
+  },
+  // ----------- novos módulos (Lei 14.905/24, fase de conhecimento e tributário) -----------
+  {
+    id: "horasExtras",
+    label: "Horas Extras",
+    descricao: "HE com adicional + reflexos em RSR, 13º, férias, FGTS e multa de 40%.",
+    icon: Timer,
+    area: "Trabalhista & Previdenciário",
+    accent: "text-rose-300",
+  },
+  {
+    id: "insalubridade",
+    label: "Insalubridade & Periculosidade",
+    descricao: "Adicional de 10/20/40% (insalubridade) ou 30% (periculosidade), com reflexos.",
+    icon: Flame,
+    area: "Trabalhista & Previdenciário",
+    accent: "text-amber-300",
+  },
+  {
+    id: "indenizacao",
+    label: "Danos Morais e Materiais",
+    descricao: "Lucros cessantes + danos emergentes + pensionamento + faixa STJ de moral.",
+    icon: ShieldAlert,
+    area: "Civil & Contratos",
+    accent: "text-rose-400",
+  },
+  {
+    id: "condominio",
+    label: "Cotas Condominiais",
+    descricao: "Inadimplência com multa de 2%, juros progressivos e honorários convencionais.",
+    icon: Building2,
+    area: "Civil & Contratos",
+    accent: "text-sky-300",
+  },
+  {
+    id: "itcmd",
+    label: "ITCMD & Inventário",
+    descricao: "Imposto de transmissão, legítima de 50% e colação de doações em vida.",
+    icon: Stamp,
+    area: "Tributário & Empresarial",
+    accent: "text-violet-300",
+  },
+  {
+    id: "tributario",
+    label: "Repetição Tributária",
+    descricao: "Restituição de tributos pagos a maior (Selic + 1% no mês final, Súmula 188 STJ).",
+    icon: Receipt,
+    area: "Tributário & Empresarial",
+    accent: "text-emerald-300",
+  },
+  {
+    id: "haveres",
+    label: "Apuração de Haveres",
+    descricao: "Saída de sócio: PL contábil + intangíveis + DCF (CC art. 1.031, Tema 977 STJ).",
+    icon: LineChart,
+    area: "Tributário & Empresarial",
+    accent: "text-cyan-300",
+  },
+  {
+    id: "honorarios",
+    label: "Honorários Sucumbenciais",
+    descricao: "Faixas escalonadas do CPC art. 85 §3º (Fazenda) ou §2º (entre particulares).",
+    icon: Scroll,
+    area: "Criminal & Execução",
+    accent: "text-yellow-300",
+  },
+  {
+    id: "excesso",
+    label: "Excesso de Execução",
+    descricao: "Comparação de cálculos para impugnar valor cobrado a maior (CPC art. 525 §4º).",
+    icon: Hammer,
+    area: "Criminal & Execução",
+    accent: "text-fuchsia-300",
   },
 ]
 
@@ -288,6 +393,15 @@ function ModuloRunner({ modulo }: { modulo: ModuloMeta }) {
       {modulo.id === "pensao" ? <PensaoForm /> : null}
       {modulo.id === "inss" ? <INSSForm /> : null}
       {modulo.id === "divorcio" ? <DivorcioForm /> : null}
+      {modulo.id === "horasExtras" ? <HorasExtrasForm /> : null}
+      {modulo.id === "insalubridade" ? <InsalubridadeForm /> : null}
+      {modulo.id === "indenizacao" ? <IndenizacaoForm /> : null}
+      {modulo.id === "tributario" ? <TributarioForm /> : null}
+      {modulo.id === "condominio" ? <CondominioForm /> : null}
+      {modulo.id === "itcmd" ? <ITCMDForm /> : null}
+      {modulo.id === "haveres" ? <HaveresForm /> : null}
+      {modulo.id === "honorarios" ? <HonorariosForm /> : null}
+      {modulo.id === "excesso" ? <ExcessoForm /> : null}
     </div>
   )
 }
@@ -387,7 +501,7 @@ function TrabalhistaForm() {
           onChange={setFeriasVencidas}
         />
         <CheckboxField
-          label="Aviso prévio trabalhado (não indenizar)"
+          label="Aviso pr��vio trabalhado (não indenizar)"
           checked={avisoTrabalhado}
           onChange={setAvisoTrabalhado}
         />
@@ -813,6 +927,533 @@ function DivorcioForm() {
         <DateField label="Data da separação de fato" value={separacao} onChange={setSeparacao} />
       </FormCard>
       <ResultCard report={result} title="Divórcio — Partilha" />
+    </>
+  )
+}
+
+/* ============================ Novos formulários (cálculos 14–22) ============================ */
+
+function HorasExtrasForm() {
+  const [salario, setSalario] = useState("3500")
+  const [jornada, setJornada] = useState("44")
+  const [he, setHe] = useState("20")
+  const [adicional, setAdicional] = useState("50")
+  const [meses, setMeses] = useState("24")
+  const [fgtsBase, setFgtsBase] = useState("18000")
+  const [multa40, setMulta40] = useState(true)
+
+  const result = useMemo(
+    () =>
+      calcHorasExtras({
+        salarioMensal: Number(salario) || 0,
+        jornadaSemanal: Number(jornada) || 44,
+        horasExtrasMensais: Number(he) || 0,
+        adicionalPct: Number(adicional) || 0,
+        mesesPeriodo: Number(meses) || 0,
+        saldoFGTSBase: Number(fgtsBase) || 0,
+        multa40,
+      }),
+    [salario, jornada, he, adicional, meses, fgtsBase, multa40],
+  )
+
+  return (
+    <>
+      <FormCard title="Parâmetros">
+        <NumberField label="Salário mensal (R$)" value={salario} onChange={setSalario} />
+        <NumberField label="Jornada semanal (horas)" value={jornada} onChange={setJornada} step="1" />
+        <NumberField label="HE mensais (média)" value={he} onChange={setHe} step="0.5" />
+        <NumberField label="Adicional (%)" value={adicional} onChange={setAdicional} step="5" />
+        <NumberField label="Meses do período" value={meses} onChange={setMeses} step="1" />
+        <NumberField label="Saldo FGTS base (R$)" value={fgtsBase} onChange={setFgtsBase} />
+        <CheckboxField
+          label="Aplicar multa de 40% sobre FGTS"
+          checked={multa40}
+          onChange={setMulta40}
+        />
+      </FormCard>
+      <ResultCard report={result} title="Horas Extras com Reflexos" />
+    </>
+  )
+}
+
+function InsalubridadeForm() {
+  const [salario, setSalario] = useState("3500")
+  const [modalidade, setModalidade] = useState<"insalubridade" | "periculosidade">(
+    "insalubridade",
+  )
+  const [grau, setGrau] = useState<"minimo" | "medio" | "maximo">("medio")
+  const [base, setBase] = useState<"salario_minimo" | "salario_contratual">(
+    "salario_minimo",
+  )
+  const [meses, setMeses] = useState("36")
+  const [reflexos, setReflexos] = useState(true)
+
+  const result = useMemo(
+    () =>
+      calcInsalubridadePericulosidade({
+        salarioMensal: Number(salario) || 0,
+        modalidade,
+        grau,
+        baseCalculo: base,
+        mesesPeriodo: Number(meses) || 0,
+        reflexos,
+      }),
+    [salario, modalidade, grau, base, meses, reflexos],
+  )
+
+  return (
+    <>
+      <FormCard title="Parâmetros">
+        <NumberField label="Salário mensal (R$)" value={salario} onChange={setSalario} />
+        <SelectField
+          label="Modalidade"
+          value={modalidade}
+          onChange={(v) => setModalidade(v as typeof modalidade)}
+          options={[
+            { value: "insalubridade", label: "Insalubridade (CLT 192)" },
+            { value: "periculosidade", label: "Periculosidade (CLT 193)" },
+          ]}
+        />
+        {modalidade === "insalubridade" ? (
+          <SelectField
+            label="Grau"
+            value={grau}
+            onChange={(v) => setGrau(v as typeof grau)}
+            options={[
+              { value: "minimo", label: "Mínimo (10%)" },
+              { value: "medio", label: "Médio (20%)" },
+              { value: "maximo", label: "Máximo (40%)" },
+            ]}
+          />
+        ) : null}
+        <SelectField
+          label="Base de cálculo"
+          value={base}
+          onChange={(v) => setBase(v as typeof base)}
+          options={[
+            { value: "salario_minimo", label: "Salário mínimo (insalubridade)" },
+            { value: "salario_contratual", label: "Salário contratual (periculosidade)" },
+          ]}
+        />
+        <NumberField label="Meses do período" value={meses} onChange={setMeses} step="1" />
+        <CheckboxField
+          label="Calcular reflexos (RSR, 13º, férias, FGTS)"
+          checked={reflexos}
+          onChange={setReflexos}
+        />
+      </FormCard>
+      <ResultCard report={result} title="Insalubridade & Periculosidade" />
+    </>
+  )
+}
+
+function IndenizacaoForm() {
+  const [emergentes, setEmergentes] = useState("8000")
+  const [renda, setRenda] = useState("5000")
+  const [meses, setMeses] = useState("6")
+  const [pctReducao, setPctReducao] = useState("0")
+  const [expectativa, setExpectativa] = useState("0")
+  const [faixa, setFaixa] = useState<"leve" | "medio" | "grave" | "gravissimo">(
+    "medio",
+  )
+  const [inicio, setInicio] = useState("2024-01-01")
+
+  const result = useMemo(
+    () =>
+      calcIndenizacao({
+        danosEmergentes: Number(emergentes) || 0,
+        rendaMensalLesado: Number(renda) || 0,
+        mesesAfastamento: Number(meses) || 0,
+        pctReducaoCapacidade: Number(pctReducao) || 0,
+        expectativaVidaAnos: Number(expectativa) || 0,
+        faixaDanoMoral: faixa,
+        inicioFato: inicio,
+      }),
+    [emergentes, renda, meses, pctReducao, expectativa, faixa, inicio],
+  )
+
+  return (
+    <>
+      <FormCard title="Parâmetros">
+        <NumberField
+          label="Danos emergentes (R$)"
+          value={emergentes}
+          onChange={setEmergentes}
+          help="Gastos efetivos comprovados (notas, recibos)."
+        />
+        <NumberField label="Renda mensal do lesado (R$)" value={renda} onChange={setRenda} />
+        <NumberField label="Meses de afastamento" value={meses} onChange={setMeses} step="1" />
+        <NumberField
+          label="% redução capacidade laboral (incapacidade)"
+          value={pctReducao}
+          onChange={setPctReducao}
+          step="5"
+          help="Use 0 se não houver incapacidade permanente."
+        />
+        <NumberField
+          label="Expectativa de vida restante (anos)"
+          value={expectativa}
+          onChange={setExpectativa}
+          step="1"
+          help="Para pensionamento (CC art. 950)."
+        />
+        <SelectField
+          label="Faixa de gravidade do dano moral"
+          value={faixa}
+          onChange={(v) => setFaixa(v as typeof faixa)}
+          options={[
+            { value: "leve", label: "Leve (R$ 3k–10k)" },
+            { value: "medio", label: "Médio (R$ 10k–30k)" },
+            { value: "grave", label: "Grave (R$ 30k–100k)" },
+            { value: "gravissimo", label: "Gravíssimo (R$ 100k–500k)" },
+          ]}
+        />
+        <DateField label="Data do evento danoso" value={inicio} onChange={setInicio} />
+      </FormCard>
+      <ResultCard report={result} title="Indenização Civil" />
+    </>
+  )
+}
+
+function TributarioForm() {
+  const [valor, setValor] = useState("25000")
+  const [pgto, setPgto] = useState("2021-06-15")
+  const [restit, setRestit] = useState("2026-04-01")
+  const [tipo, setTipo] = useState<"federal" | "estadual" | "municipal">("federal")
+
+  const result = useMemo(
+    () =>
+      calcRepeticaoIndebitoTributario({
+        valorPago: Number(valor) || 0,
+        dataPagamento: pgto,
+        dataRestituicao: restit,
+        tipoTributo: tipo,
+      }),
+    [valor, pgto, restit, tipo],
+  )
+
+  return (
+    <>
+      <FormCard title="Parâmetros">
+        <NumberField label="Valor pago indevidamente (R$)" value={valor} onChange={setValor} />
+        <DateField label="Data do pagamento" value={pgto} onChange={setPgto} />
+        <DateField label="Data prevista da restituição" value={restit} onChange={setRestit} />
+        <SelectField
+          label="Esfera do tributo"
+          value={tipo}
+          onChange={(v) => setTipo(v as typeof tipo)}
+          options={[
+            { value: "federal", label: "Federal (IR, IRPJ, CSLL, PIS, COFINS)" },
+            { value: "estadual", label: "Estadual (ICMS, IPVA, ITCMD)" },
+            { value: "municipal", label: "Municipal (ISS, IPTU, ITBI)" },
+          ]}
+        />
+      </FormCard>
+      <ResultCard report={result} title="Repetição de Indébito Tributário" />
+    </>
+  )
+}
+
+function CondominioForm() {
+  const [cota, setCota] = useState("850")
+  const [meses, setMeses] = useState("8")
+  const [inicio, setInicio] = useState("2025-08-01")
+  const [multa, setMulta] = useState("2")
+  const [juros, setJuros] = useState("1")
+  const [hono, setHono] = useState("20")
+
+  const result = useMemo(
+    () =>
+      calcCondominio({
+        cotaMensal: Number(cota) || 0,
+        mesesAtraso: Number(meses) || 0,
+        inicioInadimplencia: inicio,
+        multaPct: Number(multa) || 0,
+        jurosMensalPct: Number(juros) || 0,
+        honorariosPct: Number(hono) || 0,
+      }),
+    [cota, meses, inicio, multa, juros, hono],
+  )
+
+  return (
+    <>
+      <FormCard title="Parâmetros">
+        <NumberField label="Cota mensal (R$)" value={cota} onChange={setCota} />
+        <NumberField label="Meses em atraso" value={meses} onChange={setMeses} step="1" />
+        <DateField label="Início da inadimplência" value={inicio} onChange={setInicio} />
+        <NumberField
+          label="Multa moratória (%)"
+          value={multa}
+          onChange={setMulta}
+          step="0.5"
+          help="Limite legal de 2% (CC art. 1.336 §1º)."
+        />
+        <NumberField
+          label="Juros mensais (%)"
+          value={juros}
+          onChange={setJuros}
+          step="0.5"
+          help="1% a.m. legal, ou superior se previsto na convenção."
+        />
+        <NumberField
+          label="Honorários (%)"
+          value={hono}
+          onChange={setHono}
+          step="5"
+          help="Percentual fixado em convenção (CPC art. 85)."
+        />
+      </FormCard>
+      <ResultCard report={result} title="Cotas Condominiais em Atraso" />
+    </>
+  )
+}
+
+function ITCMDForm() {
+  const [valor, setValor] = useState("800000")
+  const [estado, setEstado] = useState("SP")
+  const [aliquota, setAliquota] = useState("4")
+  const [passivo, setPassivo] = useState("50000")
+  const [herdeiros, setHerdeiros] = useState("3")
+  const [doacao, setDoacao] = useState("0")
+
+  const result = useMemo(
+    () =>
+      calcITCMD({
+        valorTransmitido: Number(valor) || 0,
+        estado,
+        aliquota: Number(aliquota) || 0,
+        passivoEspolio: Number(passivo) || 0,
+        herdeirosNecessarios: Number(herdeiros) || 0,
+        doacaoEmVida: Number(doacao) || 0,
+      }),
+    [valor, estado, aliquota, passivo, herdeiros, doacao],
+  )
+
+  return (
+    <>
+      <FormCard title="Parâmetros">
+        <NumberField label="Valor do acervo bruto (R$)" value={valor} onChange={setValor} />
+        <SelectField
+          label="Estado da abertura da sucessão"
+          value={estado}
+          onChange={setEstado}
+          options={[
+            { value: "SP", label: "São Paulo (4%)" },
+            { value: "RJ", label: "Rio de Janeiro (4–8% progressivo)" },
+            { value: "MG", label: "Minas Gerais (5%)" },
+            { value: "RS", label: "Rio Grande do Sul (3–6%)" },
+            { value: "PR", label: "Paraná (4%)" },
+            { value: "SC", label: "Santa Catarina (1–8%)" },
+            { value: "DF", label: "Distrito Federal (4–6%)" },
+            { value: "BA", label: "Bahia (4–8%)" },
+            { value: "PE", label: "Pernambuco (2–8%)" },
+            { value: "CE", label: "Ceará (2–8%)" },
+            { value: "OUTRO", label: "Outro estado" },
+          ]}
+        />
+        <NumberField
+          label="Alíquota (%)"
+          value={aliquota}
+          onChange={setAliquota}
+          step="0.5"
+          help="Confirmar legislação estadual vigente."
+        />
+        <NumberField label="Passivo dedutível (R$)" value={passivo} onChange={setPassivo} />
+        <NumberField
+          label="Herdeiros necessários"
+          value={herdeiros}
+          onChange={setHerdeiros}
+          step="1"
+        />
+        <NumberField
+          label="Doações em vida (R$, p/ colação)"
+          value={doacao}
+          onChange={setDoacao}
+          help="CC art. 2.002 — voltam ao monte para igualar legítimas."
+        />
+      </FormCard>
+      <ResultCard report={result} title="ITCMD & Inventário" />
+    </>
+  )
+}
+
+function HaveresForm() {
+  const [pl, setPl] = useState("1500000")
+  const [intang, setIntang] = useState("500000")
+  const [fluxo, setFluxo] = useState("400000")
+  const [taxa, setTaxa] = useState("12")
+  const [anos, setAnos] = useState("5")
+  const [pct, setPct] = useState("25")
+  const [pago, setPago] = useState("0")
+
+  const result = useMemo(
+    () =>
+      calcApuracaoHaveres({
+        patrimonioLiquido: Number(pl) || 0,
+        intangiveis: Number(intang) || 0,
+        fluxoCaixaAnual: Number(fluxo) || 0,
+        taxaDesconto: Number(taxa) || 0,
+        anosProjecao: Number(anos) || 1,
+        pctParticipacao: Number(pct) || 0,
+        valorJaPago: Number(pago) || 0,
+      }),
+    [pl, intang, fluxo, taxa, anos, pct, pago],
+  )
+
+  return (
+    <>
+      <FormCard title="Parâmetros">
+        <NumberField label="Patrimônio líquido contábil (R$)" value={pl} onChange={setPl} />
+        <NumberField
+          label="Intangíveis (R$)"
+          value={intang}
+          onChange={setIntang}
+          help="Marca, carteira de clientes, fundo de comércio."
+        />
+        <NumberField label="Fluxo de caixa anual (R$)" value={fluxo} onChange={setFluxo} />
+        <NumberField
+          label="Taxa de desconto (% a.a.)"
+          value={taxa}
+          onChange={setTaxa}
+          step="0.5"
+          help="WACC ou CDI + prêmio de risco do setor."
+        />
+        <NumberField label="Anos de projeção" value={anos} onChange={setAnos} step="1" />
+        <NumberField
+          label="% participação do retirante"
+          value={pct}
+          onChange={setPct}
+          step="0.5"
+        />
+        <NumberField
+          label="Adiantamentos já pagos (R$)"
+          value={pago}
+          onChange={setPago}
+        />
+      </FormCard>
+      <ResultCard report={result} title="Apuração de Haveres (DCF)" />
+    </>
+  )
+}
+
+function HonorariosForm() {
+  const [base, setBase] = useState("100000")
+  const [tipo, setTipo] = useState<
+    "condenacao" | "proveito_economico" | "valor_causa"
+  >("condenacao")
+  const [fazenda, setFazenda] = useState(false)
+  const [pctMin, setPctMin] = useState("10")
+  const [pctMax, setPctMax] = useState("20")
+
+  const result = useMemo(
+    () =>
+      calcHonorarios({
+        base: Number(base) || 0,
+        tipoBase: tipo,
+        contraFazenda: fazenda,
+        pctMin: Number(pctMin) || 10,
+        pctMax: Number(pctMax) || 20,
+      }),
+    [base, tipo, fazenda, pctMin, pctMax],
+  )
+
+  return (
+    <>
+      <FormCard title="Parâmetros">
+        <NumberField label="Valor da base (R$)" value={base} onChange={setBase} />
+        <SelectField
+          label="Tipo de base"
+          value={tipo}
+          onChange={(v) => setTipo(v as typeof tipo)}
+          options={[
+            { value: "condenacao", label: "Valor da condenação" },
+            { value: "proveito_economico", label: "Proveito econômico" },
+            { value: "valor_causa", label: "Valor da causa atualizado" },
+          ]}
+        />
+        <CheckboxField
+          label="Contra a Fazenda Pública (faixas escalonadas §3º)"
+          checked={fazenda}
+          onChange={setFazenda}
+        />
+        {!fazenda ? (
+          <>
+            <NumberField label="Alíquota mínima (%)" value={pctMin} onChange={setPctMin} step="1" />
+            <NumberField label="Alíquota máxima (%)" value={pctMax} onChange={setPctMax} step="1" />
+          </>
+        ) : null}
+      </FormCard>
+      <ResultCard report={result} title="Honorários Sucumbenciais" />
+    </>
+  )
+}
+
+function ExcessoForm() {
+  const [credor, setCredor] = useState("180000")
+  const [principal, setPrincipal] = useState("100000")
+  const [inicio, setInicio] = useState("2022-01-01")
+  const [fim, setFim] = useState("2026-04-01")
+  const [indice, setIndice] = useState<IndiceCode>("ipca")
+  const [juros, setJuros] = useState("1")
+  const [multa, setMulta] = useState("10")
+  const [hono, setHono] = useState("10")
+
+  const result = useMemo(
+    () =>
+      calcExcessoExecucao({
+        valorCredor: Number(credor) || 0,
+        principalDevido: Number(principal) || 0,
+        inicioCorrecao: inicio,
+        fimCorrecao: fim,
+        indice,
+        jurosMensalPct: Number(juros) || 0,
+        multaPct: Number(multa) || 0,
+        honorariosPct: Number(hono) || 0,
+      }),
+    [credor, principal, inicio, fim, indice, juros, multa, hono],
+  )
+
+  return (
+    <>
+      <FormCard title="Parâmetros">
+        <NumberField
+          label="Valor cobrado pelo credor (R$)"
+          value={credor}
+          onChange={setCredor}
+        />
+        <NumberField
+          label="Principal devido conforme título (R$)"
+          value={principal}
+          onChange={setPrincipal}
+        />
+        <DateField label="Início da correção" value={inicio} onChange={setInicio} />
+        <DateField label="Fim da correção (intimação)" value={fim} onChange={setFim} />
+        <SelectField
+          label="Índice de correção"
+          value={indice}
+          onChange={(v) => setIndice(v as IndiceCode)}
+          options={Object.values(INDICES_META).map((m) => ({
+            value: m.code,
+            label: m.label,
+          }))}
+        />
+        <NumberField
+          label="Juros mensais (%)"
+          value={juros}
+          onChange={setJuros}
+          step="0.1"
+          help="1% a.m. legal ou Taxa Legal (Lei 14.905/24)."
+        />
+        <NumberField
+          label="Multa cumprimento (%)"
+          value={multa}
+          onChange={setMulta}
+          step="1"
+          help="10% (CPC art. 523 §1º)."
+        />
+        <NumberField label="Honorários (%)" value={hono} onChange={setHono} step="1" />
+      </FormCard>
+      <ResultCard report={result} title="Excesso de Execução" />
     </>
   )
 }
