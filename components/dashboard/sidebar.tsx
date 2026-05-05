@@ -12,6 +12,7 @@ import {
   Search,
   LayoutTemplate,
   MessagesSquare,
+  Briefcase,
   LogOut,
   Menu,
 } from "lucide-react"
@@ -34,6 +35,7 @@ const items = [
   { href: "/dashboard/dossie", label: "Sherlock", icon: Search, code: "V" },
   { href: "/dashboard/architect", label: "Architect", icon: LayoutTemplate, code: "VI" },
   { href: "/dashboard/chat", label: "Conselho IA", icon: MessagesSquare, code: "VII" },
+  { href: "/dashboard/donna", label: "Donna", icon: Briefcase, code: "VIII" },
 ]
 
 function initials(name: string) {
@@ -235,7 +237,7 @@ export function DashboardSidebar({
           <SheetTitle className="sr-only">Menu de navegação</SheetTitle>
           <SheetDescription className="sr-only">
             Navegue entre os módulos da plataforma Specter: Ross, Harvey,
-            Louis, Saul, Sherlock, Architect e Conselho IA.
+            Louis, Saul, Sherlock, Architect, Conselho IA e Donna.
           </SheetDescription>
           <SidebarBody
             userName={userName}
