@@ -20,12 +20,32 @@ function getResend(): Resend {
  * quando o domínio próprio for verificado em https://resend.com/domains.
  *
  * Enquanto isso, `onboarding@resend.dev` é o sender oficial de teste
- * do Resend e funciona em qualquer conta — sem essa flexibilidade,
- * o ambiente de desenvolvimento exigiria DNS antes de testar email.
+ * do Resend, mas tem uma limitação CRÍTICA pouco documentada:
+ * com esse sender, o Resend ENTREGA O E-MAIL APENAS para o endereço
+ * dono da conta Resend. Para qualquer outro destinatário (Outlook,
+ * Hotmail, e-mails de empresa, ou outros Gmails) a API responde
+ * 200 OK e a mensagem é silenciosamente descartada — por isso o
+ * painel mostra "POST /emails 200" sem nenhum evento de delivery.
+ *
+ * A função `isSandboxSender` abaixo permite que detectemos esse
+ * caso e logemos um aviso claro nos logs do servidor.
  */
 const DEFAULT_FROM = "Specter <onboarding@resend.dev>"
 function getFrom(): string {
   return process.env.RESEND_FROM ?? DEFAULT_FROM
+}
+
+function isSandboxSender(from: string): boolean {
+  return /@resend\.dev>?\s*$/i.test(from)
+}
+
+/**
+ * Endereço para Reply-To. Reduz score de spam no Outlook e
+ * permite respostas humanas do destinatário. Pode ser sobrescrito
+ * via env `RESEND_REPLY_TO`.
+ */
+function getReplyTo(): string | undefined {
+  return process.env.RESEND_REPLY_TO ?? undefined
 }
 
 /* -------------------------------------------------------------- */
@@ -187,10 +207,35 @@ export async function sendConfirmationEmail(opts: {
   confirmationUrl: string
 }): Promise<void> {
   const resend = getResend()
+  const from = getFrom()
+  const replyTo = getReplyTo()
 
-  const { error } = await resend.emails.send({
-    from: getFrom(),
+  // ----------------------------------------------------------------
+  // Aviso de sandbox.
+  //
+  // Se ainda estamos usando o sender `onboarding@resend.dev`, o
+  // Resend só entrega para o e-mail dono da conta. Logamos um
+  // aviso explícito para que esse caso seja visível no servidor —
+  // assim, quando alguém disser "o e-mail não chegou", o motivo
+  // está nos logs em vez de ficar invisível.
+  // ----------------------------------------------------------------
+  if (isSandboxSender(from)) {
+    console.log(
+      `[v0] resend WARNING: usando sender de sandbox (${from}). ` +
+        `Esse sender SÓ entrega para o e-mail dono da conta Resend. ` +
+        `Para entregar em qualquer destinatário (Outlook, Gmail, etc.), ` +
+        `verifique um domínio em https://resend.com/domains e defina a ` +
+        `env RESEND_FROM (ex.: "Specter <noreply@seudominio.com>"). ` +
+        `Tentando enviar para: ${opts.to}`,
+    )
+  }
+
+  const { data, error } = await resend.emails.send({
+    from,
     to: opts.to,
+    // Reply-To melhora deliverability no Outlook quando o sender
+    // é um endereço no-reply genérico.
+    ...(replyTo ? { replyTo } : {}),
     subject: "Confirme seu acesso ao Terminal Specter",
     html: renderConfirmationHtml({
       name: opts.name,
@@ -200,13 +245,35 @@ export async function sendConfirmationEmail(opts: {
       name: opts.name,
       confirmationUrl: opts.confirmationUrl,
     }),
+    // Tags aparecem no painel do Resend (Logs / Metrics) e ajudam
+    // a filtrar mensagens transacionais por tipo.
+    tags: [
+      { name: "category", value: "auth" },
+      { name: "type", value: "confirmation" },
+    ],
+    // List-Unsubscribe não é exigido em transacionais, mas alguns
+    // filtros (Outlook em especial) avaliam melhor os cabeçalhos
+    // padrão. Definimos só o List-Id para identificar o serviço.
+    headers: {
+      "X-Entity-Ref-ID": "specter-auth-confirmation",
+    },
   })
 
   if (error) {
-    // A SDK do Resend devolve um objeto serializável com `name` e `message`.
-    const message = typeof error === "object" && error !== null && "message" in error
-      ? String((error as { message?: unknown }).message ?? "Falha ao enviar e-mail.")
-      : "Falha ao enviar e-mail."
+    const message =
+      typeof error === "object" && error !== null && "message" in error
+        ? String((error as { message?: unknown }).message ?? "Falha ao enviar e-mail.")
+        : "Falha ao enviar e-mail."
+    console.log(`[v0] resend send error: ${message}`)
     throw new Error(`[resend] ${message}`)
+  }
+
+  // Loga o ID da mensagem aceita pelo Resend. Útil para cruzar com
+  // o painel (Logs → buscar por ID) quando o usuário disser que
+  // não recebeu.
+  if (data?.id) {
+    console.log(
+      `[v0] resend ok: id=${data.id} to=${opts.to} from="${from}" sandbox=${isSandboxSender(from)}`,
+    )
   }
 }
