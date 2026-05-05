@@ -29,6 +29,10 @@ import {
   Wand2,
   X,
 } from "lucide-react"
+import { useConselhoConversations } from "@/lib/conselho/use-conversations"
+import { useDonnaClients } from "@/lib/conselho/use-donna-clients"
+import type { ConselhoConversationSummary } from "@/lib/conselho/types"
+import type { DonnaClient } from "@/lib/donna/types"
 
 /**
  * ChatRoom — Conselho IA (canvas único, harvey.ai-style)
@@ -39,8 +43,13 @@ import {
  * essas seções somem e a thread aparece acima do mesmo card.
  * Isso garante que a resposta NÃO mude de tela.
  *
- * Recentes são reais: salvas em localStorage assim que a primeira
- * resposta do Conselho completa. Clicar restaura a conversa.
+ * Persistência:
+ * - Conversas vivem em `public.conselho_conversations` (Supabase).
+ *   Hidratam ao montar o componente, persistem ao final de cada
+ *   turno do assistant. Se o usuário sai do site e volta, todo
+ *   o histórico está lá.
+ * - O seletor "Cliente / Caso" lê e escreve em `public.donna_clients`,
+ *   o mesmo catálogo da Donna. Cadastrar aqui aparece lá, e vice-versa.
  */
 
 // ============================================================
@@ -68,49 +77,24 @@ const QUICK_ACTIONS: QuickAction[] = [
   },
 ]
 
+/**
+ * CaseEntry é a representação leve usada na UI do Conselho.
+ * Cada entry mapeia 1:1 para um `DonnaClient` salvo no banco.
+ */
 interface CaseEntry {
   id: string
   title: string
   meta: string
-  /** ISO timestamp da criação — usado para ordenar (mais recentes no topo). */
-  createdAt: number
 }
 
-/**
- * Persistência local dos casos cadastrados pelo advogado.
- * Não há mocks — o usuário só vê o que ele mesmo cadastrou.
- * Limite generoso de 50 casos para não estourar o quota do localStorage.
- */
-const CASES_STORAGE_KEY = "specter:conselho:cases"
-const CASES_MAX = 50
-
-function loadCases(): CaseEntry[] {
-  if (typeof window === "undefined") return []
-  try {
-    const raw = window.localStorage.getItem(CASES_STORAGE_KEY)
-    if (!raw) return []
-    const parsed = JSON.parse(raw)
-    if (!Array.isArray(parsed)) return []
-    return parsed.filter(
-      (c): c is CaseEntry =>
-        c &&
-        typeof c.id === "string" &&
-        typeof c.title === "string" &&
-        typeof c.meta === "string" &&
-        typeof c.createdAt === "number",
-    )
-  } catch {
-    return []
-  }
-}
-
-function saveCases(cases: CaseEntry[]) {
-  if (typeof window === "undefined") return
-  try {
-    window.localStorage.setItem(CASES_STORAGE_KEY, JSON.stringify(cases))
-  } catch {
-    /* quota — silencioso */
-  }
+function clientToCase(c: DonnaClient): CaseEntry {
+  // Identificador secundário: documento → e-mail → telefone → status.
+  const meta =
+    c.document?.trim() ||
+    c.email?.trim() ||
+    c.phone?.trim() ||
+    (c.status === "prospect" ? "Prospect" : c.status === "inativo" ? "Inativo" : "")
+  return { id: c.id, title: c.name, meta }
 }
 
 interface PromptTemplate {
@@ -207,48 +191,15 @@ const PIPELINE = [
 ] as const
 
 // ============================================================
-// Persistência das conversas (localStorage)
+// Helpers
 // ============================================================
 
-interface SavedChat {
-  id: string
-  title: string
-  when: string // ISO
-  messages: UIMessage[]
-}
-
-const STORAGE_KEY = "specter:conselho:recents"
-const MAX_RECENTS = 12
-
-function readRecents(): SavedChat[] {
-  if (typeof window === "undefined") return []
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
-    if (!raw) return []
-    const parsed = JSON.parse(raw) as SavedChat[]
-    if (!Array.isArray(parsed)) return []
-    return parsed.filter(
-      (c): c is SavedChat =>
-        typeof c?.id === "string" &&
-        typeof c?.title === "string" &&
-        typeof c?.when === "string" &&
-        Array.isArray(c?.messages),
-    )
-  } catch {
-    return []
-  }
-}
-
-function writeRecents(list: SavedChat[]): void {
-  if (typeof window === "undefined") return
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(list))
-  } catch {
-    // Quota exceeded — silenciosamente truncamos
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(list.slice(0, 5)))
-    } catch {}
-  }
+function getMessageText(message: UIMessage): string {
+  if (!message.parts || !Array.isArray(message.parts)) return ""
+  return message.parts
+    .filter((p): p is { type: "text"; text: string } => p.type === "text")
+    .map((p) => p.text)
+    .join("")
 }
 
 /** Extrai um título legível da primeira mensagem do usuário, removendo
@@ -257,9 +208,7 @@ function extractTitle(messages: UIMessage[]): string {
   const firstUser = messages.find((m) => m.role === "user")
   if (!firstUser) return "Conversa"
   let text = getMessageText(firstUser)
-  // Remove prefixo de contexto da sessão (uma ou múltiplas linhas)
   text = text.replace(/^\[Contexto da sessão\][^\n]*\n+/g, "")
-  // Remove blocos de documentos anexados
   text = text.replace(
     /--- Documento anexado:[\s\S]*?--- Fim do documento ---\n*/g,
     "",
@@ -293,72 +242,14 @@ function formatRecentWhen(iso: string): string {
   })
 }
 
-/** Hook de recentes com hidratação cliente-only para evitar mismatch SSR. */
-function useRecentChats() {
-  const [recents, setRecents] = useState<SavedChat[]>([])
-  const [hydrated, setHydrated] = useState(false)
-
-  useEffect(() => {
-    setRecents(readRecents())
-    setHydrated(true)
-  }, [])
-
-  const saveOrUpdate = useCallback(
-    (id: string, messages: UIMessage[]) => {
-      if (messages.length === 0) return
-      // só persiste se houver pelo menos uma resposta do assistant
-      if (!messages.some((m) => m.role === "assistant")) return
-      const entry: SavedChat = {
-        id,
-        title: extractTitle(messages),
-        when: new Date().toISOString(),
-        messages,
-      }
-      setRecents((prev) => {
-        const without = prev.filter((c) => c.id !== id)
-        const next = [entry, ...without].slice(0, MAX_RECENTS)
-        writeRecents(next)
-        return next
-      })
-    },
-    [],
-  )
-
-  const remove = useCallback((id: string) => {
-    setRecents((prev) => {
-      const next = prev.filter((c) => c.id !== id)
-      writeRecents(next)
-      return next
-    })
-  }, [])
-
-  const clear = useCallback(() => {
-    setRecents([])
-    writeRecents([])
-  }, [])
-
-  return { recents, hydrated, saveOrUpdate, remove, clear }
-}
-
-// ============================================================
-// Helpers
-// ============================================================
-
-function getMessageText(message: UIMessage): string {
-  if (!message.parts || !Array.isArray(message.parts)) return ""
-  return message.parts
-    .filter((p): p is { type: "text"; text: string } => p.type === "text")
-    .map((p) => p.text)
-    .join("")
-}
-
 function buildContextPrefix(args: {
   activeCase: CaseEntry | null
   activeIntegrationIds: string[]
 }): string {
   const parts: string[] = []
   if (args.activeCase) {
-    parts.push(`Caso ativo: ${args.activeCase.title} (${args.activeCase.meta})`)
+    const metaTag = args.activeCase.meta ? ` (${args.activeCase.meta})` : ""
+    parts.push(`Cliente / caso ativo: ${args.activeCase.title}${metaTag}`)
   }
   if (args.activeIntegrationIds.length > 0) {
     const labels = INTEGRATIONS.filter((i) =>
@@ -370,13 +261,6 @@ function buildContextPrefix(args: {
   }
   if (parts.length === 0) return ""
   return `[Contexto da sessão] ${parts.join(" · ")}\n\n`
-}
-
-function makeId(): string {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return crypto.randomUUID()
-  }
-  return `id-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 }
 
 // ============================================================
@@ -417,12 +301,28 @@ function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
 
 export function ChatRoom({ userName }: { userName: string }) {
   const [input, setInput] = useState("")
-  // Casos cadastrados pelo advogado — começa vazio, persiste no localStorage.
-  // Hidrata do storage no mount para evitar mismatch SSR.
-  const [cases, setCases] = useState<CaseEntry[]>([])
-  const [casesHydrated, setCasesHydrated] = useState(false)
-  // ID do caso ativo (não o objeto) — sobrevive a recarregamento e
-  // automaticamente "desselect" quando o caso é deletado.
+
+  // Conversas — fonte = Supabase via API.
+  const {
+    summaries,
+    hydrated: conversationsHydrated,
+    createConversation,
+    loadConversation,
+    updateConversation,
+    deleteConversation,
+  } = useConselhoConversations({ error: (m) => toast.error(m) })
+
+  // Clientes/casos — fonte = Donna (Supabase).
+  const { clients, hydrated: clientsHydrated, createClientRecord } = useDonnaClients({
+    error: (m) => toast.error(m),
+  })
+
+  const cases = useMemo<CaseEntry[]>(
+    () => clients.map(clientToCase),
+    [clients],
+  )
+
+  // Estado de UI — apenas referências por id; objetos derivam de cases/clients.
   const [activeCaseId, setActiveCaseId] = useState<string | null>(null)
 
   const [activeIntegrations, setActiveIntegrations] = useState<Set<string>>(
@@ -432,53 +332,26 @@ export function ChatRoom({ userName }: { userName: string }) {
   const [uploading, setUploading] = useState(false)
   const [dictating, setDictating] = useState(false)
 
-  // Hidrata casos do localStorage uma vez.
-  useEffect(() => {
-    setCases(loadCases())
-    setCasesHydrated(true)
-  }, [])
-
-  // Persiste sempre que a lista muda (após hidratação).
-  useEffect(() => {
-    if (casesHydrated) saveCases(cases)
-  }, [cases, casesHydrated])
-
   const activeCase = useMemo<CaseEntry | null>(
     () => cases.find((c) => c.id === activeCaseId) ?? null,
     [cases, activeCaseId],
   )
 
-  const addCase = (title: string, meta: string): CaseEntry => {
-    const trimmedTitle = title.trim()
-    const trimmedMeta = meta.trim()
-    const newCase: CaseEntry = {
-      id: `case-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      title: trimmedTitle,
-      meta: trimmedMeta,
-      createdAt: Date.now(),
-    }
-    setCases((prev) => [newCase, ...prev].slice(0, CASES_MAX))
-    return newCase
-  }
-
-  const removeCase = (id: string) => {
-    setCases((prev) => prev.filter((c) => c.id !== id))
-    if (activeCaseId === id) setActiveCaseId(null)
-  }
-
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null)
+
+  // Id da conversa em curso. Criado no primeiro submit, mantido até
+  // "Nova conversa" zerar. Persiste no servidor via PATCH a cada turno.
   const currentChatId = useRef<string | null>(null)
   const prevStatusRef = useRef<string>("ready")
+  const lastPersistedHashRef = useRef<string>("")
 
   const { messages, sendMessage, status, stop, setMessages, regenerate, error } =
     useChat({
       transport: new DefaultChatTransport({ api: "/api/chat" }),
     })
-
-  const { recents, hydrated, saveOrUpdate, remove, clear } = useRecentChats()
 
   const isStreaming = status === "submitted" || status === "streaming"
   const hasMessages = messages.length > 0
@@ -501,30 +374,53 @@ export function ChatRoom({ userName }: { userName: string }) {
     }
   }, [])
 
-  // Persistência: salva sempre que o status volta para 'ready' com
-  // pelo menos uma resposta do assistant — isso captura tanto o
-  // primeiro reply quanto follow-ups dentro da mesma sessão.
+  // Persistência — após o assistente terminar de responder, persiste
+  // o snapshot atual da conversa. Hash do conteúdo evita PATCH redundante.
   useEffect(() => {
     const transitionedToReady =
       prevStatusRef.current !== "ready" && status === "ready"
     prevStatusRef.current = status
     if (!transitionedToReady) return
-    if (!currentChatId.current) return
-    saveOrUpdate(currentChatId.current, messages)
-  }, [status, messages, saveOrUpdate])
+    const id = currentChatId.current
+    if (!id) return
+    if (messages.length === 0) return
+    if (!messages.some((m) => m.role === "assistant")) return
+
+    const hash = `${messages.length}:${getMessageText(messages[messages.length - 1] as UIMessage).length}`
+    if (hash === lastPersistedHashRef.current) return
+    lastPersistedHashRef.current = hash
+
+    void updateConversation(id, {
+      messages,
+      title: extractTitle(messages),
+    })
+  }, [status, messages, updateConversation])
 
   // ============================================================
   // Ações
   // ============================================================
 
   const submit = useCallback(
-    (text: string) => {
+    async (text: string) => {
       const value = text.trim()
       if (!value || isStreaming) return
-      // Marca o id da conversa atual no primeiro envio
+
+      // Cria a conversa no servidor no primeiro envio.
+      // Se já existir id, segue o jogo.
       if (!currentChatId.current) {
-        currentChatId.current = makeId()
+        const conversation = await createConversation({
+          title: "Conversa",
+          donna_client_id: activeCaseId,
+          messages: [],
+        })
+        if (!conversation) {
+          // toast já foi exibido pelo hook
+          return
+        }
+        currentChatId.current = conversation.id
+        lastPersistedHashRef.current = ""
       }
+
       const prefix = buildContextPrefix({
         activeCase,
         activeIntegrationIds: Array.from(activeIntegrations),
@@ -532,18 +428,25 @@ export function ChatRoom({ userName }: { userName: string }) {
       sendMessage({ text: prefix + value })
       setInput("")
     },
-    [activeCase, activeIntegrations, isStreaming, sendMessage],
+    [
+      activeCase,
+      activeCaseId,
+      activeIntegrations,
+      createConversation,
+      isStreaming,
+      sendMessage,
+    ],
   )
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    submit(input)
+    void submit(input)
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault()
-      submit(input)
+      void submit(input)
     }
   }
 
@@ -551,21 +454,46 @@ export function ChatRoom({ userName }: { userName: string }) {
     setMessages([])
     setInput("")
     currentChatId.current = null
+    lastPersistedHashRef.current = ""
     toast.success("Nova conversa iniciada.")
     requestAnimationFrame(() => textareaRef.current?.focus())
   }, [setMessages])
 
   const loadRecent = useCallback(
-    (saved: SavedChat) => {
+    async (summary: ConselhoConversationSummary) => {
       try {
         stop()
       } catch {}
-      currentChatId.current = saved.id
-      setMessages(saved.messages)
+      const conversation = await loadConversation(summary.id)
+      if (!conversation) return
+      currentChatId.current = conversation.id
+      lastPersistedHashRef.current = `${conversation.messages.length}:${
+        conversation.messages.length > 0
+          ? getMessageText(
+              conversation.messages[conversation.messages.length - 1] as UIMessage,
+            ).length
+          : 0
+      }`
+      setMessages(conversation.messages)
+      // Se a conversa estava amarrada a um cliente Donna, restaura também.
+      setActiveCaseId(conversation.donna_client_id)
       setInput("")
       toast.success("Conversa restaurada.")
     },
-    [setMessages, stop],
+    [loadConversation, setMessages, stop],
+  )
+
+  // Atualiza o donna_client_id do servidor sempre que o usuário troca o
+  // cliente ativo durante uma conversa em curso.
+  const setActiveCase = useCallback(
+    (next: CaseEntry | null) => {
+      setActiveCaseId(next?.id ?? null)
+      const id = currentChatId.current
+      if (id) {
+        void updateConversation(id, { donna_client_id: next?.id ?? null })
+      }
+    },
+    [updateConversation],
   )
 
   const toggleIntegration = (id: string) => {
@@ -717,23 +645,20 @@ export function ChatRoom({ userName }: { userName: string }) {
       <div className="rounded-2xl border border-border/80 bg-card/80 shadow-[0_1px_0_rgba(0,0,0,0.02),0_8px_28px_-12px_rgba(0,0,0,0.08)] backdrop-blur-sm">
         {/* Header: cliente + prompts */}
         <div className="flex items-center justify-between border-b border-border/50 px-4 py-2.5">
-              <CasePicker
-                cases={cases}
-                value={activeCase}
-                onChange={(c) => setActiveCaseId(c?.id ?? null)}
-                onCreate={(title, meta) => {
-                  const created = addCase(title, meta)
-                  setActiveCaseId(created.id)
-                  toast.success(`Caso ativo: ${created.title}`)
-                }}
-                onDelete={(id) => {
-                  const removed = cases.find((c) => c.id === id)
-                  removeCase(id)
-                  if (removed) {
-                    toast.success(`Caso "${removed.title}" excluído.`)
-                  }
-                }}
-              />
+          <CasePicker
+            cases={cases}
+            value={activeCase}
+            hydrated={clientsHydrated}
+            onChange={setActiveCase}
+            onCreate={async (payload) => {
+              const created = await createClientRecord(payload)
+              if (created) {
+                setActiveCase(clientToCase(created))
+                toast.success(`Cliente ativo: ${created.name}`)
+              }
+              return created !== null
+            }}
+          />
           <PromptPicker
             onPick={(t) => {
               setInput(t)
@@ -773,9 +698,9 @@ export function ChatRoom({ userName }: { userName: string }) {
               activeIds={activeIntegrations}
               onToggle={toggleIntegration}
             />
-              <span className="mx-1 hidden h-4 w-px bg-border/80 sm:inline-block" />
-              <FooterTool
-                icon={refining ? Loader2 : Wand2}
+            <span className="mx-1 hidden h-4 w-px bg-border/80 sm:inline-block" />
+            <FooterTool
+              icon={refining ? Loader2 : Wand2}
               label="Aprimorar"
               onClick={handleRefine}
               disabled={refining}
@@ -929,7 +854,7 @@ export function ChatRoom({ userName }: { userName: string }) {
                 <button
                   key={label}
                   type="button"
-                  onClick={() => submit(prompt)}
+                  onClick={() => void submit(prompt)}
                   className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-background/70 px-4 py-2 text-[13px] text-foreground transition-colors hover:border-foreground/35 hover:bg-foreground/[0.04]"
                 >
                   <Icon className="h-3.5 w-3.5 text-foreground/70" />
@@ -943,39 +868,19 @@ export function ChatRoom({ userName }: { userName: string }) {
         )}
 
         {/* Recentes — somente no estado vazio E quando há histórico real */}
-        {!hasMessages && hydrated && recents.length > 0 ? (
+        {!hasMessages && conversationsHydrated && summaries.length > 0 ? (
           <div className="mt-12">
             <div className="mb-3 flex items-center justify-between">
               <p className="text-[10px] uppercase tracking-[0.28em] text-muted-foreground">
                 Recentes
               </p>
-              <button
-                type="button"
-                onClick={() => {
-                  if (recents.length === 0) return
-                  if (
-                    typeof window !== "undefined" &&
-                    !window.confirm(
-                      "Limpar todo o histórico de conversas? Esta ação não pode ser desfeita.",
-                    )
-                  ) {
-                    return
-                  }
-                  clear()
-                  toast.success("Histórico limpo.")
-                }}
-                className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:text-foreground"
-              >
-                <Trash2 className="h-3 w-3" />
-                Limpar
-              </button>
             </div>
             <ul className="overflow-hidden rounded-xl border border-border/70 divide-y divide-border/60">
-              {recents.map((item) => (
+              {summaries.slice(0, 12).map((item) => (
                 <li key={item.id} className="group/recent relative">
                   <button
                     type="button"
-                    onClick={() => loadRecent(item)}
+                    onClick={() => void loadRecent(item)}
                     className="flex w-full items-center justify-between gap-4 bg-background/40 px-4 py-3 text-left transition-colors hover:bg-foreground/[0.03]"
                   >
                     <span className="flex min-w-0 items-center gap-3">
@@ -986,16 +891,16 @@ export function ChatRoom({ userName }: { userName: string }) {
                     </span>
                     <span className="flex shrink-0 items-center gap-2">
                       <span className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
-                        {formatRecentWhen(item.when)}
+                        {formatRecentWhen(item.updated_at)}
                       </span>
                     </span>
                   </button>
                   <button
                     type="button"
                     aria-label="Remover conversa"
-                    onClick={() => {
-                      remove(item.id)
-                      toast.success("Conversa removida.")
+                    onClick={async () => {
+                      const ok = await deleteConversation(item.id)
+                      if (ok) toast.success("Conversa removida.")
                     }}
                     className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-foreground/[0.06] hover:text-foreground focus-visible:opacity-100 group-hover/recent:opacity-100"
                   >
@@ -1219,15 +1124,18 @@ function Pop({
 function CasePicker({
   cases,
   value,
+  hydrated,
   onChange,
   onCreate,
-  onDelete,
 }: {
   cases: CaseEntry[]
   value: CaseEntry | null
+  hydrated: boolean
   onChange: (v: CaseEntry | null) => void
-  onCreate: (title: string, meta: string) => void
-  onDelete: (id: string) => void
+  onCreate: (payload: {
+    name: string
+    document?: string | null
+  }) => Promise<boolean>
 }) {
   return (
     <Pop
@@ -1258,9 +1166,9 @@ function CasePicker({
         <CasePickerContent
           cases={cases}
           value={value}
+          hydrated={hydrated}
           onChange={onChange}
           onCreate={onCreate}
-          onDelete={onDelete}
           close={close}
         />
       )}
@@ -1271,42 +1179,56 @@ function CasePicker({
 function CasePickerContent({
   cases,
   value,
+  hydrated,
   onChange,
   onCreate,
-  onDelete,
   close,
 }: {
   cases: CaseEntry[]
   value: CaseEntry | null
+  hydrated: boolean
   onChange: (v: CaseEntry | null) => void
-  onCreate: (title: string, meta: string) => void
-  onDelete: (id: string) => void
+  onCreate: (payload: {
+    name: string
+    document?: string | null
+  }) => Promise<boolean>
   close: () => void
 }) {
-  // Modo "criar caso novo" aberto inline dentro do popover.
+  // Modo "criar cliente novo" inline.
   const [creating, setCreating] = useState(false)
-  const [titleInput, setTitleInput] = useState("")
-  const [metaInput, setMetaInput] = useState("")
-  const titleRef = useRef<HTMLInputElement | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const [nameInput, setNameInput] = useState("")
+  const [docInput, setDocInput] = useState("")
+  const nameRef = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
     if (creating) {
-      // dá tempo do input montar
-      requestAnimationFrame(() => titleRef.current?.focus())
+      requestAnimationFrame(() => nameRef.current?.focus())
     }
   }, [creating])
 
-  const handleSubmit = () => {
-    const trimmed = titleInput.trim()
-    if (trimmed.length < 3) {
-      toast.error("Informe um identificador para o caso (ex.: 0012345-67/SP).")
+  const handleSubmit = async () => {
+    const trimmed = nameInput.trim()
+    if (trimmed.length < 2) {
+      toast.error("Informe o nome do cliente.")
       return
     }
-    onCreate(trimmed, metaInput.trim())
-    setTitleInput("")
-    setMetaInput("")
-    setCreating(false)
-    close()
+    if (submitting) return
+    setSubmitting(true)
+    try {
+      const ok = await onCreate({
+        name: trimmed,
+        document: docInput.trim() || null,
+      })
+      if (ok) {
+        setNameInput("")
+        setDocInput("")
+        setCreating(false)
+        close()
+      }
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   if (creating) {
@@ -1314,7 +1236,7 @@ function CasePickerContent({
       <div className="p-3">
         <div className="flex items-center justify-between px-1 pb-2.5">
           <p className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-            Novo caso
+            Novo cliente
           </p>
           <button
             type="button"
@@ -1328,43 +1250,46 @@ function CasePickerContent({
         <div className="flex flex-col gap-2.5">
           <label className="flex flex-col gap-1">
             <span className="text-[10.5px] uppercase tracking-[0.18em] text-muted-foreground">
-              Identificação <span className="text-foreground">*</span>
+              Nome <span className="text-foreground">*</span>
             </span>
             <input
-              ref={titleRef}
+              ref={nameRef}
               type="text"
-              value={titleInput}
-              onChange={(e) => setTitleInput(e.target.value)}
+              value={nameInput}
+              onChange={(e) => setNameInput(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault()
-                  handleSubmit()
+                  void handleSubmit()
                 }
               }}
-              placeholder="ex.: 0012345-67.2024.8.26.0100 — Cliente XYZ"
+              placeholder="ex.: João da Silva ou ACME Indústria Ltda."
               className="w-full rounded-md border border-border/70 bg-background px-2.5 py-1.5 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-foreground/50"
               maxLength={120}
             />
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-[10.5px] uppercase tracking-[0.18em] text-muted-foreground">
-              Observação
+              CPF / CNPJ
             </span>
             <input
               type="text"
-              value={metaInput}
-              onChange={(e) => setMetaInput(e.target.value)}
+              value={docInput}
+              onChange={(e) => setDocInput(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault()
-                  handleSubmit()
+                  void handleSubmit()
                 }
               }}
-              placeholder="ex.: Cível · TJSP · Pessoa física"
+              placeholder="ex.: 000.000.000-00"
               className="w-full rounded-md border border-border/70 bg-background px-2.5 py-1.5 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-foreground/50"
-              maxLength={120}
+              maxLength={32}
             />
           </label>
+          <p className="px-0.5 text-[11px] leading-relaxed text-muted-foreground">
+            O cliente aparecerá também em <span className="text-foreground">Donna · Clientes</span>.
+          </p>
           <div className="flex items-center justify-end gap-2 pt-1">
             <button
               type="button"
@@ -1375,10 +1300,18 @@ function CasePickerContent({
             </button>
             <button
               type="button"
-              onClick={handleSubmit}
-              className="inline-flex items-center gap-1 rounded-md bg-foreground px-3 py-1.5 text-[12px] font-medium text-background transition-opacity hover:opacity-90"
+              onClick={() => void handleSubmit()}
+              disabled={submitting}
+              className="inline-flex items-center gap-1 rounded-md bg-foreground px-3 py-1.5 text-[12px] font-medium text-background transition-opacity hover:opacity-90 disabled:opacity-60"
             >
-              Criar caso
+              {submitting ? (
+                <>
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  Salvando…
+                </>
+              ) : (
+                "Criar cliente"
+              )}
             </button>
           </div>
         </div>
@@ -1389,28 +1322,36 @@ function CasePickerContent({
   return (
     <div className="p-1.5">
       <p className="px-3 py-2 text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-        Selecionar caso
+        Selecionar cliente
       </p>
-      {cases.length === 0 ? (
+      {!hydrated ? (
+        <div className="px-3 pb-1 pt-1">
+          <p className="inline-flex items-center gap-2 text-[12.5px] leading-relaxed text-muted-foreground">
+            <Loader2 className="h-3 w-3 animate-spin" />
+            Carregando clientes da Donna…
+          </p>
+        </div>
+      ) : cases.length === 0 ? (
         <div className="px-3 pb-1 pt-1">
           <p className="text-[12.5px] leading-relaxed text-muted-foreground">
-            Você ainda não cadastrou nenhum caso. Crie o primeiro abaixo.
+            Você ainda não cadastrou nenhum cliente. Crie o primeiro abaixo —
+            ele ficará disponível também na Donna.
           </p>
         </div>
       ) : (
-        <ul className="flex flex-col">
+        <ul className="flex max-h-[260px] flex-col overflow-y-auto">
           {cases.map((c) => {
             const selected = value?.id === c.id
             return (
-              <li key={c.id} className="group/case relative">
+              <li key={c.id}>
                 <button
                   type="button"
                   onClick={() => {
                     onChange(c)
                     close()
-                    toast.success(`Caso ativo: ${c.title}`)
+                    toast.success(`Cliente ativo: ${c.title}`)
                   }}
-                  className="flex w-full items-start justify-between gap-3 rounded-lg px-3 py-2.5 pr-9 text-left transition-colors hover:bg-foreground/[0.04]"
+                  className="flex w-full items-start justify-between gap-3 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-foreground/[0.04]"
                 >
                   <span className="min-w-0">
                     <span className="block truncate text-[13px] text-foreground">
@@ -1425,17 +1366,6 @@ function CasePickerContent({
                   {selected ? (
                     <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-foreground" />
                   ) : null}
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onDelete(c.id)
-                  }}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground/0 transition-colors hover:bg-foreground/[0.06] hover:text-foreground group-hover/case:text-muted-foreground/70 focus-visible:text-muted-foreground/70"
-                  aria-label={`Excluir caso ${c.title}`}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
                 </button>
               </li>
             )
@@ -1462,7 +1392,7 @@ function CasePickerContent({
           onClick={() => setCreating(true)}
           className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[11.5px] text-foreground transition-colors hover:bg-foreground/[0.04]"
         >
-          <Plus className="h-3 w-3" /> Novo caso
+          <Plus className="h-3 w-3" /> Novo cliente
         </button>
       </div>
     </div>
@@ -1539,7 +1469,6 @@ function SourcesTool({
           }
         >
           <span aria-hidden className="inline-flex h-3.5 w-3.5 items-center justify-center">
-            {/* ícone "biblioteca" minimalista */}
             <svg
               viewBox="0 0 16 16"
               fill="none"
