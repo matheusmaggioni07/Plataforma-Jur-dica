@@ -2,31 +2,52 @@
 
 import { useMemo, useState } from "react"
 import {
+  Activity,
   ArrowLeft,
   Banknote,
+  Bitcoin,
   Briefcase,
   Building2,
   Calculator,
+  ChartScatter,
+  Clock,
   Coins,
+  Database,
   FileText,
   Flame,
   Gavel,
+  Globe,
   HandCoins,
   Hammer,
   Heart,
+  HeartPulse,
   Home,
+  KeyRound,
   Landmark,
+  Leaf,
   LineChart,
+  Network,
+  Pencil,
   Percent,
+  PiggyBank,
   Receipt,
+  Repeat,
   Scale,
+  ScrollText,
   Scroll,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Stamp,
+  Stethoscope,
+  Target,
   Timer,
+  TrendingUp,
+  TreePine,
+  TrendingDown,
   Users,
   Wallet,
+  Workflow,
 } from "lucide-react"
 import { DashboardTopbar } from "@/components/dashboard/topbar"
 import { PageHeader } from "@/components/dashboard/page-header"
@@ -53,6 +74,32 @@ import {
   calcApuracaoHaveres,
   calcHonorarios,
   calcExcessoExecucao,
+  calcDanosEsteticos,
+  calcDistratoImobiliario,
+  calcUsucapiaoDesapropriacao,
+  calcPlanejamentoSucessorio,
+  calcPlanejamentoPrevidenciario,
+  calcRevisaoVidaToda,
+  calcBpcLoas,
+  calcRPPS,
+  calcLeasingVRG,
+  calcAnatocismo,
+  calcExclusaoICMS,
+  calcPrecoTransferencia,
+  calcReorganizacaoSocietaria,
+  calcNTEPFAP,
+  calcPrescricao,
+  calcDiasMulta,
+  calcPlanoSaude,
+  calcHomeCare,
+  calcPrecatorios,
+  calcReequilibrio,
+  calcLGPD,
+  calcCriptoativos,
+  calcRoyalties,
+  calcDanoAmbiental,
+  calcPerdaChance,
+  calcVPLJudicial,
   type CalcReport,
 } from "@/lib/louis/calc"
 import { INDICES_META, type IndiceCode } from "@/lib/louis/indices"
@@ -82,6 +129,32 @@ type ModuloId =
   | "haveres"
   | "honorarios"
   | "excesso"
+  | "danosEsteticos"
+  | "distrato"
+  | "usucapiao"
+  | "sucessorio"
+  | "previdenciario"
+  | "vidaToda"
+  | "bpc"
+  | "rpps"
+  | "leasing"
+  | "anatocismo"
+  | "teseSeculo"
+  | "precoTransferencia"
+  | "reorganizacao"
+  | "ntepFap"
+  | "prescricao"
+  | "diasMulta"
+  | "planoSaude"
+  | "homeCare"
+  | "precatorios"
+  | "reequilibrio"
+  | "lgpd"
+  | "cripto"
+  | "royalties"
+  | "ambiental"
+  | "perdaChance"
+  | "vpl"
 
 interface ModuloMeta {
   id: ModuloId
@@ -94,6 +167,10 @@ interface ModuloMeta {
     | "Trabalhista & Previdenciário"
     | "Criminal & Execução"
     | "Tributário & Empresarial"
+    | "Imobiliário & Sucessões"
+    | "Saúde & Consumidor"
+    | "Ambiental & Difusos"
+    | "Estratégia Processual"
   accent: string // cor de destaque do ícone
 }
 
@@ -275,6 +352,215 @@ const MODULOS: ModuloMeta[] = [
     area: "Criminal & Execução",
     accent: "text-fuchsia-300",
   },
+  // ----------- Imobiliário & Sucessões -----------
+  {
+    id: "danosEsteticos",
+    label: "Danos Estéticos",
+    descricao: "Tabela Aitken-Swan adaptada · Súmula 387 STJ · cumulação com moral e material.",
+    icon: Pencil,
+    area: "Civil & Contratos",
+    accent: "text-rose-300",
+  },
+  {
+    id: "distrato",
+    label: "Distrato Imobiliário",
+    descricao: "Lei 13.786/18 · retenção, fruição 0,5% a.m., comissão (Tema 938 STJ).",
+    icon: Home,
+    area: "Imobiliário & Sucessões",
+    accent: "text-amber-300",
+  },
+  {
+    id: "usucapiao",
+    label: "Usucapião / Desapropriação",
+    descricao: "Avaliação + juros compensatórios (12% Súm. 618 ou 6% ADI 2.332) + benfeitorias.",
+    icon: TreePine,
+    area: "Imobiliário & Sucessões",
+    accent: "text-emerald-300",
+  },
+  {
+    id: "sucessorio",
+    label: "Planejamento Sucessório",
+    descricao: "Inventário × Doação × Holding · ITCMD, ITBI, ágio (Lei 12.973/14).",
+    icon: ScrollText,
+    area: "Imobiliário & Sucessões",
+    accent: "text-violet-300",
+  },
+  {
+    id: "previdenciario",
+    label: "Planejamento Previdenciário",
+    descricao: "EC 103/19 · 5 regras de transição · pedágio, pontos e idade progressiva.",
+    icon: PiggyBank,
+    area: "Trabalhista & Previdenciário",
+    accent: "text-cyan-300",
+  },
+  {
+    id: "vidaToda",
+    label: "Revisão da Vida Toda",
+    descricao: "STF Tema 1102 · STJ Tema 999 · diferenças mensais + atrasados (Súm. 85).",
+    icon: Repeat,
+    area: "Trabalhista & Previdenciário",
+    accent: "text-teal-300",
+  },
+  {
+    id: "bpc",
+    label: "BPC / LOAS",
+    descricao: "Renda per capita · 1/4 SM (LOAS) ou 1/2 SM (STF Tema 27) · gastos de saúde.",
+    icon: HandCoins,
+    area: "Trabalhista & Previdenciário",
+    accent: "text-pink-300",
+  },
+  {
+    id: "rpps",
+    label: "RPPS — Servidor Público",
+    descricao: "Integralidade, paridade e abate-teto (CF art. 37 XI · Tema 359 STF).",
+    icon: ShieldCheck,
+    area: "Trabalhista & Previdenciário",
+    accent: "text-violet-400",
+  },
+  {
+    id: "leasing",
+    label: "Leasing / VRG",
+    descricao: "Apuração após retomada · VRG proporcional (Súm. 293 STJ · Tema 643).",
+    icon: Banknote,
+    area: "Bancário & Financeiro",
+    accent: "text-blue-300",
+  },
+  {
+    id: "anatocismo",
+    label: "Anatocismo",
+    descricao: "Capitalização indevida · MP 2.170-36/01 · Súmulas 539 e 541 STJ.",
+    icon: TrendingUp,
+    area: "Bancário & Financeiro",
+    accent: "text-orange-300",
+  },
+  {
+    id: "teseSeculo",
+    label: "Tese do Século — ICMS",
+    descricao: "STF Tema 69 · exclusão do ICMS da base do PIS/COFINS · Selic.",
+    icon: Receipt,
+    area: "Tributário & Empresarial",
+    accent: "text-emerald-400",
+  },
+  {
+    id: "precoTransferencia",
+    label: "Preço de Transferência",
+    descricao: "Lei 14.596/23 (Arm's Length OCDE) · PRL, CPL, PIC, PCEX.",
+    icon: Globe,
+    area: "Tributário & Empresarial",
+    accent: "text-cyan-400",
+  },
+  {
+    id: "reorganizacao",
+    label: "Reorganização Societária",
+    descricao: "Fusão · Cisão · Incorporação · ITBI, ágio e amortização (Lei 12.973/14).",
+    icon: Workflow,
+    area: "Tributário & Empresarial",
+    accent: "text-yellow-300",
+  },
+  {
+    id: "ntepFap",
+    label: "NTEP / FAP",
+    descricao: "Fator Acidentário · economia tributária por contestação (Lei 8.212/91).",
+    icon: Activity,
+    area: "Trabalhista & Previdenciário",
+    accent: "text-amber-400",
+  },
+  {
+    id: "prescricao",
+    label: "Prescrição Penal",
+    descricao: "Punitiva e executória · CP arts. 109, 110, 115 · reincidência e redução.",
+    icon: Clock,
+    area: "Criminal & Execução",
+    accent: "text-fuchsia-400",
+  },
+  {
+    id: "diasMulta",
+    label: "Dias-Multa",
+    descricao: "CP art. 49 · 1/30 a 5× SM da época do fato · IPCA até execução.",
+    icon: Gavel,
+    area: "Criminal & Execução",
+    accent: "text-yellow-400",
+  },
+  {
+    id: "planoSaude",
+    label: "Plano de Saúde",
+    descricao: "Reajuste abusivo × ANS · Tema 952 · repetição em dobro (CDC 42).",
+    icon: HeartPulse,
+    area: "Saúde & Consumidor",
+    accent: "text-rose-400",
+  },
+  {
+    id: "homeCare",
+    label: "Home Care / Alto Custo",
+    descricao: "Lei 14.454/22 (rol exemplificativo) · reembolso + dano moral (Tema 1133).",
+    icon: Stethoscope,
+    area: "Saúde & Consumidor",
+    accent: "text-pink-400",
+  },
+  {
+    id: "precatorios",
+    label: "Precatórios e RPVs",
+    descricao: "EC 113/21 · EC 136/25 · Selic substituiu IPCA-E + 6%.",
+    icon: Landmark,
+    area: "Tributário & Empresarial",
+    accent: "text-amber-300",
+  },
+  {
+    id: "reequilibrio",
+    label: "Reequilíbrio Contratual",
+    descricao: "Onerosidade excessiva · Lei 14.133/21 art. 124 · fórmula paramétrica.",
+    icon: Scale,
+    area: "Tributário & Empresarial",
+    accent: "text-violet-300",
+  },
+  {
+    id: "lgpd",
+    label: "LGPD — Vazamento",
+    descricao: "Multa ANPD (2% · teto R$50M) + dano coletivo · STJ Tema 1148.",
+    icon: Database,
+    area: "Saúde & Consumidor",
+    accent: "text-blue-300",
+  },
+  {
+    id: "cripto",
+    label: "Criptoativos",
+    descricao: "Espólio / divórcio · Lei 14.478/22 · cotação BRL e cota de meação.",
+    icon: Bitcoin,
+    area: "Imobiliário & Sucessões",
+    accent: "text-orange-400",
+  },
+  {
+    id: "royalties",
+    label: "Royalties / Contrafação",
+    descricao: "LPI art. 210 (3 critérios — maior) · LDA art. 102 e 103.",
+    icon: KeyRound,
+    area: "Tributário & Empresarial",
+    accent: "text-yellow-300",
+  },
+  {
+    id: "ambiental",
+    label: "Dano Ambiental",
+    descricao: "Reposição + multa + serviços ecossistêmicos + dano moral coletivo.",
+    icon: Leaf,
+    area: "Ambiental & Difusos",
+    accent: "text-emerald-400",
+  },
+  {
+    id: "perdaChance",
+    label: "Perda de uma Chance",
+    descricao: "Chance séria e real · valor × probabilidade (REsp 1.190.180 - Show do Milhão).",
+    icon: Target,
+    area: "Estratégia Processual",
+    accent: "text-rose-400",
+  },
+  {
+    id: "vpl",
+    label: "VPL Judicial / Jurimetria",
+    descricao: "Valor presente líquido para acordos racionais · faixa 70-90% do VPL.",
+    icon: ChartScatter,
+    area: "Estratégia Processual",
+    accent: "text-cyan-300",
+  },
 ]
 
 /* ============================ Página principal ============================ */
@@ -402,6 +688,32 @@ function ModuloRunner({ modulo }: { modulo: ModuloMeta }) {
       {modulo.id === "haveres" ? <HaveresForm /> : null}
       {modulo.id === "honorarios" ? <HonorariosForm /> : null}
       {modulo.id === "excesso" ? <ExcessoForm /> : null}
+      {modulo.id === "danosEsteticos" ? <DanosEsteticosForm /> : null}
+      {modulo.id === "distrato" ? <DistratoForm /> : null}
+      {modulo.id === "usucapiao" ? <UsucapiaoForm /> : null}
+      {modulo.id === "sucessorio" ? <SucessorioForm /> : null}
+      {modulo.id === "previdenciario" ? <PrevidenciarioForm /> : null}
+      {modulo.id === "vidaToda" ? <VidaTodaForm /> : null}
+      {modulo.id === "bpc" ? <BpcForm /> : null}
+      {modulo.id === "rpps" ? <RppsForm /> : null}
+      {modulo.id === "leasing" ? <LeasingForm /> : null}
+      {modulo.id === "anatocismo" ? <AnatocismoForm /> : null}
+      {modulo.id === "teseSeculo" ? <TeseSeculoForm /> : null}
+      {modulo.id === "precoTransferencia" ? <PrecoTransfForm /> : null}
+      {modulo.id === "reorganizacao" ? <ReorganizacaoForm /> : null}
+      {modulo.id === "ntepFap" ? <NtepFapForm /> : null}
+      {modulo.id === "prescricao" ? <PrescricaoForm /> : null}
+      {modulo.id === "diasMulta" ? <DiasMultaForm /> : null}
+      {modulo.id === "planoSaude" ? <PlanoSaudeForm /> : null}
+      {modulo.id === "homeCare" ? <HomeCareForm /> : null}
+      {modulo.id === "precatorios" ? <PrecatoriosForm /> : null}
+      {modulo.id === "reequilibrio" ? <ReequilibrioForm /> : null}
+      {modulo.id === "lgpd" ? <LgpdForm /> : null}
+      {modulo.id === "cripto" ? <CriptoForm /> : null}
+      {modulo.id === "royalties" ? <RoyaltiesForm /> : null}
+      {modulo.id === "ambiental" ? <AmbientalForm /> : null}
+      {modulo.id === "perdaChance" ? <PerdaChanceForm /> : null}
+      {modulo.id === "vpl" ? <VplForm /> : null}
     </div>
   )
 }
@@ -1454,6 +1766,273 @@ function ExcessoForm() {
         <NumberField label="Honorários (%)" value={hono} onChange={setHono} step="1" />
       </FormCard>
       <ResultCard report={result} title="Excesso de Execução" />
+    </>
+  )
+}
+
+/* ============================ Novos módulos (parte 1) ============================ */
+
+function DanosEsteticosForm() {
+  const [renda, setRenda] = useState("3000")
+  const [idade, setIdade] = useState("32")
+  const [grau, setGrau] = useState<"minimo" | "medio" | "maximo">("medio")
+  const [vis, setVis] = useState<"oculta" | "parcialmente_visivel" | "visivel">("visivel")
+  const [exposta, setExposta] = useState(false)
+
+  const result = useMemo(
+    () =>
+      calcDanosEsteticos({
+        rendaMensal: Number(renda) || 0,
+        idade: Number(idade) || 0,
+        grau,
+        visibilidade: vis,
+        profissaoExposta: exposta,
+      }),
+    [renda, idade, grau, vis, exposta],
+  )
+
+  return (
+    <>
+      <FormCard title="Parâmetros">
+        <NumberField label="Renda mensal (R$)" value={renda} onChange={setRenda} />
+        <NumberField label="Idade do lesado" value={idade} onChange={setIdade} step="1" />
+        <SelectField
+          label="Grau da deformidade"
+          value={grau}
+          onChange={(v) => setGrau(v as typeof grau)}
+          options={[
+            { value: "minimo", label: "Mínimo" },
+            { value: "medio", label: "Médio" },
+            { value: "maximo", label: "Máximo" },
+          ]}
+        />
+        <SelectField
+          label="Visibilidade"
+          value={vis}
+          onChange={(v) => setVis(v as typeof vis)}
+          options={[
+            { value: "oculta", label: "Oculta (sob roupa)" },
+            { value: "parcialmente_visivel", label: "Parcialmente visível" },
+            { value: "visivel", label: "Visível (face/mãos)" },
+          ]}
+        />
+        <CheckboxField
+          label="Profissão de exposição (modelo, vendedor, atleta)"
+          checked={exposta}
+          onChange={setExposta}
+        />
+      </FormCard>
+      <ResultCard report={result} title="Danos Estéticos" />
+    </>
+  )
+}
+
+function DistratoForm() {
+  const [valorPago, setValorPago] = useState("180000")
+  const [valorContrato, setValorContrato] = useState("400000")
+  const [comissao, setComissao] = useState("16000")
+  const [afetacao, setAfetacao] = useState(true)
+  const [modalidade, setModalidade] = useState<"incorporacao" | "loteamento">("incorporacao")
+  const [imitido, setImitido] = useState(false)
+  const [meses, setMeses] = useState("0")
+
+  const result = useMemo(
+    () =>
+      calcDistratoImobiliario({
+        valorPago: Number(valorPago) || 0,
+        valorContrato: Number(valorContrato) || 0,
+        comissaoCorretagem: Number(comissao) || 0,
+        patrimonioAfetacao: afetacao,
+        modalidade,
+        jaImitidoNaPosse: imitido,
+        mesesUsoFruto: Number(meses) || 0,
+      }),
+    [valorPago, valorContrato, comissao, afetacao, modalidade, imitido, meses],
+  )
+
+  return (
+    <>
+      <FormCard title="Parâmetros">
+        <NumberField label="Valor já pago (R$)" value={valorPago} onChange={setValorPago} />
+        <NumberField label="Valor total do contrato (R$)" value={valorContrato} onChange={setValorContrato} />
+        <NumberField label="Comissão de corretagem (R$)" value={comissao} onChange={setComissao} />
+        <SelectField
+          label="Modalidade"
+          value={modalidade}
+          onChange={(v) => setModalidade(v as typeof modalidade)}
+          options={[
+            { value: "incorporacao", label: "Incorporação" },
+            { value: "loteamento", label: "Loteamento" },
+          ]}
+        />
+        <CheckboxField
+          label="Patrimônio de afetação (retenção 50%)"
+          checked={afetacao}
+          onChange={setAfetacao}
+        />
+        <CheckboxField label="Já imitido na posse" checked={imitido} onChange={setImitido} />
+        {imitido ? (
+          <NumberField label="Meses de fruição" value={meses} onChange={setMeses} step="1" />
+        ) : null}
+      </FormCard>
+      <ResultCard report={result} title="Distrato Imobiliário" />
+    </>
+  )
+}
+
+function UsucapiaoForm() {
+  const [modalidade, setModalidade] = useState<"usucapiao" | "desapropriacao">("desapropriacao")
+  const [area, setArea] = useState("500")
+  const [valorM2, setValorM2] = useState("3500")
+  const [venal, setVenal] = useState("180000")
+  const [data, setData] = useState("2018-01-01")
+  const [bNec, setBNec] = useState("0")
+  const [bUtil, setBUtil] = useState("0")
+  const [jurosComp, setJurosComp] = useState("12")
+  const [hono, setHono] = useState("5")
+
+  const result = useMemo(
+    () =>
+      calcUsucapiaoDesapropriacao({
+        modalidade,
+        areaM2: Number(area) || 0,
+        valorM2Mercado: Number(valorM2) || 0,
+        valorVenal: Number(venal) || 0,
+        dataImissaoOuPosse: data,
+        benfeitoriasNecessarias: Number(bNec) || 0,
+        benfeitoriasUteis: Number(bUtil) || 0,
+        jurosCompensatoriosPctAA: Number(jurosComp) || 0,
+        honorariosPct: Number(hono) || 0,
+      }),
+    [modalidade, area, valorM2, venal, data, bNec, bUtil, jurosComp, hono],
+  )
+
+  return (
+    <>
+      <FormCard title="Parâmetros">
+        <SelectField
+          label="Modalidade"
+          value={modalidade}
+          onChange={(v) => setModalidade(v as typeof modalidade)}
+          options={[
+            { value: "desapropriacao", label: "Desapropriação" },
+            { value: "usucapiao", label: "Usucapião" },
+          ]}
+        />
+        <NumberField label="Área (m²)" value={area} onChange={setArea} step="1" />
+        <NumberField label="Valor do m² (mercado, R$)" value={valorM2} onChange={setValorM2} />
+        <NumberField label="Valor venal (IPTU, R$)" value={venal} onChange={setVenal} />
+        <DateField label="Data da imissão / início da posse" value={data} onChange={setData} />
+        <NumberField label="Benfeitorias necessárias (R$)" value={bNec} onChange={setBNec} />
+        <NumberField label="Benfeitorias úteis (R$)" value={bUtil} onChange={setBUtil} />
+        {modalidade === "desapropriacao" ? (
+          <>
+            <NumberField
+              label="Juros compensatórios (% a.a.)"
+              value={jurosComp}
+              onChange={setJurosComp}
+              step="0.5"
+              help="12% (Súm. 618 STF) ou 6% (ADI 2.332 — improdutivo)"
+            />
+            <NumberField label="Honorários (%)" value={hono} onChange={setHono} step="0.5" help="Limite 5% (DL 3.365/41)" />
+          </>
+        ) : null}
+      </FormCard>
+      <ResultCard report={result} title="Usucapião / Desapropriação" />
+    </>
+  )
+}
+
+function SucessorioForm() {
+  const [patrimonio, setPatrimonio] = useState("5000000")
+  const [itcmd, setItcmd] = useState("4")
+  const [itbi, setItbi] = useState("3")
+  const [pctImoveis, setPctImoveis] = useState("60")
+  const [custoCart, setCustoCart] = useState("8000")
+  const [custoInv, setCustoInv] = useState("250000")
+  const [custoHold, setCustoHold] = useState("35000")
+  const [irGc, setIrGc] = useState("15")
+
+  const result = useMemo(
+    () =>
+      calcPlanejamentoSucessorio({
+        patrimonioTotal: Number(patrimonio) || 0,
+        itcmdPct: Number(itcmd) || 0,
+        itbiPct: Number(itbi) || 0,
+        pctImoveisDoPatrimonio: Number(pctImoveis) || 0,
+        custoCartorialDoacao: Number(custoCart) || 0,
+        custoInventario: Number(custoInv) || 0,
+        custoMontagemHolding: Number(custoHold) || 0,
+        irGanhoCapitalPct: Number(irGc) || 0,
+      }),
+    [patrimonio, itcmd, itbi, pctImoveis, custoCart, custoInv, custoHold, irGc],
+  )
+
+  return (
+    <>
+      <FormCard title="Parâmetros">
+        <NumberField label="Patrimônio total (R$)" value={patrimonio} onChange={setPatrimonio} />
+        <NumberField label="ITCMD (%)" value={itcmd} onChange={setItcmd} step="0.5" />
+        <NumberField label="ITBI (%)" value={itbi} onChange={setItbi} step="0.5" />
+        <NumberField
+          label="% do patrimônio em imóveis"
+          value={pctImoveis}
+          onChange={setPctImoveis}
+          step="1"
+        />
+        <NumberField label="Custo cartorial da doação (R$)" value={custoCart} onChange={setCustoCart} />
+        <NumberField label="Custo do inventário (R$)" value={custoInv} onChange={setCustoInv} />
+        <NumberField label="Custo de montagem da holding (R$)" value={custoHold} onChange={setCustoHold} />
+        <NumberField label="IR ganho de capital (%)" value={irGc} onChange={setIrGc} step="0.5" />
+      </FormCard>
+      <ResultCard report={result} title="Planejamento Sucessório" />
+    </>
+  )
+}
+
+function PrevidenciarioForm() {
+  const [sexo, setSexo] = useState<"M" | "F">("M")
+  const [idade, setIdade] = useState("60")
+  const [tempo, setTempo] = useState("36")
+  const [media, setMedia] = useState("4500")
+  const [fator, setFator] = useState("0.85")
+
+  const result = useMemo(
+    () =>
+      calcPlanejamentoPrevidenciario({
+        sexo,
+        idadeAtual: Number(idade) || 0,
+        tempoContribuicaoAtual: Number(tempo) || 0,
+        mediaSalarial: Number(media) || 0,
+        fatorPrevidenciarioOpcional: Number(fator) || 1,
+      }),
+    [sexo, idade, tempo, media, fator],
+  )
+
+  return (
+    <>
+      <FormCard title="Parâmetros">
+        <SelectField
+          label="Sexo"
+          value={sexo}
+          onChange={(v) => setSexo(v as "M" | "F")}
+          options={[
+            { value: "M", label: "Masculino" },
+            { value: "F", label: "Feminino" },
+          ]}
+        />
+        <NumberField label="Idade atual" value={idade} onChange={setIdade} step="1" />
+        <NumberField label="Tempo de contribuição (anos)" value={tempo} onChange={setTempo} step="1" />
+        <NumberField label="Média salarial pós-1994 (R$)" value={media} onChange={setMedia} />
+        <NumberField
+          label="Fator previdenciário"
+          value={fator}
+          onChange={setFator}
+          step="0.01"
+          help="Apenas para pedágio 50%"
+        />
+      </FormCard>
+      <ResultCard report={result} title="Planejamento Previdenciário" />
     </>
   )
 }

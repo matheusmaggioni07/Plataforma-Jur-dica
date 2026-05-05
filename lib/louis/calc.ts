@@ -1677,3 +1677,1850 @@ export function calcExcessoExecucao(input: {
         : "Cálculo do credor está dentro dos parâmetros legais.",
   }
 }
+
+/* =========================================================================
+ *  23. Danos Estéticos — Tabela Aitken-Swan adaptada
+ *  ------------------------------------------------------------------------
+ *  Dano autônomo cumulável com moral e material (Súm. 387 STJ).
+ *  Base: 12 salários do lesado por grau, ponderada por idade,
+ *  visibilidade da deformidade e exposição profissional.
+ * ========================================================================= */
+
+export function calcDanosEsteticos(input: {
+  rendaMensal: number
+  idade: number
+  grau: "minimo" | "medio" | "maximo"
+  visibilidade: "oculta" | "parcialmente_visivel" | "visivel"
+  profissaoExposta: boolean
+}): CalcReport {
+  const baseAnual = input.rendaMensal * 12
+  const MULT_GRAU: Record<string, number> = { minimo: 1, medio: 3, maximo: 8 }
+  const MULT_VIS: Record<string, number> = {
+    oculta: 0.6,
+    parcialmente_visivel: 1,
+    visivel: 1.5,
+  }
+  // Quanto mais jovem, maior o tempo de convivência com a deformidade.
+  const fIdade =
+    input.idade < 18 ? 1.5 : input.idade < 30 ? 1.3 : input.idade < 50 ? 1 : 0.8
+  const fProfissao = input.profissaoExposta ? 1.4 : 1
+
+  const valor =
+    baseAnual *
+    MULT_GRAU[input.grau] *
+    MULT_VIS[input.visibilidade] *
+    fIdade *
+    fProfissao
+
+  return {
+    rows: [
+      { label: "Renda mensal do lesado", value: BRL(input.rendaMensal) },
+      { label: "Base anual (12 × renda)", value: BRL(baseAnual) },
+      {
+        label: "Grau da deformidade",
+        value: input.grau.toUpperCase(),
+        hint: `multiplicador ×${MULT_GRAU[input.grau]}`,
+      },
+      {
+        label: "Visibilidade",
+        value: input.visibilidade.replace("_", " "),
+        hint: `×${MULT_VIS[input.visibilidade]}`,
+      },
+      { label: "Fator etário", value: `×${fIdade}`, hint: `${input.idade} anos` },
+      {
+        label: "Profissão exposta",
+        value: input.profissaoExposta ? "SIM" : "NÃO",
+        hint: `×${fProfissao}`,
+      },
+    ],
+    total: valor,
+    totalLabel: "Indenização sugerida",
+    fundamento: [
+      "CC art. 949 — indenização por lesão à saúde.",
+      "Súmula 387 STJ — cumulação dos danos estético, moral e material.",
+      "STJ Tema 1142 — cumulação não importa em bis in idem.",
+      "STJ REsp 910.794 — dano estético é autônomo (deformidade permanente).",
+      "Tabela Aitken-Swan — gradação anatômica usada em laudo pericial.",
+    ],
+    footnote:
+      "Valores indicativos. Arbitramento final cabe ao juiz, observando capacidade econômica e função pedagógica.",
+  }
+}
+
+/* =========================================================================
+ *  24. Distrato Imobiliário — Lei 13.786/18
+ *  ------------------------------------------------------------------------
+ *  Calcula a devolução ao adquirente após desfazimento, com retenção,
+ *  corretagem (não devolvida — STJ Tema 938) e fruição mensal de 0,5%
+ *  quando já houve imissão na posse.
+ * ========================================================================= */
+
+export function calcDistratoImobiliario(input: {
+  valorPago: number
+  valorContrato: number
+  comissaoCorretagem: number
+  patrimonioAfetacao: boolean
+  modalidade: "incorporacao" | "loteamento"
+  jaImitidoNaPosse: boolean
+  mesesUsoFruto: number
+}): CalcReport {
+  const taxaCorretagem = input.comissaoCorretagem
+  // Loteamento: máx. 10% (Lei 6.766/79). Patrimônio de afetação eleva a 50%.
+  let pctRetencao: number
+  if (input.modalidade === "loteamento") pctRetencao = 0.1
+  else if (input.patrimonioAfetacao) pctRetencao = 0.5
+  else pctRetencao = 0.25
+
+  const retencao = input.valorPago * pctRetencao
+  // Fruição: 0,5% a.m. do valor do contrato (Lei 4.591/64 art. 67-A §2º).
+  const fruicao = input.jaImitidoNaPosse
+    ? input.valorContrato * 0.005 * input.mesesUsoFruto
+    : 0
+  const totalRetido = retencao + taxaCorretagem + fruicao
+  const aDevolver = Math.max(0, input.valorPago - totalRetido)
+
+  return {
+    rows: [
+      { label: "Valor total do contrato", value: BRL(input.valorContrato) },
+      { label: "Valor já pago", value: BRL(input.valorPago) },
+      { label: "Comissão corretagem (não devolvida)", value: BRL(taxaCorretagem) },
+      {
+        label: "Modalidade",
+        value: input.modalidade.toUpperCase(),
+        hint: input.patrimonioAfetacao ? "+ Patrimônio de Afetação" : undefined,
+      },
+      { label: "Percentual de retenção", value: `${(pctRetencao * 100).toFixed(0)}%` },
+      { label: "Retenção sobre valores pagos", value: BRL(retencao) },
+      ...(input.jaImitidoNaPosse
+        ? [
+            {
+              label: "Fruição do imóvel",
+              value: BRL(fruicao),
+              hint: `0,5% a.m. × ${input.mesesUsoFruto} meses (Lei 4.591/64 art. 67-A §2º)`,
+            },
+          ]
+        : []),
+      { label: "Total retido pela incorporadora", value: BRL(totalRetido) },
+    ],
+    total: aDevolver,
+    totalLabel: "Devolução ao adquirente",
+    fundamento: [
+      "Lei 13.786/18 — disciplina o distrato em incorporações imobiliárias.",
+      "Lei 4.591/64 art. 67-A — retenção e fruição.",
+      "Lei 10.931/04 — patrimônio de afetação eleva retenção a 50%.",
+      "Lei 6.766/79 — loteamentos: retenção máxima de 10%.",
+      "STJ Tema 938 — corretagem é devida mesmo no distrato.",
+      "STJ Tema 1004 — devolução em parcela única para incorporações.",
+      "STJ Súmula 543 — devolução imediata em caso de culpa do vendedor.",
+    ],
+    footnote:
+      "Quando a culpa é do vendedor (atraso, etc.), a devolução é integral, em parcela única, com correção e juros desde o desembolso.",
+  }
+}
+
+/* =========================================================================
+ *  25. Usucapião / Desapropriação — Avaliação e Juros Compensatórios
+ * ========================================================================= */
+
+export function calcUsucapiaoDesapropriacao(input: {
+  modalidade: "usucapiao" | "desapropriacao"
+  areaM2: number
+  valorM2Mercado: number
+  valorVenal: number
+  dataImissaoOuPosse: string
+  benfeitoriasNecessarias: number
+  benfeitoriasUteis: number
+  jurosCompensatoriosPctAA: number
+  honorariosPct: number
+}): CalcReport {
+  const ini = new Date(input.dataImissaoOuPosse)
+  const hoje = new Date()
+  const meses = months(ini, hoje)
+  const valorMercado = input.areaM2 * input.valorM2Mercado
+  const fIPCA = fatorEntreDatas("ipca", ini, hoje).fator
+  const valorCorrigido = valorMercado * fIPCA
+
+  let total = valorCorrigido
+  const rows: CalcRow[] = [
+    { label: "Modalidade", value: input.modalidade.toUpperCase() },
+    { label: "Área (m²)", value: input.areaM2.toLocaleString("pt-BR") },
+    { label: "Valor por m² (mercado)", value: BRL(input.valorM2Mercado) },
+    { label: "Valor venal (IPTU)", value: BRL(input.valorVenal) },
+    { label: "Valor de mercado base", value: BRL(valorMercado) },
+    {
+      label: "Correção IPCA até hoje",
+      value: BRL(valorCorrigido - valorMercado),
+      hint: `${meses} meses (fator ${fIPCA.toFixed(6)})`,
+    },
+    { label: "Valor corrigido do imóvel", value: BRL(valorCorrigido) },
+  ]
+
+  if (input.modalidade === "desapropriacao") {
+    // Juros compensatórios — Súmula 618 STF (12% a.a.) ou 6% a.a.
+    // (improdutivo — ADI 2.332). Adotamos o que o usuário informar.
+    const jurosComp =
+      valorCorrigido * (input.jurosCompensatoriosPctAA / 100) * (meses / 12)
+    rows.push({
+      label: "Juros compensatórios",
+      value: BRL(jurosComp),
+      hint: `${input.jurosCompensatoriosPctAA}% a.a. desde a imissão`,
+    })
+    total += jurosComp
+
+    // Juros moratórios — 6% a.a. (DL 3.365/41 art. 15-B).
+    const jurosMoratorios = valorCorrigido * 0.06
+    rows.push({
+      label: "Juros moratórios (estimativa)",
+      value: BRL(jurosMoratorios),
+      hint: "6% a.a. — DL 3.365/41 art. 15-B",
+    })
+    total += jurosMoratorios
+
+    // Honorários até 5% (DL 3.365/41 art. 27 §1º).
+    const hono = total * (input.honorariosPct / 100)
+    rows.push({
+      label: "Honorários advocatícios",
+      value: BRL(hono),
+      hint: `${input.honorariosPct}% (limite 5%)`,
+    })
+    total += hono
+  }
+
+  if (input.benfeitoriasNecessarias > 0 || input.benfeitoriasUteis > 0) {
+    const fBenf = input.benfeitoriasNecessarias + input.benfeitoriasUteis
+    rows.push({
+      label: "Benfeitorias necessárias e úteis",
+      value: BRL(fBenf),
+      hint: "CC art. 1.219 — direito de retenção",
+    })
+    total += fBenf
+  }
+
+  return {
+    rows,
+    total,
+    totalLabel:
+      input.modalidade === "desapropriacao"
+        ? "Indenização justa devida"
+        : "Valor de mercado (custo de outorga)",
+    fundamento: [
+      "CF/88 art. 5º XXIV — desapropriação por necessidade pública mediante justa indenização.",
+      "DL 3.365/41 — Lei Geral de Desapropriações.",
+      "Lei 4.132/62 — desapropriação por interesse social.",
+      "Súmula 618 STF — juros compensatórios de 12% a.a.",
+      "ADI 2.332 STF — juros compensatórios de 6% a.a. (improdutivo).",
+      "Súmula 408 STJ — juros desde a imissão na posse.",
+      "Súmula 71 STJ — incidem juros moratórios e compensatórios.",
+      "CC art. 1.238 — usucapião extraordinária (15 anos).",
+      "CC art. 1.242 — usucapião ordinária (10 anos com justo título).",
+      "CC art. 1.240 — usucapião especial urbana (5 anos, ≤250m²).",
+    ],
+    footnote:
+      input.modalidade === "desapropriacao"
+        ? "Cumulação de juros compensatórios + moratórios (Súmula 12 STJ — sem capitalização)."
+        : "Em usucapião, este valor serve para cálculo de custas e ITBI quando exigido.",
+  }
+}
+
+/* =========================================================================
+ *  26. Planejamento Sucessório — Inventário × Doação × Holding
+ * ========================================================================= */
+
+export function calcPlanejamentoSucessorio(input: {
+  patrimonioTotal: number
+  itcmdPct: number
+  itbiPct: number
+  pctImoveisDoPatrimonio: number
+  custoCartorialDoacao: number
+  custoInventario: number
+  custoMontagemHolding: number
+  irGanhoCapitalPct: number
+}): CalcReport {
+  // Cenário A — Inventário tradicional (status quo).
+  const itcmdInventario = input.patrimonioTotal * (input.itcmdPct / 100)
+  const totalInventario = itcmdInventario + input.custoInventario
+
+  // Cenário B — Doação direta com reserva de usufruto.
+  const itcmdDoacao = input.patrimonioTotal * (input.itcmdPct / 100)
+  const itbiDoacao =
+    input.patrimonioTotal *
+    (input.pctImoveisDoPatrimonio / 100) *
+    (input.itbiPct / 100)
+  const totalDoacao = itcmdDoacao + itbiDoacao + input.custoCartorialDoacao
+
+  // Cenário C — Holding familiar (imunidade ITBI — CF art. 156 §2º I).
+  const itbiHolding = 0
+  const irGanhoCapital =
+    input.patrimonioTotal * 0.3 * (input.irGanhoCapitalPct / 100)
+  const itcmdHolding = input.patrimonioTotal * 0.6 * (input.itcmdPct / 100)
+  const totalHolding =
+    itcmdHolding + irGanhoCapital + itbiHolding + input.custoMontagemHolding
+
+  const melhor = Math.min(totalInventario, totalDoacao, totalHolding)
+  const economia = totalInventario - melhor
+
+  return {
+    rows: [
+      { label: "Patrimônio total", value: BRL(input.patrimonioTotal) },
+      { label: "—", value: "" },
+      { label: "CENÁRIO A — Inventário tradicional", value: "" },
+      { label: "  ITCMD pleno", value: BRL(itcmdInventario) },
+      { label: "  Honorários + custas", value: BRL(input.custoInventario) },
+      { label: "  TOTAL", value: BRL(totalInventario) },
+      { label: "—", value: "" },
+      { label: "CENÁRIO B — Doação direta com usufruto", value: "" },
+      { label: "  ITCMD da doação", value: BRL(itcmdDoacao) },
+      { label: "  ITBI sobre imóveis", value: BRL(itbiDoacao) },
+      { label: "  Cartórios", value: BRL(input.custoCartorialDoacao) },
+      { label: "  TOTAL", value: BRL(totalDoacao) },
+      { label: "—", value: "" },
+      { label: "CENÁRIO C — Holding familiar", value: "" },
+      {
+        label: "  ITBI integralização",
+        value: BRL(itbiHolding),
+        hint: "Imunidade CF art. 156 §2º I",
+      },
+      {
+        label: "  IR ganho de capital",
+        value: BRL(irGanhoCapital),
+        hint: `${input.irGanhoCapitalPct}% sobre 30% do valor`,
+      },
+      { label: "  ITCMD doação de quotas", value: BRL(itcmdHolding) },
+      { label: "  Montagem da holding", value: BRL(input.custoMontagemHolding) },
+      { label: "  TOTAL", value: BRL(totalHolding) },
+      { label: "—", value: "" },
+      {
+        label: "MELHOR CENÁRIO",
+        value:
+          melhor === totalHolding
+            ? "Holding familiar"
+            : melhor === totalDoacao
+              ? "Doação direta"
+              : "Inventário",
+      },
+      { label: "Economia vs inventário", value: BRL(economia) },
+    ],
+    total: melhor,
+    totalLabel: "Custo do melhor cenário",
+    fundamento: [
+      "CC art. 538 — doação como contrato unilateral.",
+      "CC art. 1.711 a 1.722 — bem de família convencional.",
+      "CF/88 art. 156 §2º I — imunidade de ITBI na integralização.",
+      "Lei 9.249/95 art. 23 — transferência de bens à PJ pelo valor declarado ou de mercado.",
+      "Lei 8.981/95 e Lei 13.259/16 — alíquotas progressivas de IR ganho de capital.",
+      "STF Tema 796 — limites da imunidade de ITBI (atividade preponderante).",
+      "CTN art. 35 §3º — base do ITCMD na doação de quotas.",
+    ],
+    footnote:
+      "Análise comparativa simplificada. Decisão final deve considerar proteção patrimonial, governança familiar e regime de bens dos sócios.",
+  }
+}
+
+/* =========================================================================
+ *  27. Planejamento Previdenciário — EC 103/2019 (5 regras de transição)
+ * ========================================================================= */
+
+export function calcPlanejamentoPrevidenciario(input: {
+  sexo: "M" | "F"
+  idadeAtual: number
+  tempoContribuicaoAtual: number
+  mediaSalarial: number
+  fatorPrevidenciarioOpcional: number
+}): CalcReport {
+  const baseTC = input.sexo === "M" ? 20 : 15
+  const tcMin = input.sexo === "M" ? 35 : 30
+
+  // Coeficiente: 60% + 2% por ano excedente.
+  const anosExcedentes = Math.max(0, input.tempoContribuicaoAtual - baseTC)
+  const coeficiente = Math.min(1, 0.6 + anosExcedentes * 0.02)
+
+  const rmiPadrao = input.mediaSalarial * coeficiente
+  // Pedágio 50% — quem faltava ≤2 anos em 13/11/19 (EC 103 art. 17).
+  const rmiPedagio50 =
+    input.mediaSalarial * 0.7 * input.fatorPrevidenciarioOpcional
+  // Pedágio 100% — idade mínima + 100% do tempo restante (EC 103 art. 20).
+  const rmiPedagio100 = input.mediaSalarial
+
+  // Pontos progressivos — em 2026: 102 (H) / 92 (M).
+  const PONTOS_2026 = input.sexo === "M" ? 102 : 92
+  const pontosAtual = input.idadeAtual + input.tempoContribuicaoAtual
+  const aptoPontos = pontosAtual >= PONTOS_2026
+  const rmiPontos = aptoPontos ? input.mediaSalarial * coeficiente : 0
+
+  // Idade progressiva — em 2026: 64 (H) / 59 (M) + TC mínimo.
+  const idadeProgr2026 = input.sexo === "M" ? 64 : 59
+  const aptoIdade =
+    input.idadeAtual >= idadeProgr2026 &&
+    input.tempoContribuicaoAtual >= tcMin
+  const rmiIdade = aptoIdade ? input.mediaSalarial * coeficiente : 0
+
+  const cenarios = [
+    { nome: "Padrão pós-EC 103", rmi: rmiPadrao },
+    { nome: "Pedágio 50%", rmi: rmiPedagio50 },
+    { nome: "Pedágio 100%", rmi: rmiPedagio100 },
+    { nome: "Pontos progressivos", rmi: rmiPontos },
+    { nome: "Idade progressiva", rmi: rmiIdade },
+  ]
+  const melhor = cenarios.reduce((a, b) => (b.rmi > a.rmi ? b : a))
+
+  return {
+    rows: [
+      { label: "Sexo", value: input.sexo === "M" ? "Masculino" : "Feminino" },
+      { label: "Idade atual", value: `${input.idadeAtual} anos` },
+      { label: "Tempo de contribuição", value: `${input.tempoContribuicaoAtual} anos` },
+      { label: "Média salarial pós-1994", value: BRL(input.mediaSalarial) },
+      { label: "Soma de pontos", value: String(pontosAtual) },
+      { label: "—", value: "" },
+      { label: "Coeficiente (60% + 2%/ano)", value: pct(coeficiente) },
+      ...cenarios.map((c) => ({
+        label: c.nome,
+        value: c.rmi > 0 ? BRL(c.rmi) : "Não atende requisitos",
+      })),
+      { label: "—", value: "" },
+      {
+        label: "MELHOR REGRA",
+        value: melhor.nome,
+        hint: "RMI mais alta entre as elegíveis",
+      },
+    ],
+    total: melhor.rmi,
+    totalLabel: "RMI sugerida",
+    fundamento: [
+      "EC 103/2019 — Reforma da Previdência.",
+      "EC 103/19 art. 15 — pontos progressivos.",
+      "EC 103/19 art. 16 — idade progressiva.",
+      "EC 103/19 art. 17 — pedágio de 50%.",
+      "EC 103/19 art. 20 — pedágio de 100%.",
+      "Lei 8.213/91 art. 29 — média de 100% das contribuições pós-1994.",
+      "STF Tema 1102 — fator previdenciário e regras de transição.",
+    ],
+    footnote:
+      "Análise simplificada. RMI definitiva exige CNIS, descarte das menores contribuições e cálculo do salário-de-benefício.",
+  }
+}
+
+/* =========================================================================
+ *  28. Revisão da Vida Toda — Tema 999 STJ / Tema 1102 STF
+ * ========================================================================= */
+
+export function calcRevisaoVidaToda(input: {
+  rmiAtual: number
+  mediaPosBenef94: number
+  mediaIncluindoPre94: number
+}): CalcReport {
+  const coefAtual = input.rmiAtual / input.mediaPosBenef94
+  const novaRMI = input.mediaIncluindoPre94 * coefAtual
+  const diferencaMensal = novaRMI - input.rmiAtual
+  const atrasados60Meses = diferencaMensal * 60
+
+  return {
+    rows: [
+      { label: "RMI atual", value: BRL(input.rmiAtual) },
+      { label: "Média atual (sem pré-1994)", value: BRL(input.mediaPosBenef94) },
+      {
+        label: "Média com Vida Toda (incluindo pré-1994)",
+        value: BRL(input.mediaIncluindoPre94),
+      },
+      { label: "Coeficiente do benefício", value: pct(coefAtual) },
+      { label: "Nova RMI projetada", value: BRL(novaRMI) },
+      {
+        label: "Diferença mensal",
+        value: BRL(diferencaMensal),
+        hint: "Para o futuro + atrasados",
+      },
+      {
+        label: "Atrasados (60 meses, Súm. 85 STJ)",
+        value: BRL(atrasados60Meses),
+      },
+    ],
+    total: atrasados60Meses,
+    totalLabel: "Crédito retroativo estimado",
+    fundamento: [
+      "STF Tema 1102 — Revisão da Vida Toda foi MODULADA: aplicação restrita.",
+      "STF ADI 2.110 e ADI 2.111 — suspensão parcial do benefício.",
+      "Lei 8.213/91 art. 29 — apuração do salário-de-benefício.",
+      "STJ Tema 999 — possibilidade de incluir contribuições anteriores a julho/1994.",
+      "STJ Súmula 85 — prescrição quinquenal das parcelas.",
+      "Lei 9.876/99 — alterou a forma de cálculo (regra de transição).",
+    ],
+    footnote:
+      "Após STF/2024, a tese ficou restrita a benefícios concedidos pelas regras de transição em desfavor do segurado. Verificar caso concreto.",
+  }
+}
+
+/* =========================================================================
+ *  29. BPC/LOAS — Renda Per Capita
+ * ========================================================================= */
+
+export function calcBpcLoas(input: {
+  rendaTotalFamiliar: number
+  numeroPessoas: number
+  excluiBpcOutroIdoso: boolean
+  gastosSaude: number
+}): CalcReport {
+  const sm = salarioMinimoEm(new Date())
+  const limite = sm / 4
+  const limiteAmpliado = sm / 2
+  // BPC do outro idoso é desconsiderado da renda (Lei 10.741/03 art. 34 §).
+  const rendaConsiderada = Math.max(
+    0,
+    input.rendaTotalFamiliar - input.gastosSaude,
+  )
+  const perCapita = rendaConsiderada / Math.max(1, input.numeroPessoas)
+  const apto = perCapita < limite
+  const aptoAmpliado = !apto && perCapita < limiteAmpliado
+
+  return {
+    rows: [
+      { label: "Salário mínimo vigente", value: BRL(sm) },
+      { label: "Renda total familiar", value: BRL(input.rendaTotalFamiliar) },
+      { label: "Gastos com saúde dedutíveis", value: BRL(input.gastosSaude) },
+      { label: "Renda considerada", value: BRL(rendaConsiderada) },
+      { label: "Pessoas no grupo familiar", value: String(input.numeroPessoas) },
+      { label: "Renda per capita", value: BRL(perCapita) },
+      { label: "Limite legal (1/4 SM)", value: BRL(limite) },
+      { label: "Limite ampliado (1/2 SM, STF)", value: BRL(limiteAmpliado) },
+      {
+        label: "ELEGIBILIDADE",
+        value: apto
+          ? "APTO (regra ordinária)"
+          : aptoAmpliado
+            ? "APTO (limite ampliado)"
+            : "NÃO ATENDE",
+      },
+    ],
+    total: apto || aptoAmpliado ? sm : 0,
+    totalLabel: "BPC mensal devido",
+    fundamento: [
+      "CF/88 art. 203 V — assistência social independente de contribuição.",
+      "Lei 8.742/93 (LOAS) art. 20 — requisitos do BPC.",
+      "Lei 10.741/03 (Estatuto do Idoso) art. 34 §único.",
+      "Lei 13.982/20 — atualização do critério de miserabilidade.",
+      "STF Tema 27 — possibilidade de aferir caso a caso (1/2 SM).",
+      "STF Tema 173 — comprovação por outros meios.",
+      "STF RE 567.985 — relativização do critério legal.",
+    ],
+    footnote:
+      "Requer ainda condição de idoso (≥65 anos) ou pessoa com deficiência (impedimento ≥2 anos).",
+  }
+}
+
+/* =========================================================================
+ *  30. RPPS — Servidores Públicos
+ * ========================================================================= */
+
+export function calcRPPS(input: {
+  ultimaRemuneracao: number
+  tempoTotalServico: number
+  integralidade: boolean
+  paridade: boolean
+  tetoConstitucional: number
+  reajusteServidorAtivoPctAA: number
+}): CalcReport {
+  // Integralidade: ingresso até 31/12/2003 (EC 41/03 + EC 47/05).
+  const rmi = input.integralidade
+    ? input.ultimaRemuneracao
+    : input.ultimaRemuneracao * 0.9
+
+  // Abate-teto sobre o total (STF Tema 359).
+  const rmiAposTeto = Math.min(rmi, input.tetoConstitucional)
+  const aplicouAbate = rmi > input.tetoConstitucional
+
+  // Projeção paridade (vincula reajustes do ativo).
+  const apos1Reajuste = input.paridade
+    ? rmiAposTeto * (1 + input.reajusteServidorAtivoPctAA / 100)
+    : rmiAposTeto
+
+  return {
+    rows: [
+      { label: "Última remuneração", value: BRL(input.ultimaRemuneracao) },
+      { label: "Tempo total de serviço", value: `${input.tempoTotalServico} anos` },
+      { label: "Integralidade?", value: input.integralidade ? "SIM" : "NÃO" },
+      { label: "Paridade?", value: input.paridade ? "SIM" : "NÃO" },
+      { label: "Teto constitucional (MST)", value: BRL(input.tetoConstitucional) },
+      { label: "RMI bruta", value: BRL(rmi) },
+      ...(aplicouAbate
+        ? [
+            {
+              label: "Abate-teto aplicado",
+              value: BRL(rmi - input.tetoConstitucional),
+              hint: "CF art. 37 XI",
+            },
+          ]
+        : []),
+      { label: "RMI líquida pós-abate", value: BRL(rmiAposTeto) },
+      ...(input.paridade
+        ? [
+            {
+              label: "Após 1 reajuste do ativo",
+              value: BRL(apos1Reajuste),
+              hint: `${input.reajusteServidorAtivoPctAA}% a.a.`,
+            },
+          ]
+        : []),
+    ],
+    total: rmiAposTeto,
+    totalLabel: "RMI mensal",
+    fundamento: [
+      "CF/88 art. 40 — Regime Próprio de Previdência Social.",
+      "CF/88 art. 37 XI — teto remuneratório (subsídio do MST).",
+      "EC 41/03 — fim da paridade para entrantes pós-2003.",
+      "EC 47/05 — regra especial de transição.",
+      "EC 103/19 — vedação de benefício superior ao teto do RGPS para novos entrantes.",
+      "STF Tema 359 — abate-teto incide sobre o total.",
+      "STF Tema 1019 — vinculação à paridade.",
+    ],
+    footnote:
+      "Cada ente federativo (União, Estado, Município) tem regime próprio com regras específicas.",
+  }
+}
+
+/* =========================================================================
+ *  31. Leasing / Arrendamento Mercantil — VRG
+ * ========================================================================= */
+
+export function calcLeasingVRG(input: {
+  valorTotalContrato: number
+  vrgAntecipadoTotal: number
+  parcelasPagas: number
+  parcelasTotais: number
+  valorParcela: number
+  valorMercadoBemHoje: number
+}): CalcReport {
+  const totalPago = input.parcelasPagas * input.valorParcela
+  // VRG é restituível na proporção (Súmula 293 STJ + Tema 643).
+  const proporcaoVRG = input.parcelasPagas / input.parcelasTotais
+  const vrgPagoEfetivo = input.vrgAntecipadoTotal * proporcaoVRG
+
+  const saldoEmAberto =
+    input.valorTotalContrato -
+    totalPago -
+    (input.vrgAntecipadoTotal - vrgPagoEfetivo)
+
+  // Apuração: bem (valor de mercado) − saldo. Positivo = devolver.
+  const apuracao = input.valorMercadoBemHoje - saldoEmAberto
+
+  return {
+    rows: [
+      { label: "Valor total do contrato", value: BRL(input.valorTotalContrato) },
+      { label: "VRG antecipado total", value: BRL(input.vrgAntecipadoTotal) },
+      {
+        label: "Parcelas pagas / totais",
+        value: `${input.parcelasPagas} / ${input.parcelasTotais}`,
+      },
+      { label: "Valor por parcela", value: BRL(input.valorParcela) },
+      { label: "Total efetivamente pago", value: BRL(totalPago) },
+      {
+        label: "VRG pago (proporcional)",
+        value: BRL(vrgPagoEfetivo),
+        hint: `${(proporcaoVRG * 100).toFixed(1)}% do VRG total`,
+      },
+      { label: "Saldo em aberto", value: BRL(Math.max(0, saldoEmAberto)) },
+      { label: "Valor de mercado do bem", value: BRL(input.valorMercadoBemHoje) },
+      {
+        label: apuracao >= 0 ? "Crédito do arrendatário" : "Saldo devedor",
+        value: BRL(Math.abs(apuracao)),
+      },
+    ],
+    total: Math.max(0, apuracao),
+    totalLabel: "Restituição ao arrendatário",
+    fundamento: [
+      "Lei 6.099/74 — disciplina o leasing financeiro.",
+      "Resolução BACEN 2.309/96 — regras operacionais.",
+      "Súmula 293 STJ — VRG diluído não descaracteriza o leasing.",
+      "Súmula 369 STJ — purgação da mora exige pagamento integral.",
+      "STJ Tema 643 — proporcionalidade na restituição do VRG.",
+      "STJ REsp 1.099.212 — fórmula de apuração após retomada.",
+    ],
+    footnote:
+      "Após retomada em ação de reintegração, o saldo apurado deve ser devolvido ao arrendatário, atualizado pelo IPCA + juros.",
+  }
+}
+
+/* =========================================================================
+ *  32. Anatocismo / Capitalização Indevida
+ * ========================================================================= */
+
+export function calcAnatocismo(input: {
+  saldoDevedor: number
+  taxaContratualAM: number
+  meses: number
+  contratoFirmadoApos31032000: boolean
+  pactuacaoExpressa: boolean
+}): CalcReport {
+  const i = input.taxaContratualAM / 100
+
+  // Capitalização SIMPLES — juros apenas sobre o principal.
+  const jurosSimples = input.saldoDevedor * i * input.meses
+  const totalSimples = input.saldoDevedor + jurosSimples
+
+  // Capitalização COMPOSTA — juros sobre juros (anatocismo).
+  const totalComposto = input.saldoDevedor * Math.pow(1 + i, input.meses)
+  const jurosCompostos = totalComposto - input.saldoDevedor
+
+  const diferenca = totalComposto - totalSimples
+  const podeCapitalizar =
+    input.contratoFirmadoApos31032000 && input.pactuacaoExpressa
+
+  return {
+    rows: [
+      { label: "Saldo devedor inicial", value: BRL(input.saldoDevedor) },
+      { label: "Taxa contratual mensal", value: `${input.taxaContratualAM}%` },
+      { label: "Período", value: `${input.meses} meses` },
+      { label: "Cálculo SIMPLES (sem anatocismo)", value: BRL(totalSimples) },
+      { label: "Juros simples", value: BRL(jurosSimples) },
+      { label: "Cálculo COMPOSTO (capitalizado)", value: BRL(totalComposto) },
+      { label: "Juros compostos", value: BRL(jurosCompostos) },
+      {
+        label: "DIFERENÇA (cobrança a maior)",
+        value: BRL(diferenca),
+        hint: `${((diferenca / totalSimples) * 100).toFixed(2)}% acima do simples`,
+      },
+      {
+        label: "Capitalização permitida?",
+        value: podeCapitalizar ? "SIM" : "NÃO",
+        hint: podeCapitalizar
+          ? "Contrato pós-MP 1.963-17/00 com pactuação expressa"
+          : "Falta requisito legal — anatocismo indevido",
+      },
+    ],
+    total: podeCapitalizar ? 0 : diferenca,
+    totalLabel: podeCapitalizar
+      ? "Cobrança regular"
+      : "Cobrança indevida (revisional)",
+    fundamento: [
+      "Decreto 22.626/33 art. 4º (Lei da Usura) — vedação à capitalização.",
+      "Súmula 121 STF — vedação ainda quando convencionada (anterior à MP).",
+      "MP 1.963-17/00 (atual MP 2.170-36/01) — autorizou capitalização inferior à anual.",
+      "STJ Tema 246 — necessidade de pactuação expressa.",
+      "Súmula 539 STJ — capitalização inferior a um ano: pactuação expressa.",
+      "Súmula 541 STJ — pactuação caracteriza-se quando taxa anual > 12× a mensal.",
+      "ADI 2.316 STF — constitucionalidade da capitalização autorizada por MP.",
+    ],
+    footnote:
+      "Se o contrato é anterior a 31/03/2000 ou não há pactuação expressa, deve ser revisado para juros simples.",
+  }
+}
+
+/* =========================================================================
+ *  33. Exclusão do ICMS da Base do PIS/COFINS — Tese do Século
+ * ========================================================================= */
+
+export function calcExclusaoICMS(input: {
+  faturamentoMensal: number
+  icmsDestacadoMensal: number
+  pisPct: number
+  cofinsPct: number
+  mesesARecuperar: number
+}): CalcReport {
+  // Cálculo COM ICMS na base (forma cobrada).
+  const baseCom = input.faturamentoMensal
+  const pisCom = baseCom * (input.pisPct / 100)
+  const cofinsCom = baseCom * (input.cofinsPct / 100)
+  const totalCom = pisCom + cofinsCom
+
+  // Cálculo SEM ICMS (Tema 69 STF — ICMS destacado na nota).
+  const baseSem = input.faturamentoMensal - input.icmsDestacadoMensal
+  const pisSem = baseSem * (input.pisPct / 100)
+  const cofinsSem = baseSem * (input.cofinsPct / 100)
+  const totalSem = pisSem + cofinsSem
+
+  const economiaMensal = totalCom - totalSem
+  const recuperavel = economiaMensal * input.mesesARecuperar
+
+  // Atualização Selic — média 5 anos (~10% a.a.).
+  const fatorSelic = Math.pow(1.1, input.mesesARecuperar / 12)
+  const recuperavelAtualizado = recuperavel * fatorSelic
+
+  return {
+    rows: [
+      { label: "Faturamento mensal", value: BRL(input.faturamentoMensal) },
+      { label: "ICMS destacado mensal", value: BRL(input.icmsDestacadoMensal) },
+      {
+        label: "PIS/COFINS atual (com ICMS)",
+        value: BRL(totalCom),
+        hint: `${(input.pisPct + input.cofinsPct).toFixed(2)}% sobre faturamento bruto`,
+      },
+      {
+        label: "PIS/COFINS correto (sem ICMS)",
+        value: BRL(totalSem),
+        hint: "Base reduzida — STF Tema 69",
+      },
+      { label: "Economia mensal", value: BRL(economiaMensal) },
+      {
+        label: "Período recuperável",
+        value: `${input.mesesARecuperar} meses`,
+        hint: "Limite quinquenal (LC 118/05)",
+      },
+      { label: "Crédito histórico (sem correção)", value: BRL(recuperavel) },
+      {
+        label: "Crédito atualizado pela Selic",
+        value: BRL(recuperavelAtualizado),
+        hint: `× ${fatorSelic.toFixed(4)}`,
+      },
+    ],
+    total: recuperavelAtualizado,
+    totalLabel: "Crédito tributário a recuperar",
+    fundamento: [
+      "STF Tema 69 — ICMS não compõe a base de cálculo do PIS/COFINS.",
+      "STF Embargos no RE 574.706 — modulação a partir de 15/03/2017 (ressalvadas ações em curso).",
+      "Lei 10.637/02 e Lei 10.833/03 — não-cumulatividade do PIS/COFINS.",
+      "LC 118/05 — prazo quinquenal de prescrição.",
+      "Lei 9.250/95 art. 39 §4º — atualização exclusiva pela Selic.",
+      "STJ Súmula 461 — restituição ou compensação à escolha do contribuinte.",
+      "Solução de Consulta COSIT 13/2018 — ICMS a excluir é o destacado na nota.",
+    ],
+    footnote:
+      "Modulação STF: para ações ajuizadas após 15/03/2017, o crédito conta a partir desta data.",
+  }
+}
+
+/* =========================================================================
+ *  34. Preço de Transferência — Operações Intercompany
+ * ========================================================================= */
+
+export function calcPrecoTransferencia(input: {
+  precoPraticado: number
+  custoImportacao: number
+  margemPRL: number
+  tipoOperacao: "PRL" | "CPL" | "PIC" | "PCEX"
+  freteSeguro: number
+  custoNacional: number
+}): CalcReport {
+  let precoParametro: number
+  let metodo = ""
+
+  if (input.tipoOperacao === "PRL") {
+    // Preço de Revenda menos Lucro: PR × (1 − margem) − despesas.
+    precoParametro =
+      input.precoPraticado * (1 - input.margemPRL / 100) - input.custoNacional
+    metodo = `Preço Revenda menos Lucro (margem ${input.margemPRL}%)`
+  } else if (input.tipoOperacao === "CPL") {
+    // Custo de Produção mais Lucro (margem mín. 20%).
+    precoParametro = (input.custoImportacao + input.freteSeguro) * 1.2
+    metodo = "Custo Produção + Lucro (20%)"
+  } else if (input.tipoOperacao === "PIC") {
+    // Preços Independentes Comparados — referência de mercado.
+    precoParametro = input.custoImportacao + input.freteSeguro
+    metodo = "Preços Independentes Comparados"
+  } else {
+    // PCEX — exportação: preço em operações similares.
+    precoParametro = input.precoPraticado * 0.9
+    metodo = "Preço de Cotação na Exportação"
+  }
+
+  // Ajuste fiscal: parcela do custo que excede o parâmetro = adição.
+  const ajuste = Math.max(0, input.custoImportacao - precoParametro)
+  // IRPJ + CSLL combinados (15% + 10% adicional + 9%).
+  const tributoDevido = ajuste * 0.34
+
+  return {
+    rows: [
+      { label: "Método aplicado", value: metodo },
+      { label: "Preço praticado pela empresa", value: BRL(input.precoPraticado) },
+      { label: "Custo declarado na importação", value: BRL(input.custoImportacao) },
+      { label: "Frete + seguro", value: BRL(input.freteSeguro) },
+      { label: "Custo nacional adicional", value: BRL(input.custoNacional) },
+      { label: "Preço-parâmetro calculado", value: BRL(precoParametro) },
+      {
+        label: "Ajuste fiscal (excesso)",
+        value: BRL(ajuste),
+        hint: "Adição ao Lucro Real",
+      },
+      {
+        label: "IRPJ + CSLL devidos (34%)",
+        value: BRL(tributoDevido),
+        hint: "15% IRPJ + 10% adicional + 9% CSLL",
+      },
+    ],
+    total: tributoDevido,
+    totalLabel: "Tributo adicional por TP",
+    fundamento: [
+      "Lei 9.430/96 art. 18 a 24 — Preço de Transferência (regra geral).",
+      "Lei 14.596/23 — adoção do princípio Arm's Length (OCDE) — vigência 2024+.",
+      "IN RFB 2.161/23 — regulamentação do novo regime.",
+      "OCDE — Transfer Pricing Guidelines 2022.",
+      "CSRF 9101-005.789 — interpretação de PRL.",
+      "STJ REsp 1.604.957 — método PIC e comparabilidade.",
+    ],
+    footnote:
+      "A partir de 2024, o Brasil adotou o padrão Arm's Length OCDE. Reavaliar contratos com partes vinculadas.",
+  }
+}
+
+/* =========================================================================
+ *  35. Reorganização Societária — Fusão / Cisão / Incorporação
+ * ========================================================================= */
+
+export function calcReorganizacaoSocietaria(input: {
+  ativoTotalEmpresaA: number
+  ativoTotalEmpresaB: number
+  passivoEmpresaA: number
+  passivoEmpresaB: number
+  imoveisNaOperacao: number
+  itbiPct: number
+  ehHoldingPatrimonial: boolean
+  modalidade: "fusao" | "cisao" | "incorporacao"
+  agioPago: number
+}): CalcReport {
+  const plA = input.ativoTotalEmpresaA - input.passivoEmpresaA
+  const plB = input.ativoTotalEmpresaB - input.passivoEmpresaB
+  const plConsolidado =
+    input.modalidade === "cisao" ? plA / 2 + plB / 2 : plA + plB
+
+  // ITBI: imune se atividade preponderante NÃO é imobiliária (CF 156 §2º I).
+  const itbiDevido = input.ehHoldingPatrimonial
+    ? input.imoveisNaOperacao * (input.itbiPct / 100)
+    : 0
+
+  // Ágio: amortizável em 5 anos (Lei 12.973/14).
+  const amortAgioAnual = input.agioPago / 5
+  const economiaIRPJAno = amortAgioAnual * 0.34
+
+  return {
+    rows: [
+      { label: "Modalidade", value: input.modalidade.toUpperCase() },
+      { label: "PL Empresa A", value: BRL(plA) },
+      { label: "PL Empresa B", value: BRL(plB) },
+      { label: "PL após reorganização", value: BRL(plConsolidado) },
+      { label: "Imóveis envolvidos", value: BRL(input.imoveisNaOperacao) },
+      {
+        label: "ITBI devido",
+        value: BRL(itbiDevido),
+        hint: input.ehHoldingPatrimonial
+          ? "Atividade imobiliária preponderante"
+          : "Imunidade CF art. 156 §2º I",
+      },
+      { label: "Ágio pago", value: BRL(input.agioPago) },
+      {
+        label: "Amortização anual (5 anos)",
+        value: BRL(amortAgioAnual),
+        hint: "Lei 12.973/14",
+      },
+      {
+        label: "Economia IRPJ+CSLL anual",
+        value: BRL(economiaIRPJAno),
+        hint: "34% sobre amortização",
+      },
+    ],
+    total: itbiDevido,
+    totalLabel: "Custo fiscal imediato",
+    fundamento: [
+      "Lei 6.404/76 (LSA) art. 223–230 — fusão, cisão e incorporação.",
+      "CC art. 1.116–1.122 — operações em sociedades limitadas.",
+      "Lei 12.973/14 — tributação do ágio.",
+      "CF/88 art. 156 §2º I — imunidade ITBI em integralização e fusão.",
+      "STF Tema 796 — limites da imunidade de ITBI.",
+      "CARF Acórdão 9101-002.301 — ágio interno e propósito negocial.",
+    ],
+    footnote:
+      "Operações estruturadas exigem due diligence contábil/fiscal. Cisões parciais podem requerer anuência de credores.",
+  }
+}
+
+/* =========================================================================
+ *  36. NTEP / FAP — Fator Acidentário de Prevenção
+ * ========================================================================= */
+
+export function calcNTEPFAP(input: {
+  folhaPagamentoAnual: number
+  rat: 1 | 2 | 3
+  fapAtual: number
+  fapContestadoEsperado: number
+  meses: number
+}): CalcReport {
+  const ratPct = input.rat / 100
+  const contribuicaoMensal = (input.folhaPagamentoAnual / 12) * ratPct
+
+  const com = contribuicaoMensal * input.fapAtual
+  const semContestacao = contribuicaoMensal * input.fapContestadoEsperado
+  const economiaMensal = com - semContestacao
+  const economiaPeriodo = economiaMensal * input.meses
+
+  return {
+    rows: [
+      { label: "Folha de pagamento anual", value: BRL(input.folhaPagamentoAnual) },
+      {
+        label: "RAT base",
+        value: `${input.rat}%`,
+        hint: "1% baixo, 2% médio, 3% alto risco",
+      },
+      { label: "Contribuição RAT mensal", value: BRL(contribuicaoMensal) },
+      { label: "FAP atual aplicado", value: input.fapAtual.toFixed(4) },
+      {
+        label: "FAP contestado pretendido",
+        value: input.fapContestadoEsperado.toFixed(4),
+      },
+      { label: "Pagamento atual mensal", value: BRL(com) },
+      { label: "Pagamento esperado pós-contestação", value: BRL(semContestacao) },
+      { label: "Economia mensal", value: BRL(economiaMensal) },
+      { label: "Período (meses)", value: String(input.meses) },
+    ],
+    total: economiaPeriodo,
+    totalLabel: "Economia tributária projetada",
+    fundamento: [
+      "Lei 8.212/91 art. 22 II — contribuição RAT.",
+      "Decreto 6.957/09 — instituição do FAP.",
+      "Resolução CNPS 1.316/10 — metodologia.",
+      "Portaria MTP 1.207/22 — atualização anual.",
+      "STF Tema 554 — constitucionalidade do RAT/FAP.",
+      "STJ REsp 1.470.527 — possibilidade de revisão judicial.",
+      "TRF-3 ApCiv 5004923 — afastamento de NTEP indevido.",
+    ],
+    footnote:
+      "Contestação administrativa (CNPS) ou judicial. Reclassificação de NTEP pode reduzir alíquota efetiva.",
+  }
+}
+
+/* =========================================================================
+ *  37. Prescrição Penal — Punitiva e Executória
+ * ========================================================================= */
+
+export function calcPrescricao(input: {
+  penaMaximaAbstrata: number
+  penaConcretaAplicada: number
+  dataFato: string
+  dataRecebimentoDenuncia?: string
+  dataPublicacaoSentenca?: string
+  reincidente: boolean
+  menorDe21OuMaiorDe70: boolean
+}): CalcReport {
+  // CP art. 109 — tabela de prazos por pena máxima.
+  function prazoArt109(pena: number): number {
+    if (pena > 12) return 20
+    if (pena > 8) return 16
+    if (pena > 4) return 12
+    if (pena > 2) return 8
+    if (pena >= 1) return 4
+    return 3
+  }
+
+  let prazoAbstrato = prazoArt109(input.penaMaximaAbstrata)
+  let prazoConcreto = prazoArt109(input.penaConcretaAplicada)
+
+  // CP art. 115 — redução pela metade.
+  const fReducao = input.menorDe21OuMaiorDe70 ? 0.5 : 1
+  prazoAbstrato *= fReducao
+  prazoConcreto *= fReducao
+
+  // CP art. 110 — reincidente: +1/3 SOMENTE na executória.
+  const prazoExecutorio = prazoConcreto * (input.reincidente ? 4 / 3 : 1)
+
+  const fato = new Date(input.dataFato)
+  const hoje = new Date()
+  const anosCorridos = (hoje.getTime() - fato.getTime()) / 31_557_600_000
+
+  const prescritoAbstrato = anosCorridos > prazoAbstrato
+  const prescritoConcreto =
+    !!input.dataPublicacaoSentenca && anosCorridos > prazoConcreto
+  const prescritoExec = anosCorridos > prazoExecutorio
+
+  return {
+    rows: [
+      { label: "Pena máxima abstrata", value: `${input.penaMaximaAbstrata} anos` },
+      { label: "Pena concretamente aplicada", value: `${input.penaConcretaAplicada} anos` },
+      { label: "Data do fato", value: fmtDate(fato) },
+      ...(input.dataRecebimentoDenuncia
+        ? [{ label: "Recebimento denúncia", value: fmtDate(new Date(input.dataRecebimentoDenuncia)) }]
+        : []),
+      ...(input.dataPublicacaoSentenca
+        ? [{ label: "Publicação sentença", value: fmtDate(new Date(input.dataPublicacaoSentenca)) }]
+        : []),
+      { label: "Reincidente?", value: input.reincidente ? "SIM" : "NÃO" },
+      {
+        label: "Reduzido (≤21 ou ≥70)?",
+        value: input.menorDe21OuMaiorDe70 ? "SIM (½)" : "NÃO",
+      },
+      { label: "—", value: "" },
+      {
+        label: "Prazo PUNITIVA abstrata",
+        value: `${prazoAbstrato} anos`,
+        hint: prescritoAbstrato
+          ? "PRESCRITA"
+          : `tempo decorrido: ${anosCorridos.toFixed(1)} anos`,
+      },
+      {
+        label: "Prazo PUNITIVA concreta (intercorrente)",
+        value: `${prazoConcreto} anos`,
+        hint: prescritoConcreto ? "PRESCRITA" : "Aguardando trânsito",
+      },
+      {
+        label: "Prazo EXECUTÓRIA",
+        value: `${prazoExecutorio.toFixed(2)} anos`,
+        hint: prescritoExec
+          ? "PRESCRITA"
+          : "Conta-se do trânsito para acusação",
+      },
+    ],
+    total: 0,
+    totalLabel: "Análise prescricional",
+    fundamento: [
+      "CP art. 109 — prazos prescricionais por pena máxima.",
+      "CP art. 110 — prescrição executória (reincidente +1/3).",
+      "CP art. 115 — redução pela metade (≤21/≥70 anos).",
+      "CP art. 116 — causas suspensivas.",
+      "CP art. 117 — causas interruptivas.",
+      "Súmula 220 STJ — reincidência aumenta prazo executório, não da punitiva.",
+      "Súmula 438 STJ — inadmissível extinção pela pena em perspectiva.",
+      "STF Tema 788 — termo inicial da execução penal e prescrição.",
+    ],
+    footnote:
+      "Análise simplificada. Requer verificação de causas interruptivas (CP art. 117) e suspensivas concretas.",
+  }
+}
+
+/* =========================================================================
+ *  38. Dias-Multa — CP art. 49
+ * ========================================================================= */
+
+export function calcDiasMulta(input: {
+  numeroDiasMulta: number
+  fracaoSalarioMinimo: number
+  dataDoFato: string
+  dataPagamento: string
+}): CalcReport {
+  const fato = new Date(input.dataDoFato)
+  const pgto = new Date(input.dataPagamento)
+  const smFato = salarioMinimoEm(fato)
+
+  // Dia-multa = SM × fração (1/30 a 5×).
+  const valorDiaMulta = smFato * input.fracaoSalarioMinimo
+  const totalOriginal = valorDiaMulta * input.numeroDiasMulta
+
+  // Atualização IPCA até execução (CP art. 49 §2º).
+  const f = fatorEntreDatas("ipca", fato, pgto)
+  const totalAtualizado = totalOriginal * f.fator
+
+  return {
+    rows: [
+      { label: "Salário mínimo da época do fato", value: BRL(smFato) },
+      {
+        label: "Fração do SM (dia-multa)",
+        value: `${input.fracaoSalarioMinimo}×`,
+        hint: "1/30 a 5× SM (CP art. 49 §1º)",
+      },
+      { label: "Valor de cada dia-multa", value: BRL(valorDiaMulta) },
+      { label: "Quantidade de dias-multa", value: `${input.numeroDiasMulta}` },
+      { label: "Total original", value: BRL(totalOriginal) },
+      {
+        label: "Correção até o pagamento (IPCA)",
+        value: BRL(totalAtualizado - totalOriginal),
+        hint: `fator ${f.fator.toFixed(6)}`,
+      },
+    ],
+    total: totalAtualizado,
+    totalLabel: "Multa penal devida",
+    fundamento: [
+      "CP art. 49 — sistema de dias-multa (10 a 360 dias).",
+      "CP art. 49 §1º — fração de 1/30 a 5× SM.",
+      "CP art. 49 §2º — atualização monetária quando da execução.",
+      "Lei 9.268/96 — extinção da conversão de multa em prisão.",
+      "STJ Súmula 521 — competência da execução fiscal para cobrar multa penal.",
+      "STJ Tema 931 — natureza extrapenal após o trânsito.",
+    ],
+    footnote: "Pena de multa, após trânsito, é dívida ativa não tributária (execução fiscal).",
+  }
+}
+
+/* =========================================================================
+ *  39. Plano de Saúde — Reajuste Abusivo & Repetição
+ * ========================================================================= */
+
+export function calcPlanoSaude(input: {
+  mensalidadeAnterior: number
+  reajusteAplicado: number
+  reajusteANS: number
+  mesesPagosComReajuste: number
+  jurosMensalPct: number
+  contratoIndividualOuColetivoAdesao: "individual" | "coletivo"
+}): CalcReport {
+  const mensalidadeNova = input.mensalidadeAnterior * (1 + input.reajusteAplicado / 100)
+  const mensalidadeJusta = input.mensalidadeAnterior * (1 + input.reajusteANS / 100)
+  const sobrepreco = Math.max(0, mensalidadeNova - mensalidadeJusta)
+
+  const excessoTotal = sobrepreco * input.mesesPagosComReajuste
+  // CDC art. 42 § — repetição em dobro com má-fé.
+  const dobra = excessoTotal * 2
+
+  // Juros 1% a.m. (média do período / 2 — fórmula linear).
+  const jurosMedios =
+    excessoTotal *
+    (input.jurosMensalPct / 100) *
+    (input.mesesPagosComReajuste / 2)
+
+  // Correção IPCA aproximada (5%/ano).
+  const fIPCA = Math.pow(1.05, input.mesesPagosComReajuste / 12)
+  const corrigido = (excessoTotal + jurosMedios) * fIPCA
+
+  return {
+    rows: [
+      {
+        label: "Modalidade do contrato",
+        value: input.contratoIndividualOuColetivoAdesao.toUpperCase(),
+        hint:
+          input.contratoIndividualOuColetivoAdesao === "individual"
+            ? "ANS regula diretamente"
+            : "Reajuste por sinistralidade — análise judicial",
+      },
+      { label: "Mensalidade anterior", value: BRL(input.mensalidadeAnterior) },
+      { label: "Reajuste aplicado", value: `${input.reajusteAplicado}%` },
+      { label: "Reajuste autorizado ANS", value: `${input.reajusteANS}%` },
+      { label: "Mensalidade aplicada", value: BRL(mensalidadeNova) },
+      { label: "Mensalidade justa", value: BRL(mensalidadeJusta) },
+      { label: "Sobrepreço por mês", value: BRL(sobrepreco) },
+      { label: "Meses pagos com excesso", value: String(input.mesesPagosComReajuste) },
+      { label: "Excesso histórico", value: BRL(excessoTotal) },
+      {
+        label: "Repetição em dobro (CDC 42 §)",
+        value: BRL(dobra),
+        hint: "Em caso de má-fé reconhecida",
+      },
+      { label: "Juros de mora 1% a.m.", value: BRL(jurosMedios) },
+      { label: "Correção IPCA", value: BRL(corrigido - excessoTotal - jurosMedios) },
+    ],
+    total: corrigido,
+    totalLabel: "Repetição simples corrigida",
+    fundamento: [
+      "Lei 9.656/98 — Lei dos Planos de Saúde.",
+      "Lei 8.078/90 (CDC) art. 51 IV — cláusulas abusivas.",
+      "CDC art. 42 §único — repetição em dobro.",
+      "STJ Tema 952 — reajuste por mudança de faixa etária.",
+      "STJ Súmula 600 — abusividade do reajuste por idade após 60 anos.",
+      "Resolução Normativa ANS 309/12 — reajustes em planos coletivos.",
+      "STJ Tema 1024 — necessidade de motivação no reajuste por sinistralidade.",
+    ],
+    footnote:
+      "Coletivos com até 30 vidas equiparam-se a individuais (RN ANS 309/12). Reajuste sem motivação = abusividade.",
+  }
+}
+
+/* =========================================================================
+ *  40. Home Care / Medicamentos de Alto Custo
+ * ========================================================================= */
+
+export function calcHomeCare(input: {
+  custoMensalTratamento: number
+  mesesTratamentoNegado: number
+  jurosMensalPct: number
+  faixaDanoMoral: "leve" | "medio" | "grave"
+}): CalcReport {
+  const reembolso = input.custoMensalTratamento * input.mesesTratamentoNegado
+  const juros =
+    reembolso * (input.jurosMensalPct / 100) * (input.mesesTratamentoNegado / 2)
+  const fIPCA = Math.pow(1.05, input.mesesTratamentoNegado / 12)
+  const corrigido = (reembolso + juros) * fIPCA
+
+  // Faixas STJ Tema 1133 / Súm. 597.
+  const FAIXAS: Record<string, number> = {
+    leve: 8000,
+    medio: 20000,
+    grave: 50000,
+  }
+  const danoMoral = FAIXAS[input.faixaDanoMoral]
+  const total = corrigido + danoMoral
+
+  return {
+    rows: [
+      { label: "Custo mensal do tratamento", value: BRL(input.custoMensalTratamento) },
+      { label: "Meses negados", value: String(input.mesesTratamentoNegado) },
+      { label: "Reembolso histórico", value: BRL(reembolso) },
+      { label: "Juros 1% a.m.", value: BRL(juros) },
+      { label: "Correção IPCA", value: BRL(corrigido - reembolso - juros) },
+      { label: "Reembolso corrigido", value: BRL(corrigido) },
+      {
+        label: "Dano moral",
+        value: BRL(danoMoral),
+        hint: `Faixa ${input.faixaDanoMoral.toUpperCase()}`,
+      },
+    ],
+    total,
+    totalLabel: "Indenização total",
+    fundamento: [
+      "Lei 9.656/98 — cobertura mínima.",
+      "Lei 14.454/22 — Rol da ANS é exemplificativo.",
+      "STJ Súmula 102 — abusiva a recusa quando há indicação médica.",
+      "STJ Súmula 597 — cobertura de tratamentos experimentais.",
+      "STJ Tema 1133 — dano moral configurado em recusa indevida.",
+      "Lei 14.307/22 — reembolso de medicamentos oncológicos orais.",
+      "Tabela CMED — preço máximo medicamento.",
+    ],
+    footnote:
+      "Reembolso conforme CMED/Brasíndice. Dano moral varia conforme gravidade da doença e tempo de privação.",
+  }
+}
+
+/* =========================================================================
+ *  41. Precatórios e RPVs — EC 113/21 e EC 136/25
+ * ========================================================================= */
+
+export function calcPrecatorios(input: {
+  valorOriginal: number
+  dataExpedicao: string
+  ente: "uniao" | "estado" | "municipio"
+  modalidade: "rpv" | "precatorio"
+}): CalcReport {
+  const sm = salarioMinimoEm(new Date())
+  const expedicao = new Date(input.dataExpedicao)
+  const hoje = new Date()
+
+  // Limites RPV usuais (parâmetros mais comuns).
+  const LIMITES_RPV = {
+    uniao: 60 * sm,
+    estado: 40 * sm,
+    municipio: 30 * sm,
+  }
+  const limite = LIMITES_RPV[input.ente]
+  const ehRPV = input.valorOriginal <= limite
+
+  // EC 113/21 — Selic substituiu IPCA-E + 6% nos débitos da Fazenda.
+  const fSelic = fatorEntreDatas("selic", expedicao, hoje).fator
+  const corrigido = input.valorOriginal * fSelic
+  const prazoMeses = input.modalidade === "rpv" ? 2 : 18
+
+  return {
+    rows: [
+      { label: "Valor original", value: BRL(input.valorOriginal) },
+      { label: "Ente devedor", value: input.ente.toUpperCase() },
+      {
+        label: "Limite RPV vigente",
+        value: BRL(limite),
+        hint: `${(limite / sm).toFixed(0)} SM`,
+      },
+      {
+        label: "Classificação correta",
+        value: ehRPV ? "RPV" : "PRECATÓRIO",
+        hint:
+          input.modalidade !== (ehRPV ? "rpv" : "precatorio")
+            ? "Reclassificar"
+            : "OK",
+      },
+      { label: "Data da expedição", value: fmtDate(expedicao) },
+      {
+        label: "Correção Selic",
+        value: BRL(corrigido - input.valorOriginal),
+        hint: `fator ${fSelic.toFixed(6)}`,
+      },
+      {
+        label: "Prazo de pagamento",
+        value: `${prazoMeses} meses`,
+        hint:
+          input.modalidade === "rpv"
+            ? "RPV — 2 meses (CF art. 100 §3º)"
+            : "Precatório — exercício seguinte",
+      },
+    ],
+    total: corrigido,
+    totalLabel: "Valor a receber atualizado",
+    fundamento: [
+      "CF/88 art. 100 — regime de precatórios.",
+      "EC 113/21 — Selic substituiu IPCA-E + 6%.",
+      "EC 136/25 — novas regras de parcelamento e teto.",
+      "EC 99/17 e 114/21 — regimes especiais de pagamento.",
+      "Lei 11.960/09 — declarada inconstitucional em parte (STF Tema 810).",
+      "STF Tema 810 — IPCA-E como índice até EC 113.",
+      "STF ADI 7.064 — limites do regime especial.",
+      "STF Tema 96 — preferência alimentar.",
+      "Súmula Vinculante 17 — não inclusão de juros na fase de precatório.",
+    ],
+    footnote:
+      "Preferência alimentar e ≥60 anos com faixa especial. RPVs federais até 60 SM (CF art. 100 §3º + Lei 10.259/01).",
+  }
+}
+
+/* =========================================================================
+ *  42. Reequilíbrio Econômico-Financeiro de Contrato
+ * ========================================================================= */
+
+export function calcReequilibrio(input: {
+  valorContratoOriginal: number
+  custoOperacionalOriginal: number
+  custoOperacionalAtual: number
+  inflacaoIPCAAcumuladaPct: number
+  variacaoInsumoEspecificoPct: number
+  pesoInsumoNoContratoPct: number
+  margemContratualOriginalPct: number
+}): CalcReport {
+  // Fórmula paramétrica simplificada:
+  //   Δ = (variação_insumo × peso) + (IPCA × (1 − peso))
+  const peso = input.pesoInsumoNoContratoPct / 100
+  const variacaoCompostaPct =
+    input.variacaoInsumoEspecificoPct * peso +
+    input.inflacaoIPCAAcumuladaPct * (1 - peso)
+
+  const valorReequilibrado =
+    input.valorContratoOriginal * (1 + variacaoCompostaPct / 100)
+  const acrescimo = valorReequilibrado - input.valorContratoOriginal
+
+  // Margem efetiva (deteriorada).
+  const margemEfetiva =
+    ((input.valorContratoOriginal - input.custoOperacionalAtual) /
+      input.valorContratoOriginal) *
+    100
+  const margemQueda = input.margemContratualOriginalPct - margemEfetiva
+
+  return {
+    rows: [
+      { label: "Valor original do contrato", value: BRL(input.valorContratoOriginal) },
+      { label: "Custo operacional original", value: BRL(input.custoOperacionalOriginal) },
+      { label: "Custo operacional atual", value: BRL(input.custoOperacionalAtual) },
+      { label: "IPCA acumulado", value: `${input.inflacaoIPCAAcumuladaPct}%` },
+      {
+        label: "Variação do insumo crítico",
+        value: `${input.variacaoInsumoEspecificoPct}%`,
+        hint: `${input.pesoInsumoNoContratoPct}% do contrato`,
+      },
+      {
+        label: "Variação composta (paramétrica)",
+        value: `${variacaoCompostaPct.toFixed(2)}%`,
+      },
+      { label: "Acréscimo devido", value: BRL(acrescimo) },
+      { label: "Valor reequilibrado", value: BRL(valorReequilibrado) },
+      { label: "—", value: "" },
+      {
+        label: "Margem original",
+        value: `${input.margemContratualOriginalPct.toFixed(2)}%`,
+      },
+      { label: "Margem efetiva atual", value: `${margemEfetiva.toFixed(2)}%` },
+      {
+        label: "Queda de margem",
+        value: `${margemQueda.toFixed(2)} p.p.`,
+        hint: margemQueda > 5 ? "Onerosidade excessiva" : "Sem álea extraordinária",
+      },
+    ],
+    total: valorReequilibrado,
+    totalLabel: "Valor reequilibrado",
+    fundamento: [
+      "CC art. 478 — resolução por onerosidade excessiva.",
+      "CC art. 480 — possibilidade de revisão para evitar resolução.",
+      "Lei 14.133/21 art. 124 III d — reequilíbrio em contratos públicos.",
+      "Lei 8.987/95 art. 9º §4º — equilíbrio em concessões.",
+      "STJ REsp 1.633.487 — fato do príncipe e álea econômica extraordinária.",
+      "STF Tema 1099 — revisão tarifária.",
+      "Acórdão TCU 1.431/22 — fórmulas paramétricas em rodovias.",
+    ],
+    footnote:
+      "Fórmula paramétrica simplificada. Em obras públicas e concessões, usar fórmula contratual específica.",
+  }
+}
+
+/* =========================================================================
+ *  43. LGPD — Vazamento de Dados (Indenização Coletiva)
+ * ========================================================================= */
+
+export function calcLGPD(input: {
+  faturamentoEmpresaAnual: number
+  numeroUsuariosAfetados: number
+  gravidade: "leve" | "media" | "grave" | "gravissima"
+  sensibilidadeDosDados: "comum" | "sensiveis"
+  reincidente: boolean
+}): CalcReport {
+  // Multa administrativa ANPD (LGPD art. 52 §I) — 2% faturamento, teto R$ 50M.
+  const limiteFaturamento = input.faturamentoEmpresaAnual * 0.02
+  const tetoMulta = 50_000_000
+
+  const pctGravidade: Record<string, number> = {
+    leve: 0.005,
+    media: 0.01,
+    grave: 0.015,
+    gravissima: 0.02,
+  }
+  let multaPct = pctGravidade[input.gravidade]
+  if (input.sensibilidadeDosDados === "sensiveis") multaPct *= 1.5
+  if (input.reincidente) multaPct *= 2
+
+  const multaProvavel = Math.min(
+    tetoMulta,
+    Math.min(limiteFaturamento, input.faturamentoEmpresaAnual * multaPct),
+  )
+
+  // Indenização individual (parâmetros STJ REsp 2.130.619).
+  const FAIXA_USUARIO: Record<string, number> = {
+    leve: 200,
+    media: 500,
+    grave: 2000,
+    gravissima: 5000,
+  }
+  let valorPorUsuario = FAIXA_USUARIO[input.gravidade]
+  if (input.sensibilidadeDosDados === "sensiveis") valorPorUsuario *= 1.5
+  const indenizacaoColetiva = valorPorUsuario * input.numeroUsuariosAfetados
+
+  return {
+    rows: [
+      { label: "Faturamento anual", value: BRL(input.faturamentoEmpresaAnual) },
+      {
+        label: "Usuários afetados",
+        value: input.numeroUsuariosAfetados.toLocaleString("pt-BR"),
+      },
+      { label: "Gravidade", value: input.gravidade.toUpperCase() },
+      { label: "Sensibilidade", value: input.sensibilidadeDosDados.toUpperCase() },
+      { label: "Reincidente", value: input.reincidente ? "SIM" : "NÃO" },
+      { label: "—", value: "" },
+      {
+        label: "Multa administrativa ANPD",
+        value: BRL(multaProvavel),
+        hint: `${(multaPct * 100).toFixed(2)}% do faturamento (teto R$ 50M)`,
+      },
+      {
+        label: "Valor por usuário (dano moral)",
+        value: BRL(valorPorUsuario),
+        hint: "STJ REsp 2.130.619",
+      },
+      {
+        label: "Indenização coletiva estimada",
+        value: BRL(indenizacaoColetiva),
+      },
+    ],
+    total: multaProvavel + indenizacaoColetiva,
+    totalLabel: "Exposição patrimonial total",
+    fundamento: [
+      "Lei 13.709/18 (LGPD) art. 52 — sanções administrativas.",
+      "LGPD art. 42 a 45 — responsabilidade civil do controlador.",
+      "Lei 8.078/90 art. 81 e ss. — defesa coletiva.",
+      "STJ Tema 1148 — dano moral por vazamento exige prova de prejuízo.",
+      "STJ REsp 2.130.619 — parâmetros de indenização individual.",
+      "Resolução ANPD 4/23 — dosimetria da multa.",
+      "CDC art. 6º III — direito à informação.",
+      "CF art. 5º X — inviolabilidade da intimidade.",
+    ],
+    footnote:
+      "Sanção máxima ANPD: 2% do faturamento limitada a R$ 50M por infração. Cumulação com indenizações individuais e coletivas.",
+  }
+}
+
+/* =========================================================================
+ *  44. Criptoativos em Espólio / Divórcio
+ * ========================================================================= */
+
+export function calcCriptoativos(input: {
+  saldos: { ticker: string; quantidade: number; cotacaoBRLNaData: number }[]
+  dataReferencia: string
+  pctMeacaoOuLegitima: number
+}): CalcReport {
+  let totalBRL = 0
+  const rows: CalcRow[] = [
+    { label: "Data de referência", value: fmtDate(new Date(input.dataReferencia)) },
+    { label: "—", value: "" },
+  ]
+  for (const s of input.saldos) {
+    const valorBRL = s.quantidade * s.cotacaoBRLNaData
+    totalBRL += valorBRL
+    rows.push({
+      label: `${s.ticker} (${s.quantidade.toLocaleString("pt-BR", {
+        maximumFractionDigits: 8,
+      })})`,
+      value: BRL(valorBRL),
+      hint: `cotação BRL ${s.cotacaoBRLNaData.toLocaleString("pt-BR", {
+        maximumFractionDigits: 2,
+      })}`,
+    })
+  }
+
+  rows.push({ label: "—", value: "" })
+  rows.push({ label: "Saldo total em BRL", value: BRL(totalBRL) })
+  const cota = totalBRL * (input.pctMeacaoOuLegitima / 100)
+  rows.push({
+    label: `Cota (${input.pctMeacaoOuLegitima}%)`,
+    value: BRL(cota),
+  })
+
+  return {
+    rows,
+    total: cota,
+    totalLabel: "Quota da parte interessada",
+    fundamento: [
+      "CC art. 1.668 V — comunhão de bens adquiridos onerosamente.",
+      "CC art. 1.784 — saisine: transmissão imediata da herança.",
+      "Lei 14.478/22 — disciplina dos prestadores de serviços de ativos virtuais.",
+      "IN RFB 1.888/19 — declaração de criptoativos.",
+      "STJ REsp 1.937.989 — inclusão de criptoativos em partilha.",
+      "TJ-SP 1003875-65 — exigibilidade de divulgação de chaves no inventário.",
+      "CVM SDM 11/22 — orientações sobre tokens.",
+    ],
+    footnote:
+      "Adoção da cotação de fechamento da exchange brasileira de maior liquidez na data de referência. NFTs demandam laudo específico.",
+  }
+}
+
+/* =========================================================================
+ *  45. Royalties / Contrafação — LPI e LDA
+ * ========================================================================= */
+
+export function calcRoyalties(input: {
+  unidadesContrafeitas: number
+  precoUnitarioMercado: number
+  margemLucroInfratorPct: number
+  royaltyTipicoPct: number
+  metodo: "lucro_titular" | "lucro_infrator" | "remuneracao"
+}): CalcReport {
+  const faturamentoIndevido = input.unidadesContrafeitas * input.precoUnitarioMercado
+
+  // Critério A — lucros que o titular deixou de auferir.
+  const lucroTitular = faturamentoIndevido * (input.margemLucroInfratorPct / 100)
+  // Critério B — lucros do infrator (simplificação: bases similares).
+  const lucroInfrator = lucroTitular
+  // Critério C — remuneração de licença.
+  const remuneracao = faturamentoIndevido * (input.royaltyTipicoPct / 100)
+
+  // LPI art. 210 — escolher o MAIOR (mais favorável ao titular).
+  const valoresPorCriterio: Record<string, number> = {
+    lucro_titular: lucroTitular,
+    lucro_infrator: lucroInfrator,
+    remuneracao,
+  }
+  const maiorCriterio = Math.max(...Object.values(valoresPorCriterio))
+  const escolhido = valoresPorCriterio[input.metodo]
+
+  return {
+    rows: [
+      {
+        label: "Unidades contrafeitas",
+        value: input.unidadesContrafeitas.toLocaleString("pt-BR"),
+      },
+      { label: "Preço unitário de mercado", value: BRL(input.precoUnitarioMercado) },
+      { label: "Faturamento indevido", value: BRL(faturamentoIndevido) },
+      { label: "—", value: "" },
+      {
+        label: "A — Lucro que o titular deixou de auferir",
+        value: BRL(lucroTitular),
+        hint: `Margem ${input.margemLucroInfratorPct}%`,
+      },
+      {
+        label: "B — Lucro efetivo do infrator",
+        value: BRL(lucroInfrator),
+        hint: "Apura-se em perícia contábil",
+      },
+      {
+        label: "C — Remuneração de licença típica",
+        value: BRL(remuneracao),
+        hint: `Royalty ${input.royaltyTipicoPct}%`,
+      },
+      { label: "—", value: "" },
+      { label: "MAIOR critério (LPI art. 210)", value: BRL(maiorCriterio) },
+      { label: "Critério escolhido pelo titular", value: BRL(escolhido) },
+    ],
+    total: maiorCriterio,
+    totalLabel: "Indenização sugerida (mais favorável)",
+    fundamento: [
+      "Lei 9.279/96 (LPI) art. 207 — perdas e danos por violação de marca/patente.",
+      "LPI art. 208 — incluem todos os prejuízos sofridos.",
+      "LPI art. 210 — três critérios: maior favorece o titular.",
+      "Lei 9.610/98 (LDA) art. 102 — direitos autorais.",
+      "LDA art. 103 § — exemplares ignorados: 3.000 unidades (mín.).",
+      "STJ REsp 1.207.952 — possibilidade de cumular danos materiais e morais.",
+      "STJ Súmula 227 — pessoa jurídica pode sofrer dano moral.",
+      "STJ REsp 1.787.679 — método do royalty razoável.",
+    ],
+    footnote:
+      "LPI art. 210 manda apurar o critério MAIS FAVORÁVEL ao titular. Cabe acumular dano moral por aviltamento da marca.",
+  }
+}
+
+/* =========================================================================
+ *  46. Dano Ambiental — Reposição de Biodiversidade
+ * ========================================================================= */
+
+export function calcDanoAmbiental(input: {
+  areaAfetadaHa: number
+  custoRecuperacaoHa: number
+  anosParaRecuperacao: number
+  multaPorHectarePadrao: number
+  serviciosEcossistemicosAnualHa: number
+  danoMoralColetivoBase: number
+}): CalcReport {
+  const custoReposicao = input.areaAfetadaHa * input.custoRecuperacaoHa
+  const multaAdministrativa = input.areaAfetadaHa * input.multaPorHectarePadrao
+  const servicosPerdidos =
+    input.areaAfetadaHa *
+    input.serviciosEcossistemicosAnualHa *
+    input.anosParaRecuperacao
+
+  const total =
+    custoReposicao +
+    multaAdministrativa +
+    servicosPerdidos +
+    input.danoMoralColetivoBase
+
+  return {
+    rows: [
+      {
+        label: "Área afetada (hectares)",
+        value: input.areaAfetadaHa.toLocaleString("pt-BR"),
+      },
+      {
+        label: "Custo de recuperação por ha",
+        value: BRL(input.custoRecuperacaoHa),
+      },
+      { label: "Custo total de reposição", value: BRL(custoReposicao) },
+      {
+        label: "Multa administrativa por ha",
+        value: BRL(input.multaPorHectarePadrao),
+      },
+      { label: "Multa total", value: BRL(multaAdministrativa) },
+      {
+        label: "Serviços ecossistêmicos perdidos",
+        value: BRL(servicosPerdidos),
+        hint: `${input.anosParaRecuperacao} anos × ${BRL(input.serviciosEcossistemicosAnualHa)}/ha/ano`,
+      },
+      { label: "Dano moral coletivo", value: BRL(input.danoMoralColetivoBase) },
+    ],
+    total,
+    totalLabel: "Indenização ambiental total",
+    fundamento: [
+      "CF/88 art. 225 — direito ao meio ambiente ecologicamente equilibrado.",
+      "Lei 6.938/81 (PNMA) art. 14 §1º — responsabilidade objetiva.",
+      "Lei 7.347/85 (LACP) — Ação Civil Pública.",
+      "Lei 9.605/98 — Lei de Crimes Ambientais.",
+      "Decreto 6.514/08 — multas administrativas.",
+      "STJ Tema 707 — natureza propter rem da obrigação ambiental.",
+      "STJ Súmula 623 — imprescritibilidade da reparação ambiental.",
+      "STJ REsp 1.180.078 — cumulação de obrigação de fazer + indenização.",
+      "STF Tema 999 — competência ambiental e responsabilidade solidária.",
+    ],
+    footnote:
+      "Reparação ambiental é cumulativa: in natura (recuperar) + multa administrativa + perdas e danos + dano moral coletivo.",
+  }
+}
+
+/* =========================================================================
+ *  47. Perda de uma Chance
+ * ========================================================================= */
+
+export function calcPerdaChance(input: {
+  valorPleiteadoOriginal: number
+  probabilidadeExitoOriginalPct: number
+  custoOportunidade: number
+}): CalcReport {
+  const probabilidade = input.probabilidadeExitoOriginalPct / 100
+
+  // Valor da chance = valor pretendido × probabilidade.
+  const valorChance = input.valorPleiteadoOriginal * probabilidade
+  const indenizacao = Math.max(0, valorChance - input.custoOportunidade)
+
+  let qualificacao = ""
+  if (probabilidade < 0.2) qualificacao = "Chance ínfima — improvável tutela"
+  else if (probabilidade < 0.5) qualificacao = "Chance possível"
+  else if (probabilidade < 0.8) qualificacao = "Chance séria e real"
+  else qualificacao = "Chance virtualmente certa"
+
+  return {
+    rows: [
+      { label: "Valor pleiteado original", value: BRL(input.valorPleiteadoOriginal) },
+      {
+        label: "Probabilidade de êxito",
+        value: `${input.probabilidadeExitoOriginalPct.toFixed(1)}%`,
+        hint: qualificacao,
+      },
+      {
+        label: "Valor da chance perdida",
+        value: BRL(valorChance),
+        hint: "valor × probabilidade",
+      },
+      { label: "Custo de oportunidade", value: BRL(input.custoOportunidade) },
+    ],
+    total: indenizacao,
+    totalLabel: "Indenização sugerida",
+    fundamento: [
+      "CC art. 186 — ato ilícito.",
+      "CC art. 944 — extensão do dano.",
+      "STJ REsp 1.190.180 — Show do Milhão (chance séria e real).",
+      "STJ REsp 821.004 — perda de chance no exercício profissional.",
+      "STJ REsp 1.677.083 — chance perdida no campo médico.",
+      "STJ REsp 993.936 — perda de chance é dano autônomo.",
+      "STJ REsp 1.291.247 — indenização proporcional à probabilidade.",
+    ],
+    footnote:
+      "Doutrina exige que a chance seja SÉRIA E REAL (≥20%). Chances ínfimas afastam o dever de indenizar.",
+  }
+}
+
+/* =========================================================================
+ *  48. VPL Judicial — Jurimetria de Acordo
+ *  ------------------------------------------------------------------------
+ *  Calcula o valor presente líquido do litígio do ponto de vista
+ *  estatístico para sustentar uma proposta racional de acordo.
+ * ========================================================================= */
+
+export function calcVPLJudicial(input: {
+  valorPleiteado: number
+  probabilidadeExitoTotal: number
+  probabilidadeExitoParcial: number
+  valorMedioExitoParcial: number
+  tempoEstimadoMeses: number
+  taxaDescontoMensalPct: number
+  custoLitigioEstimado: number
+  riscoSucumbencia: number
+}): CalcReport {
+  const pTotal = input.probabilidadeExitoTotal / 100
+  const pParcial = input.probabilidadeExitoParcial / 100
+  const pPerda = Math.max(0, 1 - pTotal - pParcial)
+
+  // Valor esperado bruto.
+  const VE =
+    pTotal * input.valorPleiteado +
+    pParcial * input.valorMedioExitoParcial -
+    pPerda * input.riscoSucumbencia
+
+  // Trazer a valor presente.
+  const fatorVP = Math.pow(
+    1 + input.taxaDescontoMensalPct / 100,
+    -input.tempoEstimadoMeses,
+  )
+  const VPL = VE * fatorVP - input.custoLitigioEstimado
+
+  // Faixa razoável de acordo: 70% a 90% do VPL.
+  const acordoMinimo = VPL * 0.7
+  const acordoIdeal = VPL * 0.9
+
+  return {
+    rows: [
+      { label: "Valor pleiteado", value: BRL(input.valorPleiteado) },
+      {
+        label: "Probabilidade êxito total",
+        value: `${input.probabilidadeExitoTotal.toFixed(1)}%`,
+      },
+      {
+        label: "Probabilidade êxito parcial",
+        value: `${input.probabilidadeExitoParcial.toFixed(1)}%`,
+        hint: `valor médio: ${BRL(input.valorMedioExitoParcial)}`,
+      },
+      {
+        label: "Probabilidade de perda",
+        value: `${(pPerda * 100).toFixed(1)}%`,
+        hint: `risco sucumbência: ${BRL(input.riscoSucumbencia)}`,
+      },
+      { label: "—", value: "" },
+      { label: "Valor esperado (VE)", value: BRL(VE) },
+      { label: "Tempo estimado", value: `${input.tempoEstimadoMeses} meses` },
+      {
+        label: "Taxa de desconto mensal",
+        value: `${input.taxaDescontoMensalPct}%`,
+      },
+      { label: "Fator de valor presente", value: fatorVP.toFixed(6) },
+      { label: "Custo do litígio", value: BRL(input.custoLitigioEstimado) },
+      { label: "—", value: "" },
+      {
+        label: "VPL JUDICIAL",
+        value: BRL(VPL),
+        hint: "valor presente líquido esperado",
+      },
+      {
+        label: "Faixa de acordo razoável",
+        value: `${BRL(acordoMinimo)} a ${BRL(acordoIdeal)}`,
+        hint: "70% a 90% do VPL",
+      },
+    ],
+    total: VPL,
+    totalLabel: "VPL para tomada de decisão",
+    fundamento: [
+      "CPC art. 3º §3º — estímulo à autocomposição.",
+      "CPC art. 139 V — incentivo do juiz à conciliação.",
+      "Resolução CNJ 125/2010 — política nacional de tratamento adequado de conflitos.",
+      "CC art. 840 a 850 — transação.",
+      "Doutrina (Marcelo Guedes Nunes) — Jurimetria.",
+      "FGV-Direito SP — Núcleo de Estudos sobre Mercado e Investimentos.",
+      "Análise Bayesiana de probabilidade de êxito (precedentes/tribunal).",
+    ],
+    footnote:
+      "Ferramenta racional para mediação. Probabilidades devem refletir histórico do tribunal específico (jurimetria empírica).",
+  }
+}
