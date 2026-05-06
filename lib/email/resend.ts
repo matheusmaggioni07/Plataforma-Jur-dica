@@ -264,7 +264,30 @@ export async function sendConfirmationEmail(opts: {
       typeof error === "object" && error !== null && "message" in error
         ? String((error as { message?: unknown }).message ?? "Falha ao enviar e-mail.")
         : "Falha ao enviar e-mail."
-    console.log(`[v0] resend send error: ${message}`)
+
+    // Diagnóstico explícito do caso mais comum: domínio não verificado.
+    // O Resend devolve mensagens como "You can only send testing emails
+    // to your own email address" ou "the domain X is not verified".
+    // Logamos um aviso descritivo para guiar o admin direto à solução.
+    const lower = message.toLowerCase()
+    if (
+      lower.includes("you can only send testing emails") ||
+      lower.includes("domain is not verified") ||
+      lower.includes("not verified")
+    ) {
+      console.log(
+        `[v0] resend ACTION REQUIRED: o sender "${from}" não está apto a entregar para "${opts.to}". ` +
+          `Causa: o domínio do sender não está verificado no Resend (status "Verified" em ` +
+          `https://resend.com/domains). Sem verificação, o Resend só permite enviar para o ` +
+          `e-mail dono da conta. Solução: adicione um domínio em https://resend.com/domains, ` +
+          `publique os registros DNS exibidos lá no seu provedor de DNS, aguarde "Verified" ` +
+          `e defina a env RESEND_FROM (ex.: "Specter <noreply@seudominio.com>"). ` +
+          `Mensagem original do Resend: ${message}`,
+      )
+    } else {
+      console.log(`[v0] resend send error: ${message}`)
+    }
+
     throw new Error(`[resend] ${message}`)
   }
 
