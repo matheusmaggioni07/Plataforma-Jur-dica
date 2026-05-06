@@ -18,7 +18,7 @@ function SubmitButton() {
       {pending ? (
         <>
           <Loader2 className="h-4 w-4 animate-spin" />
-          Criando conta…
+          Validando OAB…
         </>
       ) : (
         <>Reivindicar acesso</>
@@ -33,6 +33,17 @@ const LABEL =
   "text-[10.5px] uppercase tracking-[0.24em] text-muted-foreground"
 const HINT =
   "text-[10.5px] uppercase tracking-[0.24em] text-muted-foreground/65"
+
+/**
+ * Seccionais da OAB (27 UFs do Brasil). Mantido como const local
+ * para o select — a fonte de verdade da validação é
+ * `lib/oab/validate.ts`.
+ */
+const OAB_UFS = [
+  "AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA",
+  "MG", "MS", "MT", "PA", "PB", "PE", "PI", "PR", "RJ", "RN",
+  "RO", "RR", "RS", "SC", "SE", "SP", "TO",
+]
 
 export function SignupForm() {
   const [state, formAction] = useActionState(signupAction, initialAuthState)
@@ -82,23 +93,57 @@ export function SignupForm() {
         />
       </div>
 
-      {/* OAB opcional */}
+      {/* OAB obrigatória — UF + número, validados contra o CNA */}
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
-          <label htmlFor="oab" className={LABEL}>
-            Número da OAB
+          <label htmlFor="oabNumber" className={LABEL}>
+            Inscrição na OAB
           </label>
-          <span className={HINT}>Opcional</span>
+          <span className={HINT}>Obrigatório</span>
         </div>
-        <input
-          id="oab"
-          name="oab"
-          type="text"
-          autoComplete="off"
-          placeholder="Ex.: SP-123456"
-          defaultValue={state?.values?.oab ?? ""}
-          className={FIELD_INPUT}
-        />
+        <div className="grid grid-cols-[110px_1fr] gap-2">
+          <select
+            id="oabUf"
+            name="oabUf"
+            defaultValue={state?.values?.oabUf ?? ""}
+            className={
+              FIELD_INPUT +
+              " appearance-none bg-[length:14px] bg-[right_12px_center] bg-no-repeat pr-9"
+            }
+            style={{
+              backgroundImage:
+                "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>\")",
+            }}
+            required
+            aria-label="Seccional da OAB"
+          >
+            <option value="" disabled>
+              UF
+            </option>
+            {OAB_UFS.map((uf) => (
+              <option key={uf} value={uf}>
+                {uf}
+              </option>
+            ))}
+          </select>
+          <input
+            id="oabNumber"
+            name="oabNumber"
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            placeholder="Ex.: 123456"
+            defaultValue={state?.values?.oabNumber ?? ""}
+            className={FIELD_INPUT}
+            required
+            pattern="[0-9]{1,7}"
+            maxLength={7}
+            aria-label="Número da OAB"
+          />
+        </div>
+        <p className="text-[11px] leading-relaxed text-muted-foreground/85">
+          Validamos sua inscrição no Cadastro Nacional dos Advogados.
+        </p>
       </div>
 
       {/* Senha */}
