@@ -22,6 +22,7 @@ import {
 } from "lucide-react"
 import { DashboardTopbar } from "@/components/dashboard/topbar"
 import { AttachmentsPanel } from "@/components/donna/attachments-panel"
+import { CommunicationsPanel } from "@/components/donna/communications-panel"
 import type {
   DonnaClient,
   DonnaClientEvent,
@@ -131,8 +132,12 @@ export default function ClientProfilePage({
           )}
         </section>
 
-        {/* Coluna lateral: anexos do cliente */}
-        <aside className="lg:sticky lg:top-4 lg:self-start">
+        {/* Coluna lateral: comunicações (Donna escreve) + anexos.
+            Comunicações vêm primeiro porque é a ação mais frequente
+            no perfil — o advogado costuma abrir o cliente justamente
+            para mandar uma mensagem ou resumo. */}
+        <aside className="flex flex-col gap-6 lg:sticky lg:top-4 lg:self-start">
+          {client ? <CommunicationsPanel client={client} /> : null}
           <AttachmentsPanel clientId={id} />
         </aside>
       </div>
@@ -160,7 +165,7 @@ function ClientHeader({ client }: { client: DonnaClient }) {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          birthday_alerts_enabled: !client.birthday_alerts_enabled,
+          birthday_alerts: !client.birthday_alerts,
         }),
       })
       mutate(`/api/donna/clients/${client.id}`)
@@ -244,13 +249,13 @@ function ClientHeader({ client }: { client: DonnaClient }) {
           onClick={toggleAlert}
           disabled={savingAlert}
           className={`inline-flex h-9 w-fit items-center gap-2 rounded-md border px-3 text-[11px] uppercase tracking-[0.18em] transition-colors disabled:opacity-60 ${
-            client.birthday_alerts_enabled
+            client.birthday_alerts
               ? "border-foreground bg-foreground text-background"
               : "border-border/80 bg-secondary/40 text-muted-foreground hover:border-foreground/30 hover:text-foreground"
           }`}
         >
           <Bell className="h-3 w-3" />
-          {client.birthday_alerts_enabled
+          {client.birthday_alerts
             ? "Alerta de aniversário ativo"
             : "Alerta de aniversário desativado"}
         </button>

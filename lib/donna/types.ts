@@ -42,10 +42,11 @@ export interface DonnaClient {
   birthday: string | null
   /**
    * Quando true, o briefing diário inclui o aniversário deste cliente
-   * na janela de 14 dias. Default true. Permite mutar VIPs sem
-   * remover a data do cadastro.
+   * na janela de 14 dias. Default true. Permite silenciar VIPs sem
+   * apagar a data de aniversário do cadastro. O nome casa com a
+   * coluna real do banco (`donna_clients.birthday_alerts`).
    */
-  birthday_alerts_enabled: boolean
+  birthday_alerts: boolean
   notes: string
   tags: string[]
   status: DonnaClientStatus
@@ -132,7 +133,10 @@ export interface CreateClientPayload {
   status?: DonnaClientStatus
 }
 
-export interface UpdateClientPayload extends Partial<CreateClientPayload> {}
+export interface UpdateClientPayload extends Partial<CreateClientPayload> {
+  /** Permite ligar/desligar o alerta de aniversário sem mexer no resto. */
+  birthday_alerts?: boolean
+}
 
 /* -------------------------- briefing diário -------------------------- */
 
@@ -168,8 +172,12 @@ export interface DonnaBriefing {
  * ============================================================ */
 
 /**
- * Documento anexado a um workflow, item ou cliente. O bytecode fica
- * em Vercel Blob privado; aqui guardamos apenas a URL e os metadados.
+ * Documento anexado a um workflow, item ou cliente. O conteúdo fica
+ * em Vercel Blob privado; aqui guardamos apenas as referências.
+ *
+ * Importante: `blob_url` NÃO é entregue ao client (Blob privado não
+ * resolve direto). Para baixar/renderizar, sempre passar pelo proxy
+ * `/api/donna/documents/file?id=...`, que aplica auth + RLS.
  */
 export interface DonnaDocument {
   id: string
@@ -178,7 +186,9 @@ export interface DonnaDocument {
   item_id: string | null
   client_id: string | null
   name: string
-  /** Caminho dentro do Blob — gerado server-side, opaco para a UI. */
+  /** Mantido server-side para auditoria; nunca expor à UI. */
+  blob_url: string
+  /** Caminho dentro do Blob — chave para `get()` no proxy de download. */
   blob_pathname: string
   mime_type: string
   size_bytes: number
@@ -199,20 +209,23 @@ export interface DonnaSuggestion {
   id: string
   user_id: string
   workflow_id: string
-  /** Pode referenciar um item-âncora (ex: prazo recém-criado), opcional. */
-  source_item_id: string | null
+  /**
+   * String livre indicando o gatilho ('item_completed', 'manual', etc.).
+   * Usada apenas para debug/analytics — sem FK.
+   */
   trigger_event: string
   title: string
   rationale: string
   suggested_kind: DonnaItemKind
   suggested_priority: DonnaItemPriority
+  /** Quando aceita, soma essa quantidade de dias a `now()` em `due_at`. */
   suggested_due_offset_days: number | null
   source: DonnaSuggestionSource
   status: DonnaSuggestionStatus
+  resolved_at: string | null
   /** Item criado quando a sugestão é aceita. */
   accepted_item_id: string | null
   created_at: string
-  resolved_at: string | null
 }
 
 /** Tipos de evento que entram na timeline append-only do cliente. */
@@ -245,32 +258,51 @@ export interface DonnaClientEvent {
  * Sprint 3 — Comunicações (rascunhos da Donna)
  * ============================================================ */
 
-export type DonnaCommunicationChannel = "email" | "whatsapp" | "sms"
-export type DonnaCommunicationStatus = "draft" | "sent" | "scheduled" | "archived"
-export type DonnaCommunicationKind =
-  | "birthday_greeting"
-  | "deadline_reminder"
-  | "status_update"
-  | "follow_up"
-  | "custom"
+/* check constraint do banco: ('whatsapp','email','manual'). */
+export type DonnaCommunicationChannel = "whatsapp" | "email" | "manual"
+export type DonnaCommunicationStatus = "draft" | "sent" | "failed"
+export type DonnaCommunicationKind = "daily_summary" | "update" | "custom"
 
 export interface DonnaCommunication {
   id: string
   user_id: string
-  client_id: string | null
-  workflow_id: string | null
-  item_id: string | null
+  client_id: string
   channel: DonnaCommunicationChannel
   kind: DonnaCommunicationKind
+  /** WhatsApp e manual deixam vazio. */
+  subject: string
+  /** Sempre preenchido — fonte da verdade do conteúdo. */
+  body_plain: string
+  /** Renderizado para envio por e-mail (Resend). */
+  body_html: string
   status: DonnaCommunicationStatus
-  /** Apenas e-mail usa subject. WhatsApp/SMS deixam null. */
-  subject: string | null
-  body: string
-  /** ISO — agendamento futuro (status='scheduled') ou null. */
-  scheduled_for: string | null
   sent_at: string | null
+  /** Resend message id quando enviado por e-mail. */
+  external_id: string | null
+  error_message: string | null
   /** Modelo IA que gerou o rascunho — auditoria de custo/qualidade. */
-  ai_model: string | null
+  model_used: string | null
+  /** Itens cobertos no resumo, evita duplicação no próximo. */
+  covered_item_ids: string[]
   created_at: string
-  updated_at: string
+}
+
+/* -------------------------- payloads de comunicações -------------------------- */
+
+export interface CreateCommunicationPayload {
+  client_id: string
+  kind?: DonnaCommunicationKind
+  channel?: DonnaCommunicationChannel
+  /** Janela em dias para agregar atividade (default 7). */
+  window_days?: number
+  /** "birthday" gera mensagem de aniversário sem chamar IA. */
+  template?: "birthday"
+}
+
+export interface UpdateCommunicationPayload {
+  subject?: string
+  body_plain?: string
+  body_html?: string
+  /** Quando true e channel='email', dispara envio via Resend. */
+  send?: boolean
 }

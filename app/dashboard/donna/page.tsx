@@ -362,30 +362,35 @@ function BirthdaysCard({
       ) : (
         <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {items.map(({ client, daysUntil, nextDate }) => (
-            <li
-              key={client.id}
-              className="rounded-lg border border-border/60 bg-card/40 p-3"
-            >
-              <div className="flex items-center justify-between">
-                <p className="font-serif text-base text-foreground">
-                  {client.name}
+            <li key={client.id}>
+              {/* O card inteiro vira link para o perfil do cliente —
+                  no perfil o painel de Comunicações já tem o botão
+                  "Aniversário" para a Donna escrever a mensagem. */}
+              <Link
+                href={`/dashboard/donna/clientes/${client.id}`}
+                className="group block rounded-lg border border-border/60 bg-card/40 p-3 transition-colors hover:border-foreground/30 hover:bg-card/60"
+              >
+                <div className="flex items-center justify-between">
+                  <p className="font-serif text-base text-foreground group-hover:underline group-hover:underline-offset-4">
+                    {client.name}
+                  </p>
+                  <span
+                    className={`text-[10px] uppercase tracking-[0.2em] ${
+                      daysUntil === 0 ? "text-foreground" : "text-muted-foreground"
+                    }`}
+                  >
+                    {daysUntil === 0 ? "Hoje" : relativeDay(daysUntil)}
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+                  {fmtDate(nextDate)}
                 </p>
-                <span
-                  className={`text-[10px] uppercase tracking-[0.2em] ${
-                    daysUntil === 0 ? "text-foreground" : "text-muted-foreground"
-                  }`}
-                >
-                  {daysUntil === 0 ? "Hoje" : relativeDay(daysUntil)}
-                </span>
-              </div>
-              <p className="mt-1 text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
-                {fmtDate(nextDate)}
-              </p>
-              {client.phone ? (
-                <p className="mt-1 truncate text-[11px] text-muted-foreground">
-                  {client.phone}
-                </p>
-              ) : null}
+                {client.phone ? (
+                  <p className="mt-1 truncate text-[11px] text-muted-foreground">
+                    {client.phone}
+                  </p>
+                ) : null}
+              </Link>
             </li>
           ))}
         </ul>

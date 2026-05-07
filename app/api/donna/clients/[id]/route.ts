@@ -52,7 +52,7 @@ export async function PATCH(
     "email",
     "phone",
     "birthday",
-    "birthday_alerts_enabled",
+    "birthday_alerts",
     "notes",
     "tags",
     "status",

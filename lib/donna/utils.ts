@@ -183,7 +183,7 @@ export function upcomingBirthdays(
     // Opt-out por cliente: respeita a flag salva no perfil. Default
     // do banco é `true`, então clientes pré-existentes continuam
     // aparecendo até o usuário silenciar manualmente.
-    if (c.birthday_alerts_enabled === false) continue
+    if (c.birthday_alerts === false) continue
     const next = nextBirthdayOccurrence(c.birthday, today)
     const days = daysBetween(today, next)
     if (days >= 0 && days <= windowDays) {
