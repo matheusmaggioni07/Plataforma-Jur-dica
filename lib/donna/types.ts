@@ -40,6 +40,12 @@ export interface DonnaClient {
   email: string | null
   phone: string | null
   birthday: string | null
+  /**
+   * Quando true, o briefing diário inclui o aniversário deste cliente
+   * na janela de 14 dias. Default true. Permite mutar VIPs sem
+   * remover a data do cadastro.
+   */
+  birthday_alerts_enabled: boolean
   notes: string
   tags: string[]
   status: DonnaClientStatus
@@ -155,4 +161,116 @@ export interface DonnaBriefing {
     pendingItems: number
     overdueItems: number
   }
+}
+
+/* ============================================================
+ * Sprint 1 — Anexos (Vercel Blob)
+ * ============================================================ */
+
+/**
+ * Documento anexado a um workflow, item ou cliente. O bytecode fica
+ * em Vercel Blob privado; aqui guardamos apenas a URL e os metadados.
+ */
+export interface DonnaDocument {
+  id: string
+  user_id: string
+  workflow_id: string | null
+  item_id: string | null
+  client_id: string | null
+  name: string
+  /** Caminho dentro do Blob — gerado server-side, opaco para a UI. */
+  blob_pathname: string
+  mime_type: string
+  size_bytes: number
+  created_at: string
+}
+
+/* ============================================================
+ * Sprint 2 — Caderno Vivo + Timeline do cliente
+ * ============================================================ */
+
+/** Status do ciclo de vida da sugestão da Donna. */
+export type DonnaSuggestionStatus = "pending" | "accepted" | "dismissed"
+
+/** Origem da sugestão — 'ai' (modelo de linguagem) ou 'rule' (heurística). */
+export type DonnaSuggestionSource = "ai" | "rule"
+
+export interface DonnaSuggestion {
+  id: string
+  user_id: string
+  workflow_id: string
+  /** Pode referenciar um item-âncora (ex: prazo recém-criado), opcional. */
+  source_item_id: string | null
+  trigger_event: string
+  title: string
+  rationale: string
+  suggested_kind: DonnaItemKind
+  suggested_priority: DonnaItemPriority
+  suggested_due_offset_days: number | null
+  source: DonnaSuggestionSource
+  status: DonnaSuggestionStatus
+  /** Item criado quando a sugestão é aceita. */
+  accepted_item_id: string | null
+  created_at: string
+  resolved_at: string | null
+}
+
+/** Tipos de evento que entram na timeline append-only do cliente. */
+export type DonnaClientEventType =
+  | "item_created"
+  | "item_completed"
+  | "document_attached"
+  | "communication_sent"
+  | "communication_received"
+  | "client_created"
+  | "client_updated"
+  | "note_added"
+
+export interface DonnaClientEvent {
+  id: string
+  user_id: string
+  client_id: string
+  event_type: DonnaClientEventType
+  title: string
+  description: string
+  workflow_id: string | null
+  item_id: string | null
+  document_id: string | null
+  /** Payload livre — mantido como JSON para extensibilidade futura. */
+  metadata: Record<string, unknown>
+  created_at: string
+}
+
+/* ============================================================
+ * Sprint 3 — Comunicações (rascunhos da Donna)
+ * ============================================================ */
+
+export type DonnaCommunicationChannel = "email" | "whatsapp" | "sms"
+export type DonnaCommunicationStatus = "draft" | "sent" | "scheduled" | "archived"
+export type DonnaCommunicationKind =
+  | "birthday_greeting"
+  | "deadline_reminder"
+  | "status_update"
+  | "follow_up"
+  | "custom"
+
+export interface DonnaCommunication {
+  id: string
+  user_id: string
+  client_id: string | null
+  workflow_id: string | null
+  item_id: string | null
+  channel: DonnaCommunicationChannel
+  kind: DonnaCommunicationKind
+  status: DonnaCommunicationStatus
+  /** Apenas e-mail usa subject. WhatsApp/SMS deixam null. */
+  subject: string | null
+  body: string
+  /** ISO — agendamento futuro (status='scheduled') ou null. */
+  scheduled_for: string | null
+  sent_at: string | null
+  /** Modelo IA que gerou o rascunho — auditoria de custo/qualidade. */
+  ai_model: string | null
+  created_at: string
+  updated_at: string
 }

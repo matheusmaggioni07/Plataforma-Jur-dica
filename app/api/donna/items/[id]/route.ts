@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
+import { logClientEvent } from "@/lib/donna/events"
 import type { UpdateItemPayload } from "@/lib/donna/types"
 
 /** PATCH /api/donna/items/[id] — whitelist de campos editáveis. */
@@ -35,6 +36,22 @@ export async function PATCH(
     return NextResponse.json({ error: "empty_patch" }, { status: 400 })
   }
 
+  // Lemos o estado anterior para detectar transição "pendente → concluído"
+  // — só nesse caso registramos `item_completed` na timeline. Sem isso,
+  // qualquer toggle/reabertura geraria evento ruidoso.
+  const { data: previous } = await supabase
+    .from("donna_items")
+    .select("completed, client_id")
+    .eq("id", id)
+    .eq("user_id", user.id)
+    .single()
+
+  // Se o usuário marcar concluído, define `completed_at`. Se reabrir,
+  // limpa. Mantemos a coluna em sincronia mesmo com PATCH parcial.
+  if ("completed" in patch) {
+    patch.completed_at = patch.completed ? new Date().toISOString() : null
+  }
+
   const { data, error } = await supabase
     .from("donna_items")
     .update(patch)
@@ -44,6 +61,25 @@ export async function PATCH(
     .single()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+
+  // Timeline: só dispara na transição false→true e se houver cliente.
+  if (
+    data?.client_id &&
+    previous &&
+    previous.completed === false &&
+    data.completed === true
+  ) {
+    await logClientEvent(supabase, {
+      user_id: user.id,
+      client_id: data.client_id,
+      event_type: "item_completed",
+      title: data.title,
+      description: "",
+      workflow_id: data.workflow_id,
+      item_id: data.id,
+    })
+  }
+
   return NextResponse.json({ item: data })
 }
 

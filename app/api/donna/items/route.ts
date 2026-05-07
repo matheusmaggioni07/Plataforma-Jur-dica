@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
+import { logClientEvent } from "@/lib/donna/events"
 import type {
   CreateItemPayload,
   DonnaItemKind,
@@ -106,5 +107,21 @@ export async function POST(request: Request) {
     .single()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+
+  // Timeline append-only: registra a criação se houver cliente vinculado.
+  // Best-effort — falhas não derrubam a request principal.
+  if (data?.client_id) {
+    await logClientEvent(supabase, {
+      user_id: user.id,
+      client_id: data.client_id,
+      event_type: "item_created",
+      title: data.title,
+      description: data.description ?? "",
+      workflow_id: data.workflow_id,
+      item_id: data.id,
+      metadata: { kind: data.kind, priority: data.priority },
+    })
+  }
+
   return NextResponse.json({ item: data })
 }

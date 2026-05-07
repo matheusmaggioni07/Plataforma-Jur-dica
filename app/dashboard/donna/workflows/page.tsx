@@ -9,6 +9,7 @@ import {
   ArrowLeft,
   ArrowUpRight,
   CheckSquare,
+  Flag,
   Loader2,
   Plus,
   Search,
@@ -21,6 +22,8 @@ import { fmtDate } from "@/lib/donna/utils"
 type WorkflowWithCounts = DonnaWorkflow & {
   item_count: number
   pending_count: number
+  /** Items pendentes com priority='alta'|'critica'. Alimenta o filtro. */
+  high_priority_count: number
 }
 
 const fetcher = (url: string) =>
@@ -40,6 +43,7 @@ export default function WorkflowsCanvasPage() {
   const router = useRouter()
   const [creating, setCreating] = useState(false)
   const [search, setSearch] = useState("")
+  const [onlyHighPriority, setOnlyHighPriority] = useState(false)
 
   const { data, isLoading, error } = useSWR<{ workflows: WorkflowWithCounts[] }>(
     "/api/donna/workflows",
@@ -47,13 +51,20 @@ export default function WorkflowsCanvasPage() {
   )
   const workflows = data?.workflows ?? []
 
-  const filtered = search.trim()
-    ? workflows.filter((w) =>
-        `${w.title} ${w.description}`
-          .toLowerCase()
-          .includes(search.trim().toLowerCase()),
+  // Filtro composto: busca textual + alta-prioridade. Aplica os dois
+  // em sequência para que o usuário possa combinar (ex: "buscar
+  // 'Banco X' entre os de alta prioridade").
+  const filtered = (() => {
+    let out = workflows
+    if (onlyHighPriority) out = out.filter((w) => w.high_priority_count > 0)
+    if (search.trim()) {
+      const q = search.trim().toLowerCase()
+      out = out.filter((w) =>
+        `${w.title} ${w.description}`.toLowerCase().includes(q),
       )
-    : workflows
+    }
+    return out
+  })()
 
   async function handleCreate() {
     if (creating) return
@@ -99,6 +110,19 @@ export default function WorkflowsCanvasPage() {
         </div>
 
         <div className="ml-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setOnlyHighPriority((v) => !v)}
+            aria-pressed={onlyHighPriority}
+            className={`inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-[11px] uppercase tracking-[0.18em] transition-colors ${
+              onlyHighPriority
+                ? "border-foreground bg-foreground text-background"
+                : "border-border/80 bg-secondary/40 text-muted-foreground hover:border-foreground/30 hover:text-foreground"
+            }`}
+          >
+            <Flag className="h-3 w-3" />
+            Alta prioridade
+          </button>
           <div className="relative">
             <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <input
@@ -270,7 +294,7 @@ function WorkflowCard({ workflow }: { workflow: WorkflowWithCounts }) {
         </div>
       ) : null}
 
-      <div className="mt-4 flex items-center gap-3 text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+      <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
         <span className="inline-flex items-center gap-1.5">
           <CheckSquare className="h-3 w-3" />
           {workflow.item_count} itens
@@ -281,6 +305,15 @@ function WorkflowCard({ workflow }: { workflow: WorkflowWithCounts }) {
             <span className="inline-flex items-center gap-1.5 text-foreground">
               <AlertTriangle className="h-3 w-3" />
               {workflow.pending_count} pendentes
+            </span>
+          </>
+        ) : null}
+        {workflow.high_priority_count > 0 ? (
+          <>
+            <span className="text-border">·</span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-foreground/40 bg-foreground/10 px-2 py-0.5 text-foreground">
+              <Flag className="h-3 w-3" />
+              {workflow.high_priority_count} alta
             </span>
           </>
         ) : null}

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
+import { logClientEvent } from "@/lib/donna/events"
 import type { CreateClientPayload, DonnaClientStatus } from "@/lib/donna/types"
 
 const VALID_STATUS: DonnaClientStatus[] = ["ativo", "inativo", "prospect"]
@@ -56,5 +57,18 @@ export async function POST(request: Request) {
     .single()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+
+  // Marca o nascimento da memória do cliente. Útil para o usuário ver
+  // "Cliente cadastrado em DD/MM" no topo da timeline.
+  if (data) {
+    await logClientEvent(supabase, {
+      user_id: user.id,
+      client_id: data.id,
+      event_type: "client_created",
+      title: data.name,
+      description: data.notes ?? "",
+    })
+  }
+
   return NextResponse.json({ client: data })
 }
