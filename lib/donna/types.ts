@@ -49,6 +49,14 @@ export interface DonnaClient {
   birthday_alerts: boolean
   notes: string
   tags: string[]
+  /**
+   * Números de processo vinculados a este cliente. Armazenados como
+   * `text[]` no banco (`donna_clients.process_numbers`). A formatação
+   * para exibição (NNNNNNN-NN.NNNN.N.NN.NNNN) é feita em
+   * `lib/donna/utils.ts → formatProcessNumber` na hora de renderizar.
+   * O backend grava o que recebe; cabe ao caller normalizar antes.
+   */
+  process_numbers: string[]
   status: DonnaClientStatus
   created_at: string
   updated_at: string
@@ -130,6 +138,8 @@ export interface CreateClientPayload {
   birthday?: string | null
   notes?: string
   tags?: string[]
+  /** Lista de números de processo (apenas dígitos ou já formatados). */
+  process_numbers?: string[]
   status?: DonnaClientStatus
 }
 

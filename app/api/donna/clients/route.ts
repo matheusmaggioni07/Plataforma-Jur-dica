@@ -40,6 +40,19 @@ export async function POST(request: Request) {
     ? (body.status as DonnaClientStatus)
     : "ativo"
 
+  // Sanitização defensiva dos números de processo: dedup + trim, sem
+  // forçar formato (a UI pode aceitar tanto "1234567-89.2024.8.26.0001"
+  // quanto a versão só com dígitos). Strings vazias caem fora.
+  const processNumbers = Array.isArray(body.process_numbers)
+    ? Array.from(
+        new Set(
+          body.process_numbers
+            .map((p) => (typeof p === "string" ? p.trim() : ""))
+            .filter(Boolean),
+        ),
+      )
+    : []
+
   const { data, error } = await supabase
     .from("donna_clients")
     .insert({
@@ -51,6 +64,7 @@ export async function POST(request: Request) {
       birthday: body.birthday ?? null,
       notes: body.notes ?? "",
       tags: body.tags ?? [],
+      process_numbers: processNumbers,
       status,
     })
     .select("*")

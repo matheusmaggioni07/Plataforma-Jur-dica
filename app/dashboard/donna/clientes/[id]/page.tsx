@@ -23,6 +23,8 @@ import {
 import { DashboardTopbar } from "@/components/dashboard/topbar"
 import { AttachmentsPanel } from "@/components/donna/attachments-panel"
 import { CommunicationsPanel } from "@/components/donna/communications-panel"
+import { JuridiquesPanel } from "@/components/donna/juridiques-panel"
+import { ToolRecommendationsPanel } from "@/components/donna/tool-recommendations-panel"
 import type {
   DonnaClient,
   DonnaClientEvent,
@@ -32,6 +34,7 @@ import {
   daysBetween,
   fmtDate,
   fmtDateTime,
+  formatProcessNumber,
   nextBirthdayOccurrence,
   relativeDay,
 } from "@/lib/donna/utils"
@@ -132,12 +135,17 @@ export default function ClientProfilePage({
           )}
         </section>
 
-        {/* Coluna lateral: comunicações (Donna escreve) + anexos.
-            Comunicações vêm primeiro porque é a ação mais frequente
-            no perfil — o advogado costuma abrir o cliente justamente
-            para mandar uma mensagem ou resumo. */}
-        <aside className="flex flex-col gap-6 lg:sticky lg:top-4 lg:self-start">
+        {/* Coluna lateral — ordem é estratégica:
+              1) Sugestão da Donna   → "o que fazer agora" (escolha de ferramenta)
+              2) Comunicações        → ação mais frequente (mensagem/resumo)
+              3) Explicar juridiquês → tradução de trecho técnico
+              4) Anexos              → documentos vinculados
+            A coluna fica `sticky` em telas >= lg para acompanhar o
+            scroll da timeline (que pode ser longa). */}
+        <aside className="flex flex-col gap-4 lg:self-start">
+          {client ? <ToolRecommendationsPanel clientId={id} /> : null}
           {client ? <CommunicationsPanel client={client} /> : null}
+          {client ? <JuridiquesPanel clientName={client.name} /> : null}
           <AttachmentsPanel clientId={id} />
         </aside>
       </div>
@@ -207,7 +215,9 @@ function ClientHeader({ client }: { client: DonnaClient }) {
         </div>
 
         <Link
-          href="/dashboard/donna/clientes"
+          // Volta ao CRM já com o modal de edição aberto neste cliente
+          // (a lista lê ?edit=<id> e abre o ClientFormModal direto).
+          href={`/dashboard/donna/clientes?edit=${client.id}`}
           className="inline-flex h-9 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-3 text-xs uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
         >
           <NotebookPen className="h-3.5 w-3.5" /> Editar
@@ -271,6 +281,29 @@ function ClientHeader({ client }: { client: DonnaClient }) {
               {t}
             </span>
           ))}
+        </div>
+      ) : null}
+
+      {/* Processos vinculados — mostra todos os números formatados.
+          Não vira link clicável aqui porque a navegação por número
+          de processo ainda não existe no app; quando existir, basta
+          envolver o <li> em um Link. */}
+      {client.process_numbers.length > 0 ? (
+        <div className="flex flex-col gap-1.5">
+          <p className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
+            Processos vinculados · {client.process_numbers.length}
+          </p>
+          <ul className="flex flex-wrap gap-1.5">
+            {client.process_numbers.map((p) => (
+              <li
+                key={p}
+                className="inline-flex items-center gap-1.5 rounded-md border border-border/80 bg-secondary/40 px-2 py-1 font-mono text-[11px] text-foreground"
+              >
+                <FileText className="h-3 w-3 text-muted-foreground" />
+                {formatProcessNumber(p)}
+              </li>
+            ))}
+          </ul>
         </div>
       ) : null}
 

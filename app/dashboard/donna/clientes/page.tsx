@@ -1,13 +1,17 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
+import { useRouter, useSearchParams } from "next/navigation"
 import useSWR, { mutate } from "swr"
 import {
   ArrowLeft,
+  ArrowUpRight,
   Cake,
+  FileText,
   Loader2,
   Mail,
+  Pencil,
   Phone,
   Plus,
   Search,
@@ -21,9 +25,10 @@ import type {
   DonnaClientStatus,
 } from "@/lib/donna/types"
 import {
-  fmtDate,
-  nextBirthdayOccurrence,
   daysBetween,
+  fmtDate,
+  formatProcessNumber,
+  nextBirthdayOccurrence,
   relativeDay,
 } from "@/lib/donna/utils"
 
@@ -59,6 +64,22 @@ export default function ClientsPage() {
   const [sort, setSort] = useState<SortKey>("name")
   const [showNew, setShowNew] = useState(false)
   const [editing, setEditing] = useState<DonnaClient | null>(null)
+
+  // Suporte a `?edit=<id>` na URL — usado pelo botão "Editar" do
+  // perfil do cliente para voltar ao CRM já com o modal aberto.
+  // Quando o id resolve para um cliente real, abre o modal e remove
+  // o param da URL (router.replace) para não reabrir em refresh.
+  const searchParams = useSearchParams()
+  const router = useRouter()
+  useEffect(() => {
+    const editId = searchParams.get("edit")
+    if (!editId || clients.length === 0) return
+    const target = clients.find((c) => c.id === editId)
+    if (target) {
+      setEditing(target)
+      router.replace("/dashboard/donna/clientes", { scroll: false })
+    }
+  }, [searchParams, clients, router])
 
   const visible = useMemo(() => {
     let out = clients
@@ -296,15 +317,30 @@ function ClientCard({
     : null
 
   const isSoon = birthdayInfo && birthdayInfo.days >= 0 && birthdayInfo.days <= 14
+  const processCount = client.process_numbers?.length ?? 0
 
+  // Padrão card-com-link: usamos `relative` no <li> + um <Link>
+  // posicionado `absolute inset-0` invisível ("stretched link") para
+  // que o card inteiro seja clicável e leve ao perfil. Os controles
+  // interativos (botão Editar, CTA) ficam por cima com `relative z-10`
+  // para receber clique antes do link de fundo.
+  //
+  // Acessibilidade: o link tem texto descritivo via sr-only e o botão
+  // "Editar" tem aria-label próprio — leitor de tela diferencia.
   return (
-    <li>
-      <button
-        type="button"
-        onClick={onEdit}
-        className="glass-card group block w-full rounded-2xl p-5 text-left"
-      >
-        <div className="flex items-start justify-between gap-3">
+    <li className="group relative">
+      <article className="glass-card flex h-full flex-col gap-3 rounded-2xl p-5 transition-colors group-hover:border-foreground/30">
+        {/* Stretched link: cobre o card todo, mas controles em z-10
+            ficam sobrepostos. */}
+        <Link
+          href={`/dashboard/donna/clientes/${client.id}`}
+          aria-label={`Abrir perfil de ${client.name}`}
+          className="absolute inset-0 z-0 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/40"
+        >
+          <span className="sr-only">Abrir perfil</span>
+        </Link>
+
+        <header className="relative z-10 flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p
               className={`text-[10px] uppercase tracking-[0.22em] ${
@@ -330,15 +366,35 @@ function ClientCard({
               </p>
             ) : null}
           </div>
-          {isSoon ? (
-            <span className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary/60 px-2 py-1 text-[10px] uppercase tracking-[0.18em] text-foreground">
-              <Cake className="h-3 w-3" />
-              {birthdayInfo!.label}
-            </span>
-          ) : null}
-        </div>
 
-        <div className="mt-3 flex flex-col gap-1.5 text-[11px] text-muted-foreground">
+          <div className="flex shrink-0 flex-col items-end gap-1.5">
+            {isSoon ? (
+              <span className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary/60 px-2 py-1 text-[10px] uppercase tracking-[0.18em] text-foreground">
+                <Cake className="h-3 w-3" />
+                {birthdayInfo!.label}
+              </span>
+            ) : null}
+
+            {/* Botão Editar — z-10 para vencer o stretched link.
+                stopPropagation por garantia caso o tema futuro use
+                bubbling para tracking de cliques. */}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                e.preventDefault()
+                onEdit()
+              }}
+              aria-label={`Editar dados de ${client.name}`}
+              className="relative z-10 inline-flex h-7 items-center gap-1.5 rounded-md border border-border/80 bg-secondary/40 px-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground"
+            >
+              <Pencil className="h-3 w-3" />
+              Editar
+            </button>
+          </div>
+        </header>
+
+        <div className="relative z-10 flex flex-col gap-1.5 text-[11px] text-muted-foreground">
           {client.email ? (
             <span className="inline-flex items-center gap-1.5 truncate">
               <Mail className="h-3 w-3 shrink-0" />
@@ -359,8 +415,22 @@ function ClientCard({
           ) : null}
         </div>
 
+        {/* Linha de processos vinculados — chip com primeiro processo
+            formatado + contagem dos demais. Some quando vazio. */}
+        {processCount > 0 ? (
+          <div className="relative z-10 inline-flex w-fit items-center gap-1.5 rounded-md border border-border/70 bg-card/50 px-2 py-1 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+            <FileText className="h-3 w-3" />
+            <span className="font-mono normal-case tracking-normal text-foreground/80">
+              {formatProcessNumber(client.process_numbers[0])}
+            </span>
+            {processCount > 1 ? (
+              <span>+{processCount - 1}</span>
+            ) : null}
+          </div>
+        ) : null}
+
         {client.tags.length > 0 ? (
-          <div className="mt-3 flex flex-wrap gap-1.5">
+          <div className="relative z-10 flex flex-wrap gap-1.5">
             {client.tags.slice(0, 4).map((t) => (
               <span
                 key={t}
@@ -371,7 +441,14 @@ function ClientCard({
             ))}
           </div>
         ) : null}
-      </button>
+
+        {/* CTA "Abrir perfil" — discreto, mas dá affordance clara que
+            o card todo é clicável (sinaliza no hover). */}
+        <p className="relative z-0 mt-auto inline-flex items-center gap-1 text-[10px] uppercase tracking-[0.22em] text-muted-foreground transition-colors group-hover:text-foreground">
+          Abrir perfil
+          <ArrowUpRight className="h-3 w-3" />
+        </p>
+      </article>
     </li>
   )
 }
@@ -396,6 +473,14 @@ function ClientFormModal({
   const [notes, setNotes] = useState(client?.notes ?? "")
   const [status, setStatus] = useState<DonnaClientStatus>(client?.status ?? "ativo")
   const [tagsText, setTagsText] = useState((client?.tags ?? []).join(", "))
+  // Processos vinculados são gerenciados como array de chips: o usuário
+  // digita no input e aperta Enter (ou vírgula) para adicionar; cada
+  // chip pode ser removido com X. Evita o problema de "vírgulas dentro
+  // do número" e dá feedback visual imediato.
+  const [processNumbers, setProcessNumbers] = useState<string[]>(
+    client?.process_numbers ?? [],
+  )
+  const [processInput, setProcessInput] = useState("")
   const [busy, setBusy] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -414,6 +499,14 @@ function ClientFormModal({
       .map((t) => t.trim())
       .filter(Boolean)
 
+    // Se o usuário digitou algo no campo de processo e esqueceu de
+    // pressionar Enter, absorvemos o valor pendente no submit. Evita
+    // a frustração clássica "salvei sem o número".
+    const pendingProcess = processInput.trim()
+    const finalProcessNumbers = pendingProcess
+      ? Array.from(new Set([...processNumbers, pendingProcess]))
+      : processNumbers
+
     const payload = {
       name: name.trim(),
       document: doc.trim() || null,
@@ -423,6 +516,7 @@ function ClientFormModal({
       notes: notes.trim(),
       status,
       tags,
+      process_numbers: finalProcessNumbers,
     }
 
     try {
@@ -440,6 +534,19 @@ function ClientFormModal({
       setErr("Não foi possível salvar.")
       setBusy(false)
     }
+  }
+
+  function commitProcessInput() {
+    const v = processInput.trim()
+    if (!v) return
+    setProcessNumbers((prev) =>
+      prev.includes(v) ? prev : [...prev, v],
+    )
+    setProcessInput("")
+  }
+
+  function removeProcess(p: string) {
+    setProcessNumbers((prev) => prev.filter((x) => x !== p))
   }
 
   async function handleDelete() {
@@ -540,6 +647,57 @@ function ClientFormModal({
               placeholder="trabalhista, vip, recorrente"
               className="h-10 w-full rounded-md border border-border bg-card px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-foreground/40 focus:outline-none"
             />
+          </Field>
+          <Field label="Processos vinculados">
+            <div className="flex flex-col gap-2">
+              {/* Input + chips. Enter, vírgula ou blur com texto não-vazio
+                  movem o valor para a lista de chips. Cada chip vira
+                  uma string em `process_numbers` no payload. */}
+              <input
+                value={processInput}
+                onChange={(e) => setProcessInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === ",") {
+                    e.preventDefault()
+                    commitProcessInput()
+                  } else if (
+                    e.key === "Backspace" &&
+                    processInput === "" &&
+                    processNumbers.length > 0
+                  ) {
+                    // Backspace em input vazio remove o último chip —
+                    // padrão dos editores de tags modernos.
+                    e.preventDefault()
+                    setProcessNumbers((prev) => prev.slice(0, -1))
+                  }
+                }}
+                onBlur={commitProcessInput}
+                placeholder="0001234-56.2024.8.26.0100 — Enter para adicionar"
+                className="h-10 w-full rounded-md border border-border bg-card px-3 font-mono text-sm text-foreground placeholder:text-muted-foreground focus:border-foreground/40 focus:outline-none"
+              />
+              {processNumbers.length > 0 ? (
+                <ul className="flex flex-wrap gap-1.5">
+                  {processNumbers.map((p) => (
+                    <li
+                      key={p}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-border/80 bg-secondary/40 px-2 py-1 text-[11px]"
+                    >
+                      <span className="font-mono text-foreground">
+                        {formatProcessNumber(p)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removeProcess(p)}
+                        aria-label={`Remover processo ${p}`}
+                        className="text-muted-foreground transition-colors hover:text-destructive"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
           </Field>
           <Field label="Notas">
             <textarea

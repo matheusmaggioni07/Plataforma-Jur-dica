@@ -55,9 +55,23 @@ export async function PATCH(
     "birthday_alerts",
     "notes",
     "tags",
+    "process_numbers",
     "status",
   ] as const
   for (const k of allow) if (k in body) patch[k] = body[k]
+
+  // Mesma sanitização do POST aplicada quando o PATCH altera os
+  // processos: dedup + trim. Mantém o banco limpo de "" e duplicatas
+  // mesmo que o front mande sujeira.
+  if (Array.isArray(patch.process_numbers)) {
+    patch.process_numbers = Array.from(
+      new Set(
+        (patch.process_numbers as unknown[])
+          .map((p) => (typeof p === "string" ? p.trim() : ""))
+          .filter(Boolean),
+      ),
+    )
+  }
   if (Object.keys(patch).length === 0) {
     return NextResponse.json({ error: "empty_patch" }, { status: 400 })
   }
