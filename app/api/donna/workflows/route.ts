@@ -32,19 +32,26 @@ export async function GET(request: Request) {
     query,
     supabase
       .from("donna_items")
-      .select("workflow_id, completed")
+      .select("workflow_id, completed, priority")
       .eq("user_id", user.id),
   ])
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-  // Conta itens / pendentes por workflow no JS para devolver tudo em
-  // uma única response — economiza round-trips na UI.
-  const counts = new Map<string, { total: number; pending: number }>()
+  // Conta itens / pendentes / alta prioridade por workflow no JS para
+  // devolver tudo em uma única response — economiza round-trips e
+  // alimenta o filtro "Alta prioridade" do canvas.
+  const counts = new Map<
+    string,
+    { total: number; pending: number; high: number }
+  >()
   for (const it of items ?? []) {
-    const c = counts.get(it.workflow_id) ?? { total: 0, pending: 0 }
+    const c = counts.get(it.workflow_id) ?? { total: 0, pending: 0, high: 0 }
     c.total += 1
-    if (!it.completed) c.pending += 1
+    if (!it.completed) {
+      c.pending += 1
+      if (it.priority === "alta" || it.priority === "critica") c.high += 1
+    }
     counts.set(it.workflow_id, c)
   }
 
@@ -52,6 +59,7 @@ export async function GET(request: Request) {
     ...w,
     item_count: counts.get(w.id)?.total ?? 0,
     pending_count: counts.get(w.id)?.pending ?? 0,
+    high_priority_count: counts.get(w.id)?.high ?? 0,
   }))
 
   return NextResponse.json({ workflows: enriched })

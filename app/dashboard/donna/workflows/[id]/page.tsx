@@ -7,24 +7,48 @@ import useSWR, { mutate } from "swr"
 import {
   AlertTriangle,
   ArrowLeft,
+  ArrowUpRight,
   Bell,
   CalendarClock,
   Check,
   CheckSquare,
   Circle,
   Clock,
+  Flag,
   Folder,
-  Loader2,
+  GripVertical,
   MapPin,
   NotebookPen,
-  Plus,
+  Paperclip,
   Search,
+  Sparkles,
   StickyNote,
   Trash2,
   Users,
   X,
 } from "lucide-react"
+import {
+  DndContext,
+  type DragEndEvent,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core"
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable"
+import { CSS } from "@dnd-kit/utilities"
+
 import { DashboardTopbar } from "@/components/dashboard/topbar"
+import { ItemModal } from "@/components/donna/item-modal"
+import { AttachmentsPanel } from "@/components/donna/attachments-panel"
+import { SuggestionsPanel } from "@/components/donna/suggestions-panel"
 import type {
   DonnaClient,
   DonnaItem,
@@ -33,12 +57,10 @@ import type {
   DonnaWorkflow,
 } from "@/lib/donna/types"
 import {
-  fmtDate,
   fmtDateTime,
   formatProcessNumber,
   getItemTimeStatus,
   kindLabel,
-  priorityLabel,
 } from "@/lib/donna/utils"
 
 const fetcher = (url: string) =>
@@ -47,7 +69,11 @@ const fetcher = (url: string) =>
     return r.json()
   })
 
-const KINDS: { value: DonnaItemKind; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+const KINDS: {
+  value: DonnaItemKind
+  label: string
+  icon: React.ComponentType<{ className?: string }>
+}[] = [
   { value: "deadline", label: "Prazo", icon: AlertTriangle },
   { value: "task", label: "Tarefa", icon: CheckSquare },
   { value: "event", label: "Evento", icon: CalendarClock },
@@ -55,21 +81,25 @@ const KINDS: { value: DonnaItemKind; label: string; icon: React.ComponentType<{ 
   { value: "note", label: "Nota", icon: StickyNote },
 ]
 
-type Filter = "all" | "pending" | "completed" | DonnaItemKind
+type Filter = "all" | "pending" | "completed" | "high_priority" | DonnaItemKind
 
 /**
  * Donna · Editor de workflow.
  *
  * Permite o usuário:
- *  - renomear o workflow e descrição (auto-save com debounce de 800ms)
- *  - adicionar items de 5 tipos diferentes (prazo, tarefa, evento, lembrete, nota)
- *  - vincular cada item a um cliente e a um número CNJ
- *  - completar / reabrir / excluir items
- *  - filtrar e buscar
+ *  - renomear/auto-save título e descrição
+ *  - adicionar items de 5 tipos (prazo, tarefa, evento, lembrete, nota)
+ *  - arrastar para reordenar (`@dnd-kit/sortable`) — só ativo no modo
+ *    "Todos / Pendentes" (sem agrupamento por data e sem filtros de
+ *    prioridade), porque reordenar dentro de um agrupamento computado
+ *    seria UX ambígua
+ *  - destacar visualmente prioridade alta/crítica
+ *  - filtrar por "Alta prioridade" (alta + crítica)
+ *  - abrir painel de anexos (Vercel Blob privado) e Caderno Vivo
+ *    (sugestões da Donna — Sprint 2)
  *
- * Toda escrita revalida o briefing diário e a listagem de workflows
- * para que o badge "pendentes" e o card "prazos críticos" se atualizem
- * imediatamente.
+ * Toda escrita revalida `briefing`, `workflows` e o caderno do cliente
+ * vinculado para que badges e timeline reajam imediatamente.
  */
 export default function WorkflowEditorPage({
   params,
@@ -91,8 +121,12 @@ export default function WorkflowEditorPage({
   const clients = clientsData?.clients ?? []
 
   const [showNewItem, setShowNewItem] = useState<DonnaItemKind | null>(null)
+  const [editingItem, setEditingItem] = useState<DonnaItem | null>(null)
   const [filter, setFilter] = useState<Filter>("all")
   const [search, setSearch] = useState("")
+  const [openPanel, setOpenPanel] = useState<"attachments" | "suggestions" | null>(
+    null,
+  )
 
   const items = data?.items ?? []
   const workflow = data?.workflow
@@ -101,6 +135,10 @@ export default function WorkflowEditorPage({
     let out = items
     if (filter === "pending") out = out.filter((i) => !i.completed)
     else if (filter === "completed") out = out.filter((i) => i.completed)
+    else if (filter === "high_priority")
+      out = out.filter(
+        (i) => !i.completed && (i.priority === "alta" || i.priority === "critica"),
+      )
     else if (filter !== "all") out = out.filter((i) => i.kind === filter)
     if (search.trim()) {
       const q = search.toLowerCase()
@@ -111,7 +149,14 @@ export default function WorkflowEditorPage({
     return out
   }, [items, filter, search])
 
-  // Agrupa items por status temporal para renderização em seções claras.
+  // Drag & drop só faz sentido quando estamos exibindo a lista linear
+  // (sem agrupamento por status temporal). Caso contrário o usuário
+  // arrasta dentro de "Hoje" mas a position global muda, gerando
+  // surpresas visuais. Regra: dnd ativo se filter !== "all" OU se
+  // search está ativa. A lista agrupada só aparece em filter==="all".
+  const dndEnabled = filter !== "all" || search.trim().length > 0
+
+  // Agrupa items por status temporal — só usado no modo "all" sem busca.
   const grouped = useMemo(() => {
     const overdue: DonnaItem[] = []
     const today: DonnaItem[] = []
@@ -192,6 +237,36 @@ export default function WorkflowEditorPage({
 
           <FilterBar value={filter} onChange={setFilter} />
 
+          {/* Atalhos para painéis laterais — anexos e Caderno Vivo */}
+          <button
+            type="button"
+            onClick={() =>
+              setOpenPanel(openPanel === "attachments" ? null : "attachments")
+            }
+            className={`inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-[11px] uppercase tracking-[0.18em] transition-colors ${
+              openPanel === "attachments"
+                ? "border-foreground bg-foreground text-background"
+                : "border-border/80 bg-secondary/40 text-muted-foreground hover:border-foreground/30 hover:text-foreground"
+            }`}
+          >
+            <Paperclip className="h-3 w-3" />
+            Anexos
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              setOpenPanel(openPanel === "suggestions" ? null : "suggestions")
+            }
+            className={`inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-[11px] uppercase tracking-[0.18em] transition-colors ${
+              openPanel === "suggestions"
+                ? "border-foreground bg-foreground text-background"
+                : "border-border/80 bg-secondary/40 text-muted-foreground hover:border-foreground/30 hover:text-foreground"
+            }`}
+          >
+            <Sparkles className="h-3 w-3" />
+            Caderno Vivo
+          </button>
+
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {KINDS.map((k) => {
               const Icon = k.icon
@@ -210,79 +285,143 @@ export default function WorkflowEditorPage({
           </div>
         </div>
 
-        {/* Lista agrupada */}
-        {isLoading ? (
-          <div className="mt-6 flex flex-col gap-3">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <div
-                key={i}
-                className="h-16 animate-pulse rounded-xl bg-secondary/50"
+        {/* Layout principal: lista (col esq) + painel lateral opcional */}
+        <div
+          className={`mt-6 grid gap-6 ${
+            openPanel ? "grid-cols-1 lg:grid-cols-[1fr_360px]" : "grid-cols-1"
+          }`}
+        >
+          <div className="min-w-0">
+            {isLoading ? (
+              <div className="flex flex-col gap-3">
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <div
+                    key={i}
+                    className="h-16 animate-pulse rounded-xl bg-secondary/50"
+                  />
+                ))}
+              </div>
+            ) : items.length === 0 ? (
+              <EmptyEditor onAdd={(k) => setShowNewItem(k)} />
+            ) : filtered.length === 0 ? (
+              <p className="mt-10 text-center text-sm text-muted-foreground">
+                Nenhum item corresponde aos filtros.
+              </p>
+            ) : dndEnabled ? (
+              <SortableList
+                workflowId={id}
+                items={filtered}
+                clients={clients}
+                onEdit={setEditingItem}
               />
-            ))}
+            ) : (
+              <div className="flex flex-col gap-6">
+                <Section
+                  title="Em atraso"
+                  tone="destructive"
+                  items={grouped.overdue}
+                  clients={clients}
+                  workflowId={id}
+                  onEdit={setEditingItem}
+                />
+                <Section
+                  title="Hoje"
+                  tone="emphasis"
+                  items={grouped.today}
+                  clients={clients}
+                  workflowId={id}
+                  onEdit={setEditingItem}
+                />
+                <Section
+                  title="Próximos 3 dias"
+                  items={grouped.soon}
+                  clients={clients}
+                  workflowId={id}
+                  onEdit={setEditingItem}
+                />
+                <Section
+                  title="Agendados"
+                  items={grouped.scheduled}
+                  clients={clients}
+                  workflowId={id}
+                  onEdit={setEditingItem}
+                />
+                <Section
+                  title="Sem data"
+                  items={grouped.noDate}
+                  clients={clients}
+                  workflowId={id}
+                  onEdit={setEditingItem}
+                />
+                <Section
+                  title="Concluídos"
+                  tone="muted"
+                  items={grouped.completed}
+                  clients={clients}
+                  workflowId={id}
+                  onEdit={setEditingItem}
+                />
+              </div>
+            )}
           </div>
-        ) : items.length === 0 ? (
-          <EmptyEditor onAdd={(k) => setShowNewItem(k)} />
-        ) : filtered.length === 0 ? (
-          <p className="mt-10 text-center text-sm text-muted-foreground">
-            Nenhum item corresponde aos filtros.
-          </p>
-        ) : (
-          <div className="mt-6 flex flex-col gap-6">
-            <Section
-              title="Em atraso"
-              tone="destructive"
-              items={grouped.overdue}
-              clients={clients}
-              workflowId={id}
-            />
-            <Section
-              title="Hoje"
-              tone="emphasis"
-              items={grouped.today}
-              clients={clients}
-              workflowId={id}
-            />
-            <Section
-              title="Próximos 3 dias"
-              items={grouped.soon}
-              clients={clients}
-              workflowId={id}
-            />
-            <Section
-              title="Agendados"
-              items={grouped.scheduled}
-              clients={clients}
-              workflowId={id}
-            />
-            <Section
-              title="Sem data"
-              items={grouped.noDate}
-              clients={clients}
-              workflowId={id}
-            />
-            <Section
-              title="Concluídos"
-              tone="muted"
-              items={grouped.completed}
-              clients={clients}
-              workflowId={id}
-            />
-          </div>
-        )}
+
+          {/* Painel lateral — botão de fechar fica no header da seção
+              porque os componentes Attachments/Suggestions são reutilizáveis
+              em outras páginas (timeline do cliente, etc.) sem precisar
+              gerenciar lifecycle de fechamento. */}
+          {openPanel ? (
+            <aside className="lg:sticky lg:top-4 lg:self-start">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground">
+                  Painel lateral
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setOpenPanel(null)}
+                  aria-label="Fechar painel"
+                  className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              {openPanel === "attachments" ? (
+                <AttachmentsPanel workflowId={id} />
+              ) : (
+                <SuggestionsPanel workflowId={id} />
+              )}
+            </aside>
+          ) : null}
+        </div>
       </div>
 
-      {/* Modal de novo item */}
+      {/* Modal de novo item — modo é inferido pela presença de `existing` */}
       {showNewItem ? (
-        <NewItemModal
+        <ItemModal
           workflowId={id}
           kind={showNewItem}
           clients={clients}
           onClose={() => setShowNewItem(null)}
-          onCreated={() => {
+          onSaved={() => {
             mutate(`/api/donna/workflows/${id}`)
             mutate("/api/donna/briefing")
             mutate("/api/donna/workflows")
+            mutate(`/api/donna/suggestions?workflow=${id}`)
             setShowNewItem(null)
+          }}
+        />
+      ) : null}
+
+      {editingItem ? (
+        <ItemModal
+          workflowId={id}
+          existing={editingItem}
+          clients={clients}
+          onClose={() => setEditingItem(null)}
+          onSaved={() => {
+            mutate(`/api/donna/workflows/${id}`)
+            mutate("/api/donna/briefing")
+            mutate(`/api/donna/suggestions?workflow=${id}`)
+            setEditingItem(null)
           }}
         />
       ) : null}
@@ -290,12 +429,8 @@ export default function WorkflowEditorPage({
   )
 }
 
-/* --------------------------- WorkflowMeta ---------------------------
- *
- * Cabeçalho editável: título, descrição e botão de excluir. Auto-save
- * com debounce — não há "Salvar". Mais fluido e elimina conflito de
- * estado quando o usuário fecha a aba antes de salvar.
- */
+/* --------------------------- WorkflowMeta --------------------------- */
+
 function WorkflowMeta({
   workflow,
   onDeleted,
@@ -309,14 +444,12 @@ function WorkflowMeta({
   const debounceRef = useRef<NodeJS.Timeout | null>(null)
   const lastSavedRef = useRef({ title: workflow.title, desc: workflow.description })
 
-  // Re-hidrata se o SWR trouxer dados atualizados de outra aba.
   useEffect(() => {
     setTitle(workflow.title)
     setDesc(workflow.description)
     lastSavedRef.current = { title: workflow.title, desc: workflow.description }
   }, [workflow.id, workflow.title, workflow.description])
 
-  // Auto-save debounçado (800ms)
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current)
     if (
@@ -330,7 +463,10 @@ function WorkflowMeta({
         await fetch(`/api/donna/workflows/${workflow.id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ title: title.trim() || "Sem título", description: desc }),
+          body: JSON.stringify({
+            title: title.trim() || "Sem título",
+            description: desc,
+          }),
         })
         lastSavedRef.current = { title, desc }
         mutate(`/api/donna/workflows/${workflow.id}`)
@@ -408,44 +544,51 @@ function FilterBar({
   value: Filter
   onChange: (v: Filter) => void
 }) {
-  const filters: { v: Filter; label: string }[] = [
+  const filters: { v: Filter; label: string; icon?: React.ComponentType<{ className?: string }> }[] = [
     { v: "all", label: "Todos" },
     { v: "pending", label: "Pendentes" },
+    { v: "high_priority", label: "Alta prioridade", icon: Flag },
     { v: "completed", label: "Concluídos" },
   ]
   return (
     <div className="flex items-center gap-1 rounded-md border border-border/80 bg-secondary/40 p-1">
-      {filters.map((f) => (
-        <button
-          key={f.v}
-          type="button"
-          onClick={() => onChange(f.v)}
-          className={`rounded px-3 py-1.5 text-[11px] uppercase tracking-[0.18em] transition-colors ${
-            value === f.v
-              ? "bg-foreground text-background"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          {f.label}
-        </button>
-      ))}
+      {filters.map((f) => {
+        const Icon = f.icon
+        return (
+          <button
+            key={f.v}
+            type="button"
+            onClick={() => onChange(f.v)}
+            className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-[11px] uppercase tracking-[0.18em] transition-colors ${
+              value === f.v
+                ? "bg-foreground text-background"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {Icon ? <Icon className="h-3 w-3" /> : null}
+            {f.label}
+          </button>
+        )
+      })}
     </div>
   )
 }
 
-/* ------------------------------ Section ------------------------------ */
+/* ----------------------------- Section ----------------------------- */
 
 function Section({
   title,
   items,
   clients,
   workflowId,
+  onEdit,
   tone = "default",
 }: {
   title: string
   items: DonnaItem[]
   clients: DonnaClient[]
   workflowId: string
+  onEdit: (it: DonnaItem) => void
   tone?: "default" | "destructive" | "emphasis" | "muted"
 }) {
   if (items.length === 0) return null
@@ -469,6 +612,7 @@ function Section({
             item={it}
             clients={clients}
             workflowId={workflowId}
+            onEdit={onEdit}
           />
         ))}
       </ul>
@@ -476,22 +620,173 @@ function Section({
   )
 }
 
-/* ------------------------------ ItemRow ------------------------------ */
+/* --------------------------- SortableList --------------------------- */
+
+/**
+ * Lista linear ordenável por position. Usa optimistic UI: arrasta,
+ * atualiza a ordem local imediatamente, e em paralelo manda o PATCH
+ * para `/api/donna/items/reorder`. Se o servidor falhar, revalida.
+ */
+function SortableList({
+  workflowId,
+  items,
+  clients,
+  onEdit,
+}: {
+  workflowId: string
+  items: DonnaItem[]
+  clients: DonnaClient[]
+  onEdit: (it: DonnaItem) => void
+}) {
+  const sensors = useSensors(
+    // distance:6 evita disparo acidental ao clicar no checkbox.
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  )
+
+  // Estado local "otimista" enquanto o servidor confirma.
+  const [order, setOrder] = useState<DonnaItem[]>(items)
+  useEffect(() => setOrder(items), [items])
+
+  async function handleDragEnd(e: DragEndEvent) {
+    const { active, over } = e
+    if (!over || active.id === over.id) return
+    const oldIndex = order.findIndex((i) => i.id === active.id)
+    const newIndex = order.findIndex((i) => i.id === over.id)
+    if (oldIndex < 0 || newIndex < 0) return
+    const next = arrayMove(order, oldIndex, newIndex)
+    setOrder(next)
+    try {
+      await fetch("/api/donna/items/reorder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          workflow_id: workflowId,
+          ids: next.map((i) => i.id),
+        }),
+      })
+      mutate(`/api/donna/workflows/${workflowId}`)
+    } catch (err) {
+      console.error("[v0] reorder failed", err)
+      // Reverte se falhar.
+      mutate(`/api/donna/workflows/${workflowId}`)
+    }
+  }
+
+  return (
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      onDragEnd={handleDragEnd}
+    >
+      <SortableContext
+        items={order.map((i) => i.id)}
+        strategy={verticalListSortingStrategy}
+      >
+        <ul className="flex flex-col gap-2">
+          {order.map((it) => (
+            <SortableItemRow
+              key={it.id}
+              item={it}
+              clients={clients}
+              workflowId={workflowId}
+              onEdit={onEdit}
+            />
+          ))}
+        </ul>
+      </SortableContext>
+    </DndContext>
+  )
+}
+
+function SortableItemRow(props: {
+  item: DonnaItem
+  clients: DonnaClient[]
+  workflowId: string
+  onEdit: (it: DonnaItem) => void
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
+    useSortable({ id: props.item.id })
+
+  const style: React.CSSProperties = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    zIndex: isDragging ? 10 : undefined,
+    opacity: isDragging ? 0.85 : 1,
+  }
+
+  return (
+    <ItemRow
+      {...props}
+      sortableProps={{
+        setNodeRef,
+        style,
+        listeners,
+        attributes,
+        isDragging,
+      }}
+    />
+  )
+}
+
+/* ----------------------------- ItemRow ----------------------------- */
+
+function priorityRing(priority: DonnaItemPriority): string {
+  switch (priority) {
+    case "critica":
+      return "ring-2 ring-destructive/60"
+    case "alta":
+      return "ring-2 ring-foreground/60"
+    default:
+      return ""
+  }
+}
+
+function priorityPill(priority: DonnaItemPriority): {
+  className: string
+  label: string
+} | null {
+  if (priority === "critica") {
+    return {
+      className:
+        "border-destructive/40 bg-destructive/10 text-destructive",
+      label: "Crítica",
+    }
+  }
+  if (priority === "alta") {
+    return {
+      className: "border-foreground/40 bg-foreground/10 text-foreground",
+      label: "Alta",
+    }
+  }
+  return null
+}
 
 function ItemRow({
   item,
   clients,
   workflowId,
+  onEdit,
+  sortableProps,
 }: {
   item: DonnaItem
   clients: DonnaClient[]
   workflowId: string
+  onEdit: (it: DonnaItem) => void
+  sortableProps?: {
+    setNodeRef: (node: HTMLElement | null) => void
+    style: React.CSSProperties
+    listeners: ReturnType<typeof useSortable>["listeners"]
+    attributes: ReturnType<typeof useSortable>["attributes"]
+    isDragging: boolean
+  }
 }) {
   const [busy, setBusy] = useState(false)
   const status = getItemTimeStatus(item)
   const client = clients.find((c) => c.id === item.client_id)
-  const KindIcon =
-    KINDS.find((k) => k.value === item.kind)?.icon ?? StickyNote
+  const KindIcon = KINDS.find((k) => k.value === item.kind)?.icon ?? StickyNote
+  const pill = priorityPill(item.priority)
+  const ring = priorityRing(item.priority)
 
   async function toggle() {
     if (busy) return
@@ -505,12 +800,15 @@ function ItemRow({
       mutate(`/api/donna/workflows/${workflowId}`)
       mutate("/api/donna/briefing")
       mutate("/api/donna/workflows")
+      // O Caderno Vivo é sob demanda — não auto-dispara aqui (custo
+      // previsível e qualidade superior quando o usuário pede).
     } finally {
       setBusy(false)
     }
   }
 
-  async function remove() {
+  async function remove(e: React.MouseEvent) {
+    e.stopPropagation()
     if (busy) return
     if (!confirm("Excluir este item?")) return
     setBusy(true)
@@ -529,10 +827,26 @@ function ItemRow({
 
   return (
     <li
-      className={`group glass-card flex items-start gap-3 rounded-xl p-4 ${
+      ref={sortableProps?.setNodeRef}
+      style={sortableProps?.style}
+      className={`group glass-card flex items-start gap-3 rounded-xl p-4 ${ring} ${
         item.completed ? "opacity-60" : ""
-      }`}
+      } ${sortableProps?.isDragging ? "shadow-[0_8px_24px_rgba(0,0,0,0.12)]" : ""}`}
+      onDoubleClick={() => onEdit(item)}
     >
+      {/* Drag handle (apenas se sortable) */}
+      {sortableProps ? (
+        <button
+          type="button"
+          aria-label="Arrastar para reordenar"
+          className="mt-0.5 shrink-0 cursor-grab touch-none rounded p-0.5 text-muted-foreground/40 transition-colors hover:bg-secondary/50 hover:text-foreground active:cursor-grabbing"
+          {...sortableProps.listeners}
+          {...sortableProps.attributes}
+        >
+          <GripVertical className="h-4 w-4" />
+        </button>
+      ) : null}
+
       <button
         type="button"
         onClick={toggle}
@@ -550,7 +864,7 @@ function ItemRow({
         )}
       </button>
 
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 cursor-pointer" onClick={() => onEdit(item)}>
         <div className="flex flex-wrap items-center gap-2">
           <span
             className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] uppercase tracking-[0.18em] ${
@@ -562,17 +876,12 @@ function ItemRow({
             <KindIcon className="h-3 w-3" />
             {kindLabel(item.kind)}
           </span>
-          {item.priority !== "media" ? (
+          {pill ? (
             <span
-              className={`text-[10px] uppercase tracking-[0.18em] ${
-                item.priority === "critica"
-                  ? "text-destructive"
-                  : item.priority === "alta"
-                    ? "text-foreground"
-                    : "text-muted-foreground"
-              }`}
+              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] uppercase tracking-[0.18em] ${pill.className}`}
             >
-              · {priorityLabel(item.priority)}
+              <Flag className="h-3 w-3" />
+              {pill.label}
             </span>
           ) : null}
         </div>
@@ -597,11 +906,7 @@ function ItemRow({
           {item.due_at ? (
             <span
               className={`inline-flex items-center gap-1 ${
-                isOverdue
-                  ? "text-destructive"
-                  : isToday
-                    ? "text-foreground"
-                    : ""
+                isOverdue ? "text-destructive" : isToday ? "text-foreground" : ""
               }`}
             >
               <Clock className="h-3 w-3" />
@@ -615,10 +920,15 @@ function ItemRow({
             </span>
           ) : null}
           {client ? (
-            <span className="inline-flex items-center gap-1">
+            <Link
+              href={`/dashboard/donna/clientes/${client.id}`}
+              onClick={(e) => e.stopPropagation()}
+              className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground hover:underline underline-offset-4"
+            >
               <Users className="h-3 w-3" />
               {client.name}
-            </span>
+              <ArrowUpRight className="h-3 w-3 opacity-50" />
+            </Link>
           ) : null}
           {item.process_number ? (
             <span className="inline-flex items-center gap-1 font-mono">
@@ -672,253 +982,3 @@ function EmptyEditor({ onAdd }: { onAdd: (k: DonnaItemKind) => void }) {
   )
 }
 
-/* ----------------------------- NewItemModal ----------------------------- */
-
-function NewItemModal({
-  workflowId,
-  kind,
-  clients,
-  onClose,
-  onCreated,
-}: {
-  workflowId: string
-  kind: DonnaItemKind
-  clients: DonnaClient[]
-  onClose: () => void
-  onCreated: () => void
-}) {
-  const [title, setTitle] = useState("")
-  const [description, setDescription] = useState("")
-  const [dueDate, setDueDate] = useState("")
-  const [dueTime, setDueTime] = useState("")
-  const [location, setLocation] = useState("")
-  const [processNumber, setProcessNumber] = useState("")
-  const [priority, setPriority] = useState<DonnaItemPriority>("media")
-  const [clientId, setClientId] = useState<string>("")
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState<string | null>(null)
-
-  const KindIcon = KINDS.find((k) => k.value === kind)?.icon ?? StickyNote
-
-  // Esc fecha o modal — pequena cortesia que faz parecer aplicativo.
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose()
-    }
-    document.addEventListener("keydown", onKey)
-    return () => document.removeEventListener("keydown", onKey)
-  }, [onClose])
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault()
-    if (!title.trim()) {
-      setErr("Informe um título.")
-      return
-    }
-    setBusy(true)
-    setErr(null)
-    // Compõe due_at em ISO se data foi informada. Se só houver data
-    // sem hora, assume 09:00 (horário comum de audiência).
-    let due_at: string | null = null
-    if (dueDate) {
-      const [y, m, d] = dueDate.split("-").map(Number)
-      const [hh, mm] = dueTime ? dueTime.split(":").map(Number) : [9, 0]
-      const dt = new Date(y, m - 1, d, hh, mm)
-      due_at = dt.toISOString()
-    }
-    try {
-      const res = await fetch("/api/donna/items", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          workflow_id: workflowId,
-          kind,
-          title: title.trim(),
-          description: description.trim(),
-          due_at,
-          location: location.trim() || null,
-          process_number: processNumber.replace(/\D/g, "") || null,
-          priority,
-          client_id: clientId || null,
-        }),
-      })
-      if (!res.ok) throw new Error("create_failed")
-      onCreated()
-    } catch {
-      setErr("Não foi possível criar o item.")
-      setBusy(false)
-    }
-  }
-
-  const needsDate = kind !== "note"
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-foreground/40 p-4 backdrop-blur-sm sm:items-center"
-      onClick={onClose}
-    >
-      <form
-        onSubmit={submit}
-        onClick={(e) => e.stopPropagation()}
-        className="glass-card relative w-full max-w-lg rounded-2xl p-5 sm:p-6"
-      >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-secondary/60 text-foreground">
-              <KindIcon className="h-4 w-4" />
-            </span>
-            <h2 className="font-serif text-lg tracking-tight text-foreground">
-              Novo {kindLabel(kind).toLowerCase()}
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar"
-            className="rounded-md p-1 text-muted-foreground hover:bg-secondary"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="mt-4 flex flex-col gap-3">
-          <Field label="Título">
-            <input
-              autoFocus
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Ex.: Contestação · Processo Banco X"
-              className="h-10 w-full rounded-md border border-border bg-card px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-foreground/40 focus:outline-none"
-            />
-          </Field>
-
-          <Field label="Descrição (opcional)">
-            <textarea
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              rows={2}
-              className="w-full resize-none rounded-md border border-border bg-card px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-foreground/40 focus:outline-none"
-              placeholder="Detalhes, observações, links…"
-            />
-          </Field>
-
-          {needsDate ? (
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Data">
-                <input
-                  type="date"
-                  value={dueDate}
-                  onChange={(e) => setDueDate(e.target.value)}
-                  className="h-10 w-full rounded-md border border-border bg-card px-3 text-sm text-foreground focus:border-foreground/40 focus:outline-none"
-                />
-              </Field>
-              <Field label="Hora">
-                <input
-                  type="time"
-                  value={dueTime}
-                  onChange={(e) => setDueTime(e.target.value)}
-                  className="h-10 w-full rounded-md border border-border bg-card px-3 text-sm text-foreground focus:border-foreground/40 focus:outline-none"
-                />
-              </Field>
-            </div>
-          ) : null}
-
-          {kind === "event" ? (
-            <Field label="Local (opcional)">
-              <input
-                value={location}
-                onChange={(e) => setLocation(e.target.value)}
-                placeholder="Ex.: 2ª Vara Cível, Fórum Central"
-                className="h-10 w-full rounded-md border border-border bg-card px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-foreground/40 focus:outline-none"
-              />
-            </Field>
-          ) : null}
-
-          <Field label="Cliente vinculado (opcional)">
-            <select
-              value={clientId}
-              onChange={(e) => setClientId(e.target.value)}
-              className="h-10 w-full rounded-md border border-border bg-card px-3 text-sm text-foreground focus:border-foreground/40 focus:outline-none"
-            >
-              <option value="">— Nenhum —</option>
-              {clients.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-
-          {kind !== "note" && kind !== "reminder" ? (
-            <Field label="Número CNJ (opcional)">
-              <input
-                value={processNumber}
-                onChange={(e) => setProcessNumber(e.target.value)}
-                placeholder="0000000-00.0000.0.00.0000"
-                className="h-10 w-full rounded-md border border-border bg-card px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-foreground/40 focus:outline-none"
-              />
-            </Field>
-          ) : null}
-
-          <Field label="Prioridade">
-            <div className="flex gap-2">
-              {(["baixa", "media", "alta", "critica"] as DonnaItemPriority[]).map(
-                (p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => setPriority(p)}
-                    className={`flex-1 rounded-md border px-3 py-2 text-[11px] uppercase tracking-[0.18em] transition-colors ${
-                      priority === p
-                        ? "border-foreground bg-foreground text-background"
-                        : "border-border bg-card text-muted-foreground hover:border-foreground/30 hover:text-foreground"
-                    }`}
-                  >
-                    {priorityLabel(p)}
-                  </button>
-                ),
-              )}
-            </div>
-          </Field>
-        </div>
-
-        {err ? (
-          <p className="mt-3 text-xs text-destructive">{err}</p>
-        ) : null}
-
-        <div className="mt-5 flex items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex h-10 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-4 text-xs uppercase tracking-[0.18em] text-muted-foreground hover:border-foreground/30 hover:text-foreground"
-          >
-            Cancelar
-          </button>
-          <button
-            type="submit"
-            disabled={busy}
-            className="dark-button inline-flex h-10 items-center gap-2 rounded-md px-5 text-xs uppercase tracking-[0.18em] disabled:opacity-60"
-          >
-            {busy ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Plus className="h-3.5 w-3.5" />
-            )}
-            Adicionar
-          </button>
-        </div>
-      </form>
-    </div>
-  )
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <label className="flex flex-col gap-1.5">
-      <span className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-        {label}
-      </span>
-      {children}
-    </label>
-  )
-}
